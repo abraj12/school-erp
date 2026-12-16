@@ -69,6 +69,7 @@ describe('every route declares who may call it', () => {
         'GET mobile/min-version',
         'GET public/site/:slug',
         'GET public/verify/:code',
+        'POST ingest/device-events',
         'POST public/enquiries',
         'POST auth/invite/accept',
         'POST auth/login',

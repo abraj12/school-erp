@@ -82,7 +82,8 @@
     "messages": "Messages",
     "onlineLearning": "Online learning",
     "website": "Website and photos",
-    "more": "Labs, reviews and reports"
+    "more": "Labs, reviews and reports",
+    "insights": "Insights and devices"
   },
   "home": {
     "greeting": "Hello, {name}",
@@ -2084,5 +2085,40 @@
     "day4": "Thursday",
     "day5": "Friday",
     "day6": "Saturday"
+  },
+  "insights": {
+    "title": "Insights and devices",
+    "actions": "Actions",
+    "name": "Name",
+    "kind": "Type",
+    "status": "Status",
+    "student": "Student",
+    "class": "Class",
+    "what": "What the registers show",
+    "patterns": "Attendance patterns",
+    "noPatterns": "No child has a run of absences or a regular day off in the last six weeks.",
+    "forecast": "Fee collections",
+    "forecastNotYet": "There is not enough history to estimate yet. An estimate needs at least three complete months of payments; there {months, plural, =0 {are none} one {is one} other {are #}} so far.",
+    "forecastValue": "In a typical month the school collects about {amount}. This is the median of the last {months} complete months.",
+    "outstanding": "Outstanding today: {amount}.",
+    "devices": "Card and fingerprint readers",
+    "addDevice": "Add a reader",
+    "noDevices": "No readers added yet.",
+    "STAFF_ATTENDANCE": "Staff attendance",
+    "GATE": "Gate",
+    "on": "On",
+    "switchedOff": "Switched off",
+    "switchOff": "Switch off",
+    "secretTitle": "Enter these into the reader now",
+    "secretBody": "The secret is shown this once. If it is lost, switch this reader off and add it again.",
+    "deviceId": "Device id",
+    "secret": "Secret",
+    "secretSaved": "I have entered them",
+    "taps": "Recent taps",
+    "when": "When",
+    "device": "Reader",
+    "person": "Person",
+    "card": "Card",
+    "unknownCard": "Unknown card"
   }
 }

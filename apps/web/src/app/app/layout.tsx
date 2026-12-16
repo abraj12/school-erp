@@ -53,6 +53,7 @@ const items = [
   { href: '/app/id-cards', key: 'idCards', permission: 'id_cards.manage' },
   { href: '/app/emergency', key: 'emergency', permission: 'emergency.broadcast' },
   { href: '/app/website', key: 'website', permission: ['website.manage', 'gallery.manage', 'alumni.manage'] },
+  { href: '/app/insights', key: 'insights', permission: ['analytics.academic.read', 'invoices.read', 'attendance_devices.manage'] },
   { href: '/app/admin/users', key: 'users', permission: 'users.read' },
   { href: '/app/admin/roles', key: 'roles', permission: 'roles.read' },
   { href: '/app/admin/audit', key: 'audit', permission: 'audit.read' },

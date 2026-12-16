@@ -4,7 +4,7 @@ Living record of what is actually built and verified. Update after every milesto
 
 ## Resume here
 
-- **Current phase:** Phases 1 to 6 have a working, tested first version. None is complete against its full spec (see Modules and Known gaps by phase). **The mobile app (M043) has not been written.** Phase 7 is next. The owner has asked for all phases to be built through before gap-filling starts.
+- **Current phase:** Phases 1 to 7 have a working, tested first version. None is complete against its full spec (see Modules and Known gaps by phase). **The mobile app (M043) has not been written.** Phase 8 is next. The owner has asked for all phases to be built through before gap-filling starts.
 - **Last full run (17 Dec 2026, end of Phase 4):** lint clean, typecheck clean, unit 1/1, integration 979/979 (34 suites; two test-side fixes re-run on their own), e2e 59/59, `pnpm audit --prod --audit-level high` clean. The integration suite takes about 40 minutes on the development laptop; run single files while working.
 - **Next tasks, in order:**
   1. Phases 5 to 8 in doc 28 order, then the gaps.
@@ -92,7 +92,7 @@ Notes:
 | 4 Campus and staff operations | First slice built and tested; gaps under Known gaps by phase |
 | 5 Transport and residential | First slice built and tested (47 integration tests, 3 end-to-end); gaps under Known gaps by phase |
 | 6 Learning and engagement | First slice built and tested (49 integration tests, 3 end-to-end); gaps under Known gaps by phase |
-| 7 Devices and AI | Not started |
+| 7 Devices and AI | First slice built and tested against simulated devices (22 integration tests, 1 end-to-end). No real hardware, no AI provider |
 | 8 Hardening | Not started |
 
 ## Modules
@@ -187,6 +187,13 @@ Phases 0-3 are listed per module in the table above. From Phase 4 on, gaps are l
 - Labs: bookings only (no lab incident log). Alumni: a list only.
 - Scheduled reports: two reports, delivered as in-app notifications.
 
+**Phase 7 (M078-M083)**
+
+- Card and fingerprint readers: a signed ingestion API, tested with simulated messages only. **Never tested with a real device**; a vendor's reader will need a small bridge that signs its events (OD-08).
+- Readers mark staff present and log gate taps. No check-out times, late detection, or student attendance from taps.
+- AI: the gateway, review queue and monthly cap exist. **No provider is connected and the feature is off** (OD-07). No screen for drafts yet.
+- Attendance patterns are fixed rules (5 days in a row, 3+ absences on one weekday). Fee forecast is the median of past months.
+
 ## Database migrations
 
 | Migration | Contents |
@@ -206,6 +213,7 @@ Phases 0-3 are listed per module in the table above. From Phase 4 on, gaps are l
 | `20261216210000_phase4_operations` | Staff attendance, leave, duties, recruitment, payroll, vendors, purchasing, stock, assets, work orders, library, visitors, gate passes, incidents, emergency alerts, medical records (encrypted), complaints, ID cards |
 | `20261216220000_phase5_residential` | Vehicles, routes, trip runs, seats, trips, boarding events, hostels, beds (exclusion constraints), hostel admissions, roll calls, visitor allow-lists, mess venues, menus, meal plans, canteen sales |
 | `20261216230000_phase6_engagement` | Conversations, messages, courses and lessons, online classes, question bank, online tests, labs, staff reviews, website pages, gallery, achievements, alumni, WhatsApp opt-ins, report schedules |
+| `20261216240000_phase7_devices_insights` | Attendance devices (encrypted secrets), device events, AI drafts |
 
 ## APIs implemented
 

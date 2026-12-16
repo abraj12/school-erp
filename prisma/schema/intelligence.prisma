@@ -1,0 +1,65 @@
+enum AttendanceDeviceKind {
+  STAFF_ATTENDANCE
+  GATE
+}
+
+model AttendanceDevice {
+  deviceEventDevice DeviceEvent[]        @relation("DeviceEvent_device")
+  id                String               @id @default(dbgenerated("uuidv7()")) @db.Uuid
+  name              String
+  kind              AttendanceDeviceKind
+  secretEncrypted   Bytes                @map("secret_encrypted")
+  disabledAt        DateTime?            @map("disabled_at") @db.Timestamptz(3)
+  createdAt         DateTime             @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt         DateTime             @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(3)
+  createdBy         String?              @map("created_by") @db.Uuid
+  updatedBy         String?              @map("updated_by") @db.Uuid
+
+  @@map("attendance_devices")
+}
+
+enum DeviceEventResult {
+  RECORDED
+  UNKNOWN_CARD
+}
+
+model DeviceEvent {
+  id         String            @id @default(dbgenerated("uuidv7()")) @db.Uuid
+  deviceId   String            @map("device_id") @db.Uuid
+  device     AttendanceDevice  @relation("DeviceEvent_device", fields: [deviceId], references: [id], onDelete: Restrict)
+  eventId    String            @map("event_id")
+  cardNo     String            @map("card_no")
+  occurredAt DateTime          @map("occurred_at") @db.Timestamptz(3)
+  result     DeviceEventResult
+  createdAt  DateTime          @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt  DateTime          @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(3)
+  createdBy  String?           @map("created_by") @db.Uuid
+  updatedBy  String?           @map("updated_by") @db.Uuid
+
+  @@unique([deviceId, eventId])
+  @@map("device_events")
+}
+
+enum AiDraftKind {
+  ATTENDANCE_SUMMARY
+}
+
+enum AiDraftStatus {
+  PENDING
+  APPROVED
+  REJECTED
+}
+
+model AiDraft {
+  id        String        @id @default(dbgenerated("uuidv7()")) @db.Uuid
+  kind      AiDraftKind
+  text      String
+  status    AiDraftStatus @default(PENDING)
+  decidedBy String?       @map("decided_by") @db.Uuid
+  createdAt DateTime      @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt DateTime      @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(3)
+  createdBy String?       @map("created_by") @db.Uuid
+  updatedBy String?       @map("updated_by") @db.Uuid
+
+  @@map("ai_drafts")
+}

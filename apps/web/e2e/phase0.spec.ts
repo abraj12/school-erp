@@ -1692,3 +1692,22 @@ test('a website page is public only once it is published', async ({ browser }) =
     await context.close();
   }
 });
+
+// Phase 7: readers and insights.
+
+test('a card reader is added, and its secret is shown once', async () => {
+  await nav(page, 'Insights and devices');
+  await page.getByRole('button', { name: 'Add a reader' }).click();
+  await dialog(page).getByLabel('Name').fill('Staff room reader');
+  await save(page);
+  await expect(page.getByTestId('device-secret')).toHaveText(/^[\w-]{40,}$/);
+  const secret = (await page.getByTestId('device-secret').innerText()).trim();
+  await axe(page);
+  await page.getByRole('button', { name: 'I have entered them' }).click();
+  await expect(row(page, /Staff room reader.*Staff attendance.*On/)).toBeVisible();
+  await page.reload();
+  await expect(row(page, /Staff room reader/)).toBeVisible();
+  expect(await page.content()).not.toContain(secret);
+  const forged = await page.request.post('/api/v1/ingest/device-events', { data: { deviceId: '00000000-0000-7000-8000-000000000000', timestamp: 0, eventId: 'forged-event', cardNo: 'x', occurredAt: new Date().toISOString(), signature: 'a'.repeat(64) } });
+  expect(forged.status()).toBeGreaterThanOrEqual(400);
+});
