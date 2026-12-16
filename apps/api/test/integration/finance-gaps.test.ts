@@ -58,7 +58,7 @@ async function approveAll() {
 function pdfText(pdf: Buffer): string {
   let out = '';
   const raw = pdf.toString('latin1');
-  for (const m of raw.matchAll(/stream\r?\n([\s\S]*?)\r?\nendstream/g)) {
+  for (const m of raw.matchAll(/stream\r?\n([\s\S]*?)\nendstream/g)) {
     let body: string;
     try {
       body = inflateSync(Buffer.from(m[1]!, 'latin1')).toString('latin1');

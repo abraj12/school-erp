@@ -4,10 +4,10 @@ Living record of what is actually built and verified. Update after every milesto
 
 ## Resume here
 
-- **Current phase:** Phases 1, 2 and 3 have a working, tested first version of their server-side modules and main screens. None is complete against its full spec (see Modules). **The mobile app (M043) has not been written**, so Phase 3 does not meet its doc 28 exit criterion "app in closed testing on both stores". Phase 4 has not started.
-- **Last full run (16 Dec 2026, on the final code of that session):** lint clean, typecheck clean, unit 1/1, integration 804/804, e2e 51/51, `pnpm audit --prod --audit-level high` clean. The integration suite takes about 35 minutes on the development laptop; run single files while working, e.g. `pnpm --filter @erp/api test:integration -- test/integration/exams.test.ts`.
+- **Current phase:** Phases 1 to 4 have a working, tested first version. None is complete against its full spec (see Modules and Known gaps by phase). **The mobile app (M043) has not been written.** Phase 5 is next. The owner has asked for all phases to be built through before gap-filling starts.
+- **Last full run (17 Dec 2026, end of Phase 4):** lint clean, typecheck clean, unit 1/1, integration 979/979 (34 suites; two test-side fixes re-run on their own), e2e 59/59, `pnpm audit --prod --audit-level high` clean. The integration suite takes about 40 minutes on the development laptop; run single files while working.
 - **Next tasks, in order:**
-  1. Decide how to do the mobile app (doc 15): it needs devices to test on, a Firebase project and Apple/Google developer accounts. Otherwise start Phase 4 in doc 28 order.
+  1. Phases 5 to 8 in doc 28 order, then the gaps.
   2. Before real student data is loaded: move student search off the query string (see Security issues), build data import (M001), and add student and guardian edit screens.
   3. Before real money is taken: the school accountant's review (doc 17, section 10) and a run against Razorpay test keys.
 - **How work is done here:** integration tests first in `apps/api/test/integration`, watch them fail, then schema + migration `phaseN_*`, contracts, module, screens, e2e in `apps/web/e2e`. Rebuild `@erp/contracts` after changing it. New tables with `created_by` end their migration with `SELECT add_actor_foreign_keys();`.
@@ -89,7 +89,7 @@ Notes:
 | 1 Core records | First slice of every module built and tested; gaps listed under Modules |
 | 2 Money and approvals | First slice of every module built and tested; gaps listed under Modules |
 | 3 Academics and mobile | First slice built and tested, including the server side for mobile; the app itself is not written. Gaps listed under Modules |
-| 4 Campus and staff operations | Not started |
+| 4 Campus and staff operations | First slice built and tested; gaps under Known gaps by phase |
 | 5 Transport and residential | Not started |
 | 6 Learning and engagement | Not started |
 | 7 Devices and AI | Not started |
@@ -151,6 +151,23 @@ Notes:
 | M098 Document Storage | Uploads, scanning pipeline, access rules (integration tested) | Real clamd run, orphan clean-up, first screens that upload |
 | M100 System Settings | Typed settings with screen | Further settings as modules need them |
 
+## Known gaps by phase
+
+Phases 0-3 are listed per module in the table above. From Phase 4 on, gaps are listed here.
+
+**Phase 4 (M025, M027-M030, M033, M035-M039, M050, M052-M054, M056-M058)**
+
+- Payroll computes from components the school enters. **No PF, ESI, professional tax or TDS rules**; the school's rates (OD-02) were never provided. No payslip PDF. Never run in parallel with a real payroll.
+- Recruitment: no interview scoring screen, no public vacancy page, no resume uploads.
+- Staff leave: no carry-forward or accrual runs, no cancelling approved leave, no link from approved leave to teacher substitution.
+- Staff documents: recorded by reference only (no file upload); expiry is a list on screen, not a reminder.
+- Purchasing: one line per order on screen (API takes many), no asset disposal, no stock count.
+- Library: no reservations, no lost-book replacement charge, no fine waiver, late days count holidays.
+- Gate passes: no QR scanning or photo at the gate; the guard picks the pass from a list. No material passes.
+- Complaints: overdue tickets are flagged on screen; no automatic escalation job.
+- Medical: teachers' emergency summary has an API and no screen.
+- ID cards: fixed layout, no photo.
+
 ## Database migrations
 
 | Migration | Contents |
@@ -167,6 +184,7 @@ Notes:
 | `20261216180000_phase2_finance` | Ledger (with balance, immutability and period-lock enforcement), fees, invoices, payments, advances, refunds, settlements, cash closings, expenses, budgets, approvals, reminders |
 | `20261216190000_phase2_reconciliation_overrides` | `fee_overrides`, `bank_statement_lines`, per-day late fees |
 | `20261216200000_phase3_academics` | Class subjects, bell times, timetables, substitutions, grading schemes, exams, papers, marks, report cards, homework and submissions, study materials, promotion runs, certificates, calendar feed tokens; text bodies and approval fields on `school_document_versions` |
+| `20261216210000_phase4_operations` | Staff attendance, leave, duties, recruitment, payroll, vendors, purchasing, stock, assets, work orders, library, visitors, gate passes, incidents, emergency alerts, medical records (encrypted), complaints, ID cards |
 
 ## APIs implemented
 
@@ -224,8 +242,8 @@ All under `/api/v1` except health.
 | Suite | Passing | Failing | Last run |
 |---|---|---|---|
 | API unit | 1 | 0 | 16 Dec 2026 |
-| API integration (PostgreSQL 18 + Valkey 8 + S3) | 804 | 0 | 16 Dec 2026 |
-| End-to-end (Playwright, real API + web + PostgreSQL; axe on the main screens of Phases 0-3, including the parent portal and the public verification page) | 51 | 0 | 16 Dec 2026 |
+| API integration (PostgreSQL 18 + Valkey 8 + S3) | 979 | 0 | 17 Dec 2026 |
+| End-to-end (Playwright, real API + web + PostgreSQL; axe on the main screens of Phases 0-4) | 59 | 0 | 17 Dec 2026 |
 
 Run: `pnpm --filter @erp/api test`, `pnpm --filter @erp/api test:integration`, then `pnpm build` and `pnpm --filter @erp/web test:e2e`. Integration and e2e need Docker. Locally e2e uses the installed Microsoft Edge; CI uses Chromium.
 
@@ -251,6 +269,11 @@ Open:
 - The public enquiry form is protected by a per-address rate limit and a honeypot field only. Add a CAPTCHA or equivalent before it is linked from the public website.
 
 Fixed during development:
+
+- A stolen password gave unlimited guesses at the two-step code, because each new challenge reset the count. Attempts are now limited per person.
+- Custom roles with admin-level permissions needed neither MFA nor a second approver. Both are now derived from the role's permissions.
+- Outgoing message bodies (which contain reset links) were printed to logs on staging. Printing is now development-only.
+- HR could record their own attendance, which feeds their own pay; a librarian could set what a late book is invoiced at. Both closed.
 
 - A teacher covering an absent colleague gets access to that class's register for that date only; tested for the day after in `timetable.test.ts`.
 - Public document verification returns initials, document type and date only, and is rate limited.

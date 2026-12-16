@@ -285,6 +285,8 @@ describe('guardians', () => {
     const role = (await admin.post('/roles').send({ key: 'ROLL_VIEWER', name: 'Roll viewer', description: 'Reads the roll only', mfaRequired: false, grants: [{ permission: 'students.read', scope: 'ALL' }] }));
     expect(role.status).toBe(201);
     await t.createUser('viewer@school.test', ['ROLL_VIEWER']);
+    // This test is about what the role can see. That it requires two-step sign-in is covered in auth-hardening.test.ts.
+    await t.db.role.updateMany({ data: { mfaRequired: false } });
     const viewer = await signIn(t, 'viewer@school.test');
     const res = await viewer.get(`/students/${id}`);
     expect(res.status).toBe(200);

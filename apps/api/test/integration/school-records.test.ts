@@ -140,7 +140,7 @@ describe('certificates', () => {
     if (res.status !== 200) return { status: res.status, text: '' };
     const raw = (res.body as Buffer).toString('latin1');
     let out = '';
-    for (const m of raw.matchAll(/stream\r?\n([\s\S]*?)\r?\nendstream/g)) {
+    for (const m of raw.matchAll(/stream\r?\n([\s\S]*?)\nendstream/g)) {
       let body: string;
       try {
         body = inflateSync(Buffer.from(m[1]!, 'latin1')).toString('latin1');
