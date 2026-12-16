@@ -43,7 +43,7 @@ export const SYSTEM_ROLES: SystemRole[] = [
   { key: 'EMPLOYEE', name: 'Other employee', grants: staff },
   { key: 'NURSE', name: 'School Nurse / Medical Officer', mfa: true, grants: [...staff, 'health.manage'] },
   { key: 'LAB_ASSISTANT', name: 'Lab Assistant', grants: staff },
-  { key: 'STORE_KEEPER', name: 'Store Keeper', grants: [...staff, 'purchases.read', 'inventory.manage'] },
+  { key: 'STORE_KEEPER', name: 'Store Keeper', grants: [...staff, 'purchases.read', 'inventory.manage', 'employees.read'] },
   { key: 'MAINTENANCE_STAFF', name: 'Maintenance Staff', grants: staff },
   { key: 'MESS_MANAGER', name: 'Mess / Canteen Manager', grants: staff },
   { key: 'DRIVER', name: 'Driver', grants: ['school.read'] },

@@ -5,6 +5,7 @@ import { useTranslations } from 'next-intl';
 import { useRouter } from 'next/navigation';
 import { useEffect, useState } from 'react';
 import { Fees } from '@/components/portal-fees';
+import { LibraryBooks, ParentComplaints } from '@/components/portal-campus';
 import { Learning, UpcomingCalendar } from '@/components/portal-learning';
 import { Button, LoadError, Loading, Panel, Select } from '@/components/ui';
 import { api, ApiError } from '@/lib/api';
@@ -76,7 +77,9 @@ export default function PortalPage() {
             <Child key={child.id} child={child} />
             <Fees key={`fees-${child.id}`} studentId={child.id} />
             <Learning key={`learning-${child.id}`} studentId={child.id} />
+            <LibraryBooks key={`library-${child.id}`} studentId={child.id} />
             <UpcomingCalendar />
+            <ParentComplaints />
           </>
         )}
         {notices.data && (
