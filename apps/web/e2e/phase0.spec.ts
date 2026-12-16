@@ -1,0 +1,1159 @@
+import { AxeBuilder } from '@axe-core/playwright';
+import { expect, test, type Browser, type BrowserContext, type Page } from '@playwright/test';
+import { generate } from 'otplib';
+
+test.describe.configure({ mode: 'serial' });
+
+const password = 'a long enough passphrase';
+let secret = '';
+let page: Page;
+
+test.beforeAll(async ({ browser }) => {
+  page = await (await browser.newContext()).newPage();
+});
+test.afterAll(() => page.context().close());
+
+async function noSeriousA11yViolations() {
+  const { violations } = await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa']).analyze();
+  expect(violations.filter((v) => v.impact === 'serious' || v.impact === 'critical')).toEqual([]);
+}
+
+test('a signed-out visitor is sent to sign-in', async () => {
+  await page.goto('/app');
+  await expect(page).toHaveURL(/\/login/);
+  await noSeriousA11yViolations();
+});
+
+test('wrong details show a message that does not reveal whether the account exists', async () => {
+  await page.getByLabel('Email or phone').fill('nobody@school.test');
+  await page.getByLabel('Password').fill('not the password');
+  await page.getByRole('button', { name: 'Sign in' }).click();
+  await expect(page.locator('form').getByRole('alert')).toContainText('Those details did not match');
+});
+
+test('the first administrator accepts the invitation', async () => {
+  const link = await (await fetch('http://localhost:3199')).text();
+  await page.goto(link);
+  await page.getByLabel('New password').fill(password);
+  await page.getByRole('button', { name: 'Set password' }).click();
+  await expect(page).toHaveURL(/\/login/);
+});
+
+test('an administrator must set up two-step sign-in before anything else', async () => {
+  await page.getByLabel('Email or phone').fill('admin@school.test');
+  await page.getByLabel('Password').fill(password);
+  await page.getByRole('button', { name: 'Sign in' }).click();
+  await expect(page).toHaveURL(/\/setup-mfa/);
+  await page.goto('/app/admin/users');
+  await expect(page).toHaveURL(/\/setup-mfa/);
+
+  secret = (await page.getByTestId('totp-secret').innerText()).trim();
+  await page.getByLabel('6-digit code').fill(await generate({ secret }));
+  await page.getByRole('button', { name: 'Turn on two-step sign-in' }).click();
+  await expect(page.getByTestId('recovery-codes').locator('li')).toHaveCount(10);
+  await page.getByRole('button', { name: 'I have saved these codes' }).click();
+  await expect(page).toHaveURL(/\/app$/);
+});
+
+test('the administrator invites a colleague', async () => {
+  await page.getByRole('link', { name: 'Users' }).click();
+  await page.getByRole('button', { name: 'Invite person' }).click();
+  await page.getByLabel('Email', { exact: true }).fill('meera@school.test');
+  await page.getByLabel('First name').fill('Meera');
+  await page.getByLabel('Last name').fill('Iyer');
+  await page.getByRole('button', { name: 'Send invitation' }).click();
+  const row = page.getByRole('row', { name: /Meera Iyer/ });
+  await expect(row).toContainText('Invited');
+  await noSeriousA11yViolations();
+});
+
+test('the administrator records the school profile', async () => {
+  await page.getByRole('link', { name: 'School profile' }).click();
+  await expect(page.getByLabel('School name')).toBeVisible();
+  await page.getByLabel('School name').fill('Example Public School');
+  await page.getByLabel('Registered name').fill('Example Education Trust');
+  await page.getByLabel('Board').fill('CBSE');
+  await page.getByLabel('Address').fill('1 School Road');
+  await page.getByLabel('City').fill('Pune');
+  await page.getByLabel('State').fill('Maharashtra');
+  await page.getByLabel('PIN code').fill('411001');
+  await page.getByLabel('Office phone').fill('+912012345678');
+  await page.getByLabel('Office email').fill('office@example.test');
+  await page.getByRole('button', { name: 'Save profile' }).click();
+  await expect(page.getByRole('status')).toContainText('Saved');
+  await page.reload();
+  await expect(page.getByLabel('School name')).toHaveValue('Example Public School');
+});
+
+test('both actions appear in the audit log', async () => {
+  await page.getByRole('link', { name: 'Audit log' }).click();
+  await expect(page.getByRole('cell', { name: 'user.invited' })).toBeVisible();
+  await expect(page.getByRole('cell', { name: 'school_profile.created' })).toBeVisible();
+  await expect(page.getByText('No tampering detected')).toBeVisible();
+});
+
+test('signing in again asks for a code', async () => {
+  await page.getByRole('button', { name: 'Sign out' }).click();
+  await expect(page).toHaveURL(/\/login/);
+  await page.getByLabel('Email or phone').fill('admin@school.test');
+  await page.getByLabel('Password').fill(password);
+  await page.getByRole('button', { name: 'Sign in' }).click();
+  // The next time-step: the one used during set-up cannot be replayed.
+  await page.getByLabel('6-digit code').fill(await generate({ secret, epoch: Math.floor(Date.now() / 1000) + 30 }));
+  await page.getByRole('button', { name: 'Verify' }).click();
+  await expect(page).toHaveURL(/\/app$/);
+});
+
+// Phase 1, continuing as the signed-in administrator.
+
+test('an academic year, a class and a section are set up', async () => {
+  await page.getByRole('link', { name: 'Academics' }).click();
+  await page.getByRole('button', { name: 'Add academic year' }).click();
+  await page.getByLabel('Name').fill('2027-28');
+  await page.getByLabel('Starts on').fill('2027-04-01');
+  await page.getByLabel('Ends on').fill('2028-03-31');
+  await page.getByRole('button', { name: 'Save' }).click();
+  await expect(page.getByRole('row', { name: /2027-28/ })).toContainText('Planned');
+
+  await page.getByRole('button', { name: 'Add class' }).click();
+  await page.getByLabel('Name').fill('VII');
+  await page.getByLabel('Level').fill('7');
+  await page.getByLabel('Stage').selectOption('MIDDLE');
+  await page.getByRole('button', { name: 'Save' }).click();
+  await expect(page.getByRole('row', { name: /VII/ })).toContainText('Middle');
+
+  await page.getByRole('button', { name: 'Add section' }).click();
+  await page.getByLabel('Class').selectOption({ label: 'VII' });
+  await page.getByLabel('Name').fill('A');
+  await page.getByLabel('Seats').fill('40');
+  await page.getByRole('button', { name: 'Save' }).click();
+  await expect(page.getByRole('row', { name: /VII A/ })).toContainText('0 of 40');
+  await noSeriousA11yViolations();
+});
+
+test('a student is registered and receives an admission number', async () => {
+  await page.getByRole('link', { name: 'Students' }).click();
+  await page.getByRole('button', { name: 'Register student' }).click();
+  await page.getByLabel('First name').fill('Kiran');
+  await page.getByLabel('Last name').fill('Rao');
+  await page.getByLabel('Admitted on').fill('2027-04-05');
+  await page.getByRole('button', { name: 'Save' }).click();
+  await expect(page.getByRole('heading', { name: 'Kiran Rao' })).toBeVisible();
+  await expect(page.getByText(/ADM-\d{4}-00001/)).toBeVisible();
+});
+
+test('the student is allocated to a section and given a guardian', async () => {
+  await page.getByRole('button', { name: 'Allocate to a section' }).click();
+  await page.getByLabel('Section', { exact: true }).selectOption({ label: 'VII A (0 of 40)' });
+  await page.getByLabel('Joins on').fill('2027-04-06');
+  await page.getByRole('button', { name: 'Save' }).click();
+  await expect(page.getByRole('row', { name: /2027-28/ })).toContainText('VII A');
+
+  await page.getByRole('button', { name: 'Add guardian' }).click();
+  await page.getByLabel('First name').fill('Suresh');
+  await page.getByLabel('Relation').selectOption('FATHER');
+  await page.getByLabel('Mobile number').fill('+919876500000');
+  await page.getByRole('button', { name: 'Save' }).click();
+  await expect(page.getByRole('row', { name: /Suresh/ })).toContainText('Father');
+  await noSeriousA11yViolations();
+});
+
+test('the office finds the student by guardian phone', async () => {
+  await page.getByRole('link', { name: 'Students' }).click();
+  await page.getByLabel('Search students').fill('98765');
+  await page.getByRole('button', { name: 'Search' }).click();
+  await expect(page.getByRole('link', { name: 'Kiran Rao' })).toBeVisible();
+  await page.getByLabel('Search students').fill('nobody-by-this-name');
+  await page.getByRole('button', { name: 'Search' }).click();
+  await expect(page.getByText('No students match.')).toBeVisible();
+});
+
+// Daily attendance, from office set-up to a teacher submitting a register.
+
+const inIndia = (offsetDays: number) =>
+  new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Kolkata' }).format(Date.now() + offsetDays * 86_400_000);
+// The default weekly off is Sunday.
+const schoolDay = new Date(inIndia(0)).getUTCDay() === 0 ? inIndia(-1) : inIndia(0);
+
+test('the office records a teacher and assigns them to a section of the current year', async () => {
+  await page.getByRole('link', { name: 'Academics' }).click();
+  await page.getByRole('button', { name: 'Add academic year' }).click();
+  await page.getByLabel('Name').fill('This year');
+  await page.getByLabel('Starts on').fill(inIndia(-120));
+  await page.getByLabel('Ends on').fill(inIndia(120));
+  await page.getByRole('button', { name: 'Save' }).click();
+  await expect(page.getByRole('row', { name: /This year/ })).toBeVisible();
+  await page.getByLabel('Academic year').selectOption({ label: 'This year' });
+  await page.getByRole('button', { name: 'Add section' }).click();
+  await page.getByLabel('Name').fill('C');
+  await page.getByLabel('Seats').fill('40');
+  await page.getByRole('button', { name: 'Save' }).click();
+  await expect(page.getByRole('row', { name: /VII C/ })).toBeVisible();
+
+  await page.getByRole('link', { name: 'Students' }).click();
+  await page.getByRole('button', { name: 'Register student' }).click();
+  await page.getByLabel('First name').fill('Divya');
+  await page.getByLabel('Admitted on').fill(inIndia(-100));
+  await page.getByRole('button', { name: 'Save' }).click();
+  await page.getByRole('button', { name: 'Allocate to a section' }).click();
+  await page.getByLabel('Section', { exact: true }).selectOption({ label: 'VII C (0 of 40)' });
+  await page.getByLabel('Joins on').fill(inIndia(-90));
+  await page.getByRole('button', { name: 'Save' }).click();
+  await expect(page.getByRole('row', { name: /This year/ })).toContainText('VII C');
+
+  await page.getByRole('link', { name: 'Staff' }).click();
+  await page.getByRole('button', { name: 'Add department' }).click();
+  await page.getByLabel('Name').fill('Mathematics');
+  await page.getByRole('button', { name: 'Save' }).click();
+  await page.getByRole('button', { name: 'Add staff member' }).click();
+  await page.getByLabel('Sign-in account').selectOption({ label: 'meera@school.test' });
+  await page.getByLabel('First name').fill('Meera');
+  await page.getByLabel('Last name').fill('Iyer');
+  await page.getByLabel('Designation').fill('TGT Mathematics');
+  await page.getByLabel('Joined on').fill(inIndia(-400));
+  await page.getByRole('button', { name: 'Save' }).click();
+  await expect(page.getByRole('row', { name: /EMP-00001/ })).toContainText('Meera Iyer');
+  await page.getByRole('button', { name: 'Add subject' }).click();
+  await page.getByLabel('Code').fill('MATH');
+  await page.getByLabel('Name', { exact: true }).fill('Mathematics');
+  await page.getByRole('button', { name: 'Save' }).click();
+  await page.getByRole('button', { name: 'Assign a teacher' }).click();
+  await page.getByLabel('Class and section').selectOption({ label: 'VII C (This year)' });
+  await page.getByLabel('From').fill(inIndia(-60));
+  await page.getByRole('button', { name: 'Save' }).click();
+  await expect(page.getByRole('row', { name: /VII C/ })).toContainText('Meera Iyer');
+  await noSeriousA11yViolations();
+
+  await page.getByRole('link', { name: 'Users' }).click();
+  const row = page.getByRole('row', { name: /meera@school.test/ });
+  await row.getByRole('button', { name: 'Add role' }).click();
+  await page.getByLabel('Role', { exact: true }).selectOption({ label: 'Teacher' });
+  await page.getByRole('button', { name: 'Confirm' }).click();
+  await expect(row).toContainText('Teacher');
+});
+
+test('the teacher signs in, sees only their section, and submits the register', async ({ browser }) => {
+  const context = await browser.newContext();
+  const teacher = await context.newPage();
+  try {
+    const link = await (await fetch('http://localhost:3199/last-invite')).text();
+    await teacher.goto(link);
+    await teacher.getByLabel('New password').fill(password);
+    await teacher.getByRole('button', { name: 'Set password' }).click();
+    await teacher.getByLabel('Email or phone').fill('meera@school.test');
+    await teacher.getByLabel('Password').fill(password);
+    await teacher.getByRole('button', { name: 'Sign in' }).click();
+    await expect(teacher).toHaveURL(/\/app$/);
+    await expect(teacher.getByRole('link', { name: 'Students' })).toHaveCount(0);
+    await expect(teacher.getByRole('link', { name: 'Users' })).toHaveCount(0);
+
+    await teacher.getByRole('link', { name: 'Attendance', exact: true }).click();
+    await teacher.getByLabel('Date').fill(schoolDay);
+    await expect(teacher.getByRole('button', { name: /Take attendance for/ })).toHaveCount(1);
+    await teacher.getByRole('button', { name: 'Take attendance for VII C' }).click();
+    await teacher.getByLabel('Attendance for Divya').selectOption('ABSENT');
+    await teacher.getByRole('button', { name: 'Submit register' }).click();
+    await expect(teacher.getByRole('status')).toContainText('Register saved.');
+    await teacher.getByRole('button', { name: 'Back to sections' }).click();
+    await expect(teacher.getByText('Submitted')).toBeVisible();
+  } finally {
+    await context.close();
+  }
+});
+
+// The rest of Phase 1, across roles: office, Vice Principal, a family on the public site, and a parent.
+
+async function invitedPerson(browser: Browser): Promise<{ context: BrowserContext; tab: Page }> {
+  const context = await browser.newContext();
+  const tab = await context.newPage();
+  const link = await (await fetch('http://localhost:3199/last-invite')).text();
+  await tab.goto(link);
+  await tab.getByLabel('New password').fill(password);
+  await tab.getByRole('button', { name: 'Set password' }).click();
+  await expect(tab).toHaveURL(/\/login/);
+  return { context, tab };
+}
+async function signInAs(tab: Page, email: string) {
+  await tab.getByLabel('Email or phone').fill(email);
+  await tab.getByLabel('Password').fill(password);
+  await tab.getByRole('button', { name: 'Sign in' }).click();
+}
+
+test('the office declares a holiday', async () => {
+  await page.getByRole('link', { name: 'Calendar' }).click();
+  await page.getByLabel('Academic year').selectOption({ label: 'This year' });
+  await page.getByRole('button', { name: 'Add holiday' }).click();
+  await page.getByLabel('Name').fill('Founders day');
+  await page.getByLabel('First day').fill(inIndia(30));
+  await page.getByLabel('Last day').fill(inIndia(30));
+  await page.getByRole('button', { name: 'Save', exact: true }).click();
+  await expect(page.getByRole('row', { name: /Founders day/ })).toContainText('Holiday');
+  await noSeriousA11yViolations();
+});
+
+test('the office sees the submitted register on the board', async () => {
+  await page.getByRole('link', { name: 'Attendance', exact: true }).click();
+  await page.getByLabel('Date').fill(schoolDay);
+  const row = page.getByRole('row', { name: /VII C/ });
+  await expect(row).toContainText('Submitted');
+  await expect(row.getByRole('cell').last()).toHaveText('1');
+});
+
+test('the absence shows on the student record', async () => {
+  await page.getByRole('link', { name: 'Students' }).click();
+  await page.getByRole('link', { name: 'Divya' }).click();
+  await expect(page.getByRole('heading', { name: 'Attendance, This year' })).toBeVisible();
+  await expect(page.locator('dl')).toContainText('Absent1');
+});
+
+test('an announcement to staff reaches the teacher', async ({ browser }) => {
+  await page.getByRole('link', { name: 'Announcements' }).click();
+  await page.getByRole('button', { name: 'Write announcement' }).click();
+  await page.getByLabel('Title').fill('Staff meeting on Friday');
+  await page.getByLabel('Message').fill('We meet in the hall at 3pm.');
+  await page.getByLabel('All staff').check();
+  await page.getByRole('button', { name: 'Save draft' }).click();
+  const row = page.getByRole('row', { name: /Staff meeting on Friday/ });
+  await row.getByRole('button', { name: 'Publish' }).click();
+  await expect(page.getByRole('dialog')).toContainText('This will be sent to 1 person.');
+  await page.getByRole('dialog').getByRole('button', { name: 'Publish' }).click();
+  await expect(row).toContainText('Published');
+  await noSeriousA11yViolations();
+
+  const context = await browser.newContext();
+  const teacher = await context.newPage();
+  try {
+    await teacher.goto('/login');
+    await signInAs(teacher, 'meera@school.test');
+    await expect(teacher.getByRole('heading', { name: 'Your classes today' })).toBeVisible();
+    await teacher.getByRole('link', { name: 'Notifications' }).click();
+    // The link navigates client-side: reloading before the URL changes would reload the home page instead.
+    await expect(teacher).toHaveURL(/\/app\/notifications$/);
+    // Delivered by the background worker, so allow it a moment.
+    await expect(async () => {
+      await teacher.reload();
+      await expect(teacher.getByText('Staff meeting on Friday')).toBeVisible({ timeout: 2000 });
+    }).toPass({ timeout: 45_000 });
+  } finally {
+    await context.close();
+  }
+});
+
+test('a room is created and a booking approved', async () => {
+  await page.getByRole('link', { name: 'Rooms' }).click();
+  await page.getByRole('button', { name: 'Add building' }).click();
+  await page.getByLabel('Code').fill('MAIN');
+  await page.getByLabel('Name').fill('Main block');
+  await page.getByRole('button', { name: 'Save' }).click();
+  await page.getByRole('button', { name: 'Add room' }).click();
+  await page.getByLabel('Code').fill('H1');
+  await page.getByLabel('Name').fill('Assembly hall');
+  await page.getByLabel('Type').selectOption('HALL');
+  await page.getByLabel('Capacity').fill('300');
+  await page.getByRole('button', { name: 'Save' }).click();
+  await page.getByRole('button', { name: 'Request a booking' }).click();
+  await page.getByLabel('Purpose').fill('Science fair');
+  await page.getByLabel('Starts').fill(`${inIndia(14)}T10:00`);
+  await page.getByLabel('Ends').fill(`${inIndia(14)}T13:00`);
+  await page.getByRole('button', { name: 'Save' }).click();
+  const row = page.getByRole('row', { name: /Science fair/ });
+  await row.getByRole('button', { name: 'Approve' }).click();
+  await expect(row).toContainText('Approved');
+  await noSeriousA11yViolations();
+});
+
+test('a family enquires on the public form without signing in', async ({ browser }) => {
+  await page.getByRole('link', { name: 'Admissions' }).click();
+  await page.getByRole('button', { name: 'Add admission cycle' }).click();
+  await page.getByLabel('Name').fill('Main intake');
+  await page.getByLabel('Academic year').selectOption({ label: '2027-28' });
+  await page.getByLabel('Opens on').fill(inIndia(-5));
+  await page.getByLabel('Closes on').fill(inIndia(60));
+  await page.getByRole('button', { name: 'Save' }).click();
+  const cycle = page.getByRole('row', { name: /Main intake/ });
+  await cycle.getByRole('button', { name: 'Set seats' }).click();
+  await page.getByLabel('VII').fill('5');
+  await page.getByRole('button', { name: 'Save' }).click();
+  await expect(cycle).toContainText('VII: 0 of 5 taken');
+
+  const context = await browser.newContext();
+  const family = await context.newPage();
+  try {
+    await family.goto('/enquire');
+    await family.getByLabel("Child's name").fill('Aarav Shah');
+    await family.getByLabel('Class').selectOption({ label: 'VII' });
+    await family.getByLabel('Academic year').selectOption({ label: '2027-28' });
+    await family.getByLabel('Your name').fill('Neha Shah');
+    await family.getByLabel('Mobile number').fill('+919812345678');
+    await family.getByLabel('Email (optional)').fill('neha@example.test');
+    await family.getByRole('button', { name: 'Send enquiry' }).click();
+    await expect(family.getByRole('status')).toContainText('Thank you');
+  } finally {
+    await context.close();
+  }
+
+  await page.reload();
+  const row = page.getByRole('row', { name: /Aarav Shah/ });
+  await expect(row).toContainText('Website');
+  await row.getByRole('button', { name: 'Mark contacted' }).click();
+  await expect(row).toContainText('Contacted');
+  await row.getByRole('button', { name: 'Start application' }).click();
+  await page.getByRole('dialog').getByRole('button', { name: 'Save' }).click();
+  await expect(page.getByRole('link', { name: /APP-\d{4}-00001/ })).toBeVisible();
+  await noSeriousA11yViolations();
+});
+
+test('the office submits the application but only the Vice Principal can offer the place', async ({ browser }) => {
+  await page.getByRole('link', { name: /APP-\d{4}-00001/ }).click();
+  await page.getByRole('button', { name: 'Submit application' }).click();
+  await page.getByRole('button', { name: 'Start review' }).click();
+  await expect(page.getByText(/Under review/)).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Offer a place' })).toHaveCount(0);
+  const applicationUrl = page.url();
+
+  await page.getByRole('link', { name: 'Users' }).click();
+  await page.getByRole('button', { name: 'Invite person' }).click();
+  await page.getByLabel('Email', { exact: true }).fill('vikram@school.test');
+  await page.getByLabel('First name').fill('Vikram');
+  await page.getByLabel('Last name').fill('Nair');
+  await page.getByRole('button', { name: 'Send invitation' }).click();
+  const row = page.getByRole('row', { name: /vikram@school.test/ });
+  await row.getByRole('button', { name: 'Add role' }).click();
+  await page.getByLabel('Role', { exact: true }).selectOption({ label: 'Vice Principal' });
+  await page.getByRole('button', { name: 'Confirm' }).click();
+  await expect(row).toContainText('Vice Principal');
+
+  const { context, tab: vp } = await invitedPerson(browser);
+  try {
+    await signInAs(vp, 'vikram@school.test');
+    await expect(vp).toHaveURL(/\/setup-mfa/);
+    const vpSecret = (await vp.getByTestId('totp-secret').innerText()).trim();
+    await vp.getByLabel('6-digit code').fill(await generate({ secret: vpSecret }));
+    await vp.getByRole('button', { name: 'Turn on two-step sign-in' }).click();
+    await vp.getByRole('button', { name: 'I have saved these codes' }).click();
+    await expect(vp).toHaveURL(/\/app$/);
+    await vp.goto(applicationUrl);
+    await vp.getByRole('button', { name: 'Offer a place' }).click();
+    await vp.getByLabel('Offer valid until').fill(inIndia(10));
+    await vp.getByRole('dialog').getByRole('button', { name: 'Offer a place' }).click();
+    await expect(vp.getByText(/Offered/)).toBeVisible();
+  } finally {
+    await context.close();
+  }
+  await page.goto(applicationUrl);
+});
+
+test('the accepted applicant is registered as a student with consent recorded', async () => {
+  await page.getByRole('button', { name: 'Record acceptance' }).click();
+  await page.getByRole('button', { name: 'Register as student' }).click();
+  await page.getByLabel('Admission date').fill(inIndia(0));
+  await page.getByLabel('Privacy notice version').fill('2027-v1');
+  await page.getByRole('dialog').getByRole('button', { name: 'Register as student' }).click();
+  await expect(page).toHaveURL(/\/app\/students\//);
+  await expect(page.getByRole('heading', { name: 'Aarav Shah' })).toBeVisible();
+  await expect(page.getByRole('row', { name: /Neha Shah/ })).toContainText('neha@example.test');
+});
+
+test('the parent is invited and sees their child, and only the portal', async ({ browser }) => {
+  // The seeded guardian from the enquiry is primary but has no portal access yet.
+  await page.getByRole('button', { name: 'Invite Neha Shah to the parent portal' }).click();
+  await expect(page.getByRole('status').filter({ hasText: 'Invitation sent' })).toBeVisible();
+
+  const { context, tab: parent } = await invitedPerson(browser);
+  try {
+    await signInAs(parent, 'neha@example.test');
+    await expect(parent).toHaveURL(/\/portal$/);
+    await expect(parent.getByRole('heading', { name: 'Aarav Shah' })).toBeVisible();
+    await expect(parent.getByText('Divya')).toHaveCount(0);
+    await parent.goto('/app/students');
+    await expect(parent).toHaveURL(/\/portal$/);
+    const { violations } = await new AxeBuilder({ page: parent }).withTags(['wcag2a', 'wcag2aa']).analyze();
+    expect(violations.filter((v) => v.impact === 'serious' || v.impact === 'critical')).toEqual([]);
+  } finally {
+    await context.close();
+  }
+});
+
+test('recording a teacher as having left removes their access', async ({ browser }) => {
+  await page.getByRole('link', { name: 'Staff' }).click();
+  const row = page.getByRole('row', { name: /EMP-00001/ });
+  await row.getByRole('button', { name: 'Record exit' }).click();
+  await page.getByLabel('Last working day').fill(inIndia(0));
+  await page.getByLabel('Reason').fill('Resigned');
+  await page.getByRole('dialog').getByRole('button', { name: 'Record exit' }).click();
+  await expect(row.getByRole('button', { name: 'Record exit' })).toHaveCount(0);
+
+  const context = await browser.newContext();
+  const former = await context.newPage();
+  try {
+    await former.goto('/login');
+    await signInAs(former, 'meera@school.test');
+    await expect(former.locator('form').getByRole('alert')).toContainText('Those details did not match');
+  } finally {
+    await context.close();
+  }
+});
+
+// Phase 2: a month of school money, across the Accountant, the Principal, the office and a parent.
+
+let accountant: { context: BrowserContext; tab: Page };
+let principal: { context: BrowserContext; tab: Page };
+
+async function staffMember(browser: Browser, email: string, firstName: string, role: string) {
+  await page.getByRole('link', { name: 'Users' }).click();
+  await page.getByRole('button', { name: 'Invite person' }).click();
+  await page.getByLabel('Email', { exact: true }).fill(email);
+  await page.getByLabel('First name').fill(firstName);
+  await page.getByLabel('Last name').fill('Test');
+  await page.getByRole('button', { name: 'Send invitation' }).click();
+  const row = page.getByRole('row', { name: new RegExp(email) });
+  await row.getByRole('button', { name: 'Add role' }).click();
+  await page.getByLabel('Role', { exact: true }).selectOption({ label: role });
+  await page.getByRole('button', { name: 'Confirm' }).click();
+  await expect(row).toContainText(role);
+  const person = await invitedPerson(browser);
+  await signInAs(person.tab, email);
+  await expect(person.tab).toHaveURL(/\/setup-mfa/);
+  const key = (await person.tab.getByTestId('totp-secret').innerText()).trim();
+  await person.tab.getByLabel('6-digit code').fill(await generate({ secret: key }));
+  await person.tab.getByRole('button', { name: 'Turn on two-step sign-in' }).click();
+  await person.tab.getByRole('button', { name: 'I have saved these codes' }).click();
+  await expect(person.tab).toHaveURL(/\/app$/);
+  return person;
+}
+const nav = (tab: Page, name: string) => tab.getByRole('link', { name, exact: true }).click();
+async function axe(tab: Page) {
+  const { violations } = await new AxeBuilder({ page: tab }).withTags(['wcag2a', 'wcag2aa']).analyze();
+  expect(violations.filter((v) => v.impact === 'serious' || v.impact === 'critical')).toEqual([]);
+}
+
+test('the Accountant drafts the fees for Class VII and sends them for approval', async ({ browser }) => {
+  accountant = await staffMember(browser, 'anita@school.test', 'Anita', 'Accountant');
+  const a = accountant.tab;
+  await nav(a, 'Fee set-up');
+  await a.getByRole('button', { name: 'Add fee head' }).click();
+  await a.getByLabel('Name').fill('Tuition');
+  await a.getByLabel('Short code').fill('TUITION');
+  await a.getByRole('dialog').getByRole('button', { name: 'Save' }).click();
+  await expect(a.getByRole('row', { name: /TUITION/ })).toBeVisible();
+  await a.getByRole('button', { name: 'Add fee structure' }).click();
+  await a.getByLabel('Name').fill('Class VII fees');
+  await a.getByLabel('Academic year').selectOption({ label: 'This year' });
+  await a.getByLabel('For', { exact: true }).selectOption({ label: 'VII' });
+  await a.getByLabel('Amount (₹)').fill('1000');
+  await a.getByRole('dialog').getByRole('button', { name: 'Save' }).click();
+  const row = a.getByRole('row', { name: /Class VII fees/ });
+  await expect(row).toContainText('Draft');
+  await row.getByRole('button', { name: 'Send for approval' }).click();
+  await expect(row).toContainText('Waiting for approval');
+  await axe(a);
+});
+
+test('the Principal approves them from the approvals inbox', async ({ browser }) => {
+  principal = await staffMember(browser, 'rao@school.test', 'Latha', 'Principal');
+  const p = principal.tab;
+  await nav(p, 'Approvals');
+  const item = p.getByRole('listitem').filter({ hasText: 'Fee structure: Class VII fees' });
+  await item.getByRole('button', { name: 'Approve' }).click();
+  await expect(p.getByText('Nothing is waiting for you.')).toBeVisible();
+  await axe(p);
+});
+
+test('the Accountant previews and issues the month\'s invoices', async () => {
+  const a = accountant.tab;
+  await nav(a, 'Invoices');
+  await a.getByRole('button', { name: 'Generate invoices' }).click();
+  await a.getByLabel('Academic year').selectOption({ label: 'This year' });
+  await a.getByLabel('Month').fill(inIndia(0).slice(0, 7));
+  await a.getByRole('button', { name: 'Preview' }).click();
+  await expect(a.getByRole('dialog')).toContainText('1 invoice, ₹1,000.00 in total.');
+  await a.getByRole('button', { name: 'Issue invoices' }).click();
+  const row = a.getByRole('row', { name: /Divya/ }).first();
+  await expect(row).toContainText('Unpaid');
+  await expect(row).toContainText('₹1,000.00');
+  await axe(a);
+});
+
+test('cash taken at the counter gets a receipt and part-pays the invoice', async () => {
+  const a = accountant.tab;
+  await nav(a, 'Payments');
+  await a.getByRole('button', { name: 'Record payment' }).click();
+  const student = a.getByLabel('Student');
+  await student.selectOption({ label: (await student.locator('option', { hasText: 'Divya' }).innerText()).trim() });
+  await a.getByLabel('Amount (₹)').fill('400');
+  await a.getByRole('dialog').getByRole('button', { name: 'Save' }).click();
+  const receipt = a.getByRole('link', { name: /RCP\// });
+  await expect(receipt).toBeVisible();
+  await receipt.click();
+  await expect(a.getByRole('heading', { name: 'Fee receipt' })).toBeVisible();
+  await expect(a.getByText('Towards invoice')).toBeVisible();
+  await expect(a.getByText('₹400.00').first()).toBeVisible();
+  await nav(a, 'Invoices');
+  await expect(a.getByRole('row', { name: /Divya/ }).first()).toContainText('Part paid');
+});
+
+test('the parent sees what is left to pay, and the receipt', async ({ browser }) => {
+  await nav(page, 'Students');
+  await page.getByRole('link', { name: 'Divya' }).click();
+  await page.getByRole('button', { name: 'Add guardian' }).click();
+  await page.getByLabel('First name').fill('Ramesh');
+  await page.getByLabel('Relation').selectOption('FATHER');
+  await page.getByLabel('Email').fill('ramesh@example.test');
+  await page.getByLabel('Primary contact').check();
+  await page.getByRole('button', { name: 'Save' }).click();
+  await page.getByRole('button', { name: 'Invite Ramesh to the parent portal' }).click();
+  await expect(page.getByRole('status').filter({ hasText: 'Invitation sent' })).toBeVisible();
+
+  const { context, tab } = await invitedPerson(browser);
+  try {
+    await signInAs(tab, 'ramesh@example.test');
+    await expect(tab).toHaveURL(/\/portal$/);
+    await expect(tab.getByText('₹600.00').first()).toBeVisible();
+    await expect(tab.getByText(/Receipt RCP\/.*₹400\.00/)).toBeVisible();
+    await expect(tab.getByText('Online payment is not available yet. Please pay at the school office.')).toBeVisible();
+    await expect(tab.getByRole('button', { name: /online/ })).toHaveCount(0);
+    await axe(tab);
+  } finally {
+    await context.close();
+  }
+});
+
+test('an expense claim is approved by the Principal and paid by the Accountant', async () => {
+  const a = accountant.tab;
+  await nav(a, 'Expenses');
+  await a.getByRole('button', { name: 'Add category' }).click();
+  await a.getByLabel('Name').fill('Stationery');
+  await a.getByRole('dialog').getByRole('button', { name: 'Save' }).click();
+  await a.getByRole('button', { name: 'New claim' }).click();
+  await a.getByLabel('Paid to').fill('Sharma Books');
+  await a.getByLabel('Amount (₹)').fill('250');
+  await a.getByLabel('What was it for?').fill('Chart paper');
+  await a.getByRole('dialog').getByRole('button', { name: 'Save' }).click();
+  const row = a.getByRole('row', { name: /Sharma Books/ });
+  await row.getByRole('button', { name: 'Send for approval' }).click();
+  await expect(row).toContainText('Waiting for approval');
+
+  const p = principal.tab;
+  await nav(p, 'Approvals');
+  await p.reload();
+  await p.getByRole('listitem').filter({ hasText: 'Sharma Books' }).getByRole('button', { name: 'Approve' }).click();
+  await expect(p.getByText('Nothing is waiting for you.')).toBeVisible();
+
+  await a.reload();
+  await row.getByRole('button', { name: 'Record as paid' }).click();
+  await a.getByLabel('Paid from').selectOption('CASH');
+  await a.getByLabel('Reference').fill('Voucher 14');
+  await a.getByRole('dialog').getByRole('button', { name: 'Save' }).click();
+  await expect(row).toContainText('Paid');
+  await axe(a);
+});
+
+test('the books balance, and show where every rupee went', async () => {
+  const a = accountant.tab;
+  await nav(a, 'Accounts');
+  await expect(a.getByText('The books balance.')).toBeVisible();
+  await expect(a.getByRole('row', { name: /Cash in hand/ }).first()).toContainText('₹150.00');
+  await expect(a.getByRole('row', { name: /Fees receivable/ }).first()).toContainText('₹600.00');
+  await expect(a.getByRole('row', { name: /Stationery/ }).first()).toContainText('₹250.00');
+  await axe(a);
+});
+
+test('the Principal\'s home page shows the day\'s collections', async () => {
+  const p = principal.tab;
+  await nav(p, 'Home');
+  await expect(p.getByRole('link', { name: /Collected today/ })).toContainText('₹400.00');
+  await expect(p.getByRole('link', { name: /Fees outstanding/ })).toContainText('₹600.00');
+  await axe(p);
+});
+
+async function approveAsPrincipal(text: string) {
+  const p = principal.tab;
+  await nav(p, 'Approvals');
+  await p.reload();
+  await p.getByRole('listitem').filter({ hasText: text }).getByRole('button', { name: 'Approve' }).click();
+  await expect(p.getByText('Nothing is waiting for you.')).toBeVisible();
+}
+const save = (tab: Page) => tab.getByRole('dialog').getByRole('button', { name: 'Save' }).click();
+
+test('a receipt downloads as a PDF', async () => {
+  const a = accountant.tab;
+  await nav(a, 'Payments');
+  await a.getByRole('link', { name: /RCP\// }).click();
+  const [download] = await Promise.all([a.waitForEvent('download'), a.getByRole('link', { name: 'Download PDF' }).click()]);
+  expect(download.suggestedFilename()).toMatch(/^receipt-RCP-.*\.pdf$/);
+});
+
+test('the month-end checks agree and the statements show the surplus', async () => {
+  const a = accountant.tab;
+  await nav(a, 'Accounts');
+  await expect(a.getByRole('row', { name: /Fees receivable equals unpaid invoices/ })).toContainText('Agrees');
+  await expect(a.getByText('Does not agree')).toHaveCount(0);
+  await expect(a.getByTestId('surplus')).toHaveText('₹750.00');
+});
+
+test('a journal voucher is posted only after the Principal approves it', async () => {
+  const a = accountant.tab;
+  await a.getByRole('button', { name: 'Journal voucher' }).click();
+  await a.getByLabel('Debit this account').selectOption({ label: 'Stationery' });
+  await a.getByLabel('Credit this account').selectOption({ label: 'Cash in hand' });
+  await a.getByLabel('Amount (₹)').fill('10');
+  await a.getByLabel('Description').fill('Pens bought from petty cash');
+  await save(a);
+  await expect(a.getByRole('status').filter({ hasText: 'Sent to the Principal' })).toBeVisible();
+  await expect(a.getByRole('row', { name: /Cash in hand/ }).first()).toContainText('₹150.00');
+  await approveAsPrincipal('Pens bought from petty cash');
+  await a.reload();
+  await expect(a.getByRole('row', { name: /Cash in hand/ }).first()).toContainText('₹140.00');
+});
+
+test('a bank credit nobody recognises is flagged and then explained', async () => {
+  const a = accountant.tab;
+  await a.getByRole('link', { name: 'Bank reconciliation' }).click();
+  await a.getByRole('button', { name: 'Add bank statement lines' }).click();
+  await a.getByRole('textbox', { name: 'Statement lines' }).fill(`${inIndia(0)}, INT0042, 123.45, Quarterly interest`);
+  await save(a);
+  const row = a.getByRole('row', { name: /INT0042/ });
+  await expect(row).toContainText('Not matched');
+  await row.getByRole('button', { name: 'Explain' }).click();
+  await a.getByLabel('What is this money?').fill('Interest from the bank');
+  await save(a);
+  await expect(row).toContainText('Explained');
+  await axe(a);
+});
+
+test('a budget shows what has been spent against it', async () => {
+  const a = accountant.tab;
+  await nav(a, 'Expenses');
+  await a.getByRole('button', { name: 'Set a budget' }).click();
+  await a.getByLabel(/Budget for/).fill('5000');
+  await save(a);
+  const row = a.getByRole('row', { name: /Stationery.*5,000/ });
+  await expect(row).toContainText('₹250.00');
+});
+
+test('a fee agreed with one family needs the Principal', async () => {
+  const a = accountant.tab;
+  await nav(a, 'Fee set-up');
+  await a.getByRole('button', { name: 'Set a different fee for a student' }).click();
+  const student = a.getByRole('dialog').getByLabel('Student');
+  await student.selectOption({ label: (await student.locator('option', { hasText: 'Divya' }).innerText()).trim() });
+  await a.getByRole('dialog').getByLabel('Academic year').selectOption({ label: 'This year' });
+  await a.getByLabel('Amount each time it is charged').fill('700');
+  await a.getByRole('dialog').getByLabel('Reason').fill('Agreed by the management committee');
+  await save(a);
+  const row = a.getByRole('row', { name: /Divya/ });
+  await expect(row).toContainText('Waiting for approval');
+  await approveAsPrincipal('Tuition for Divya');
+  await a.reload();
+  await expect(row).toContainText('Approved');
+  await axe(a);
+});
+
+test('an invoice raised by mistake and already paid is cancelled, and the money is kept for the family', async () => {
+  const a = accountant.tab;
+  await nav(a, 'Invoices');
+  await a.getByRole('button', { name: 'One-off invoice' }).click();
+  const student = a.getByRole('dialog').getByLabel('Student');
+  await student.selectOption({ label: (await student.locator('option', { hasText: 'Aarav' }).innerText()).trim() });
+  await a.getByLabel('Amount (₹)').fill('500');
+  await a.getByLabel('What is it for?').fill('Science centre visit');
+  await a.getByRole('dialog').getByRole('button', { name: 'Issue invoices' }).click();
+  const row = a.getByRole('row', { name: /Aarav/ });
+  await expect(row).toContainText('Unpaid');
+
+  await nav(a, 'Payments');
+  await a.getByRole('button', { name: 'Record payment' }).click();
+  const payer = a.getByRole('dialog').getByLabel('Student');
+  await payer.selectOption({ label: (await payer.locator('option', { hasText: 'Aarav' }).innerText()).trim() });
+  await a.getByLabel('Amount (₹)').fill('500');
+  await save(a);
+  await nav(a, 'Invoices');
+  await expect(row).toContainText('Paid');
+
+  await row.getByRole('button', { name: 'Ask to cancel' }).click();
+  await a.getByLabel('Reason').fill('Trip was called off');
+  await expect(a.getByLabel(/held as advance/)).toBeChecked();
+  await a.getByRole('button', { name: 'Send request' }).click();
+  await approveAsPrincipal('money already applied will be held as advance');
+  await a.reload();
+  await expect(row).toContainText('Cancelled');
+  await nav(a, 'Accounts');
+  await expect(a.getByRole('row', { name: /Student advances/ }).first()).toContainText('₹500.00');
+  await expect(a.getByText('Does not agree')).toHaveCount(0);
+  await accountant.context.close();
+});
+
+// Phase 3: one class through a term, across the office, the Principal, a teacher and a parent.
+
+let teacher: { context: BrowserContext; tab: Page };
+let parent: { context: BrowserContext; tab: Page };
+const dialog = (tab: Page) => tab.getByRole('dialog');
+const row = (tab: Page, name: RegExp) => tab.getByRole('row', { name });
+
+test('a teacher joins and is given Mathematics for VII C', async ({ browser }) => {
+  await nav(page, 'Users');
+  await page.getByRole('button', { name: 'Invite person' }).click();
+  await page.getByLabel('Email', { exact: true }).fill('kavya@school.test');
+  await page.getByLabel('First name').fill('Kavya');
+  await page.getByLabel('Last name').fill('Nair');
+  await page.getByRole('button', { name: 'Send invitation' }).click();
+  const account = row(page, /kavya@school.test/);
+  await account.getByRole('button', { name: 'Add role' }).click();
+  await page.getByLabel('Role', { exact: true }).selectOption({ label: 'Teacher' });
+  await page.getByRole('button', { name: 'Confirm' }).click();
+  await expect(account).toContainText('Teacher');
+
+  await nav(page, 'Staff');
+  await page.getByRole('button', { name: 'Add staff member' }).click();
+  await page.getByLabel('Sign-in account').selectOption({ label: 'kavya@school.test' });
+  await page.getByLabel('First name').fill('Kavya');
+  await page.getByLabel('Last name').fill('Nair');
+  await page.getByLabel('Designation').fill('TGT Mathematics');
+  await page.getByLabel('Joined on').fill(inIndia(-30));
+  await save(page);
+  await expect(row(page, /EMP-00002/)).toContainText('Kavya Nair');
+  await page.getByRole('button', { name: 'Assign a teacher' }).click();
+  await dialog(page).getByLabel('Class and section').selectOption({ label: 'VII C (This year)' });
+  await dialog(page).getByLabel('From').fill(inIndia(-20));
+  await save(page);
+  await expect(row(page, /Kavya Nair.*VII C/)).toBeVisible();
+
+  teacher = await invitedPerson(browser);
+  await signInAs(teacher.tab, 'kavya@school.test');
+  await expect(teacher.tab).toHaveURL(/\/app$/);
+});
+
+test('a class timetable reaches the teacher only after the Principal approves it', async () => {
+  await nav(page, 'Timetable');
+  await page.getByRole('button', { name: 'Add bell times' }).click();
+  await dialog(page).getByLabel('Name').fill('Main day');
+  await dialog(page).getByRole('textbox', { name: /One period per line/ }).fill('08:30-09:15\n09:15-10:00\n10:00-10:20 break');
+  await save(page);
+  await page.getByRole('button', { name: 'New class timetable' }).click();
+  await page.getByLabel('Section', { exact: true }).selectOption({ label: 'VII C' });
+  await page.getByLabel('Subject, Monday 08:30').selectOption({ label: 'Mathematics' });
+  await page.getByLabel('Teacher, Monday 08:30').selectOption({ label: 'Kavya Nair' });
+  await axe(page);
+  await page.getByRole('button', { name: 'Save draft' }).click();
+  const draft = row(page, /VII C.*Draft/);
+  await draft.getByRole('button', { name: 'Send for approval' }).click();
+  await expect(row(page, /VII C.*Waiting for approval/)).toBeVisible();
+
+  const t = teacher.tab;
+  await nav(t, 'Timetable');
+  await expect(t.getByText('You have no lessons on a published timetable.')).toBeVisible();
+
+  await approveAsPrincipal('VII C');
+  await t.reload();
+  await expect(row(t, /Monday.*08:30 to 09:15.*VII C.*Mathematics/)).toBeVisible();
+  await expect(t.getByRole('button', { name: 'New class timetable' })).toHaveCount(0);
+  await axe(t);
+});
+
+test('the teacher sets homework, a parent hands it in, and the marks come back', async ({ browser }) => {
+  const t = teacher.tab;
+  await nav(t, 'Homework');
+  await t.getByRole('button', { name: 'Set homework' }).click();
+  await dialog(t).getByLabel('Title').fill('Fractions worksheet');
+  await dialog(t).getByLabel('What to do').fill('Questions 1 to 10.');
+  await dialog(t).getByLabel('Due', { exact: true }).fill(`${inIndia(5)}T18:00`);
+  await dialog(t).getByLabel(/Out of how many marks/).fill('10');
+  await save(t);
+  const hw = row(t, /Fractions worksheet/);
+  await expect(hw).toContainText('Draft');
+  await hw.getByRole('button', { name: 'Publish' }).click();
+  await expect(hw.getByRole('button', { name: 'Class list' })).toBeVisible();
+  await axe(t);
+
+  // Ramesh, Divya's father, accepted his invitation during the fees tests.
+  const context = await browser.newContext();
+  parent = { context, tab: await context.newPage() };
+  const p = parent.tab;
+  await p.goto('/login');
+  await signInAs(p, 'ramesh@example.test');
+  await expect(p).toHaveURL(/\/portal$/);
+  await expect(p.getByText('Mathematics: Fractions worksheet')).toBeVisible();
+  await p.getByRole('button', { name: 'Hand in' }).click();
+  await dialog(p).getByRole('textbox').fill('1) three quarters  2) one half');
+  await dialog(p).getByRole('button', { name: 'Hand in' }).click();
+  await expect(p.getByText('Handed in', { exact: true })).toBeVisible();
+
+  await hw.getByRole('button', { name: 'Class list' }).click();
+  const divya = t.getByRole('listitem').filter({ hasText: 'Divya' });
+  await expect(divya).toContainText('three quarters');
+  await divya.getByRole('button', { name: 'Mark', exact: true }).click();
+  await dialog(t).getByLabel('Marks out of 10').fill('8');
+  await dialog(t).getByLabel('Feedback').fill('Neat work');
+  await save(t);
+  await expect(divya).toContainText('8 marks');
+
+  await p.reload();
+  await expect(p.getByText('Marked, 8 out of 10')).toBeVisible();
+  await expect(p.getByText('Teacher: Neat work')).toBeVisible();
+});
+
+test('study material stays hidden until the teacher shows it to parents', async () => {
+  const t = teacher.tab;
+  await t.getByRole('button', { name: 'Back to homework' }).click();
+  await t.getByRole('button', { name: 'Add study material' }).click();
+  await dialog(t).getByLabel('Title').fill('Fractions explained');
+  await dialog(t).getByLabel('Link').fill('https://example.test/fractions');
+  await save(t);
+  const material = row(t, /Fractions explained/);
+  await expect(material).toBeVisible();
+  const p = parent.tab;
+  await p.reload();
+  await expect(p.getByText('Mathematics: Fractions worksheet')).toBeVisible();
+  await expect(p.getByText('Fractions explained')).toHaveCount(0);
+
+  await material.getByRole('button', { name: 'Show to parents' }).click();
+  await expect(material.getByRole('button', { name: 'Hide from parents' })).toBeVisible();
+  await p.reload();
+  await expect(p.getByRole('link', { name: 'Mathematics: Fractions explained' })).toBeVisible();
+});
+
+test('an exam is scheduled and the teacher enters the marks', async () => {
+  await nav(page, 'Calendar');
+  await page.getByLabel('Academic year').selectOption({ label: 'This year' });
+  await page.getByRole('button', { name: 'Add term' }).click();
+  await dialog(page).getByLabel('Name').fill('Term 2');
+  await dialog(page).getByLabel('Starts on').fill(inIndia(-30));
+  await dialog(page).getByLabel('Ends on').fill(inIndia(60));
+  await save(page);
+  await expect(row(page, /Term 2/)).toBeVisible();
+
+  await nav(page, 'Exams');
+  await page.getByRole('button', { name: 'Add grading scheme' }).click();
+  await dialog(page).getByLabel('Name').fill('School grades');
+  await dialog(page).getByRole('textbox', { name: /One grade per line/ }).fill('A 75-100\nB 50-74\nC 33-49\nD 0-32');
+  await save(page);
+  // Held open, so that it finishes after the next form has been opened: that must not close the form.
+  let release = () => {};
+  const held = new Promise<void>((resolve) => { release = resolve; });
+  await page.route('**/grading-scheme', async (route) => {
+    await held;
+    await route.continue();
+  });
+  await row(page, /School grades/).getByRole('button', { name: 'Use for this year' }).click();
+  await page.getByRole('button', { name: 'Add subject to a class' }).click();
+  await expect(dialog(page)).toBeVisible();
+  const saved = page.waitForResponse((r) => r.url().includes('/grading-scheme') && r.request().method() === 'PUT');
+  release();
+  expect((await saved).ok()).toBe(true);
+  await page.waitForTimeout(1000);
+  await expect(dialog(page)).toBeVisible();
+  await page.unroute('**/grading-scheme');
+  await dialog(page).getByLabel('Class').selectOption({ label: 'VII' });
+  await dialog(page).getByLabel('Subject').selectOption({ label: 'Mathematics' });
+  await save(page);
+  await expect(row(page, /VII.*Mathematics/)).toBeVisible();
+
+  await page.getByRole('button', { name: 'Add exam' }).click();
+  await dialog(page).getByLabel('Name').fill('Final exam');
+  await dialog(page).getByLabel('Term').selectOption({ label: 'Term 2' });
+  await dialog(page).getByLabel('Type').selectOption('FINAL');
+  await dialog(page).getByLabel('Share of the annual result (%)').fill('100');
+  await save(page);
+  const exam = row(page, /Final exam/);
+  await exam.getByRole('button', { name: 'Add paper' }).click();
+  await dialog(page).getByLabel('Class and subject').selectOption({ label: 'VII Mathematics' });
+  await dialog(page).getByLabel('Date').fill(inIndia(7));
+  await dialog(page).getByLabel('Starts at').fill('09:00');
+  await dialog(page).getByLabel('Minutes').fill('120');
+  await dialog(page).getByLabel('Maximum marks').fill('80');
+  await dialog(page).getByLabel('Marks needed to pass').fill('27');
+  await save(page);
+  for (const step of ['Publish date sheet', 'Start exam', 'Open marks entry']) {
+    await exam.getByRole('button', { name: step }).click();
+    await expect(exam.getByRole('button', { name: step })).toHaveCount(0);
+  }
+  await expect(exam).toContainText('Teachers entering marks');
+  await axe(page);
+
+  const t = teacher.tab;
+  await nav(t, 'Exams');
+  await row(t, /Final exam.*VII C.*Mathematics/).getByRole('button', { name: 'Enter marks' }).click();
+  await t.getByLabel('Marks for Divya').fill('60');
+  await t.getByRole('button', { name: 'Save marks' }).click();
+  await expect(t.getByRole('status')).toContainText('Marks saved.');
+  await axe(t);
+
+  for (const step of ['Close marks entry', 'Approve marks']) {
+    await exam.getByRole('button', { name: step }).click();
+    await expect(exam.getByRole('button', { name: step })).toHaveCount(0);
+  }
+  await expect(exam).toContainText('Approved');
+});
+
+test('a report card is calculated, approved and published, and only then seen at home', async () => {
+  await nav(page, 'Report cards');
+  await page.getByLabel('Section').selectOption({ label: 'VII C' });
+  await page.getByRole('button', { name: 'Calculate' }).click();
+  const card = row(page, /Divya/);
+  await expect(card).toContainText('75%');
+  await expect(card).toContainText('Passed');
+
+  const t = teacher.tab;
+  await nav(t, 'Report cards');
+  await row(t, /Divya/).getByRole('button', { name: 'Remarks' }).click();
+  await dialog(t).getByLabel('Remarks').fill('Works carefully and asks good questions.');
+  await save(t);
+  await expect(row(t, /Divya/)).toContainText('asks good questions');
+  await expect(t.getByRole('button', { name: 'Calculate' })).toHaveCount(0);
+  await axe(t);
+
+  await page.reload();
+  await page.getByLabel('Section').selectOption({ label: 'VII C' });
+  await page.getByRole('button', { name: 'Send for approval' }).click();
+  await expect(card).toContainText('Waiting for approval');
+  await approveAsPrincipal('Report cards for VII C');
+
+  const p = parent.tab;
+  await p.reload();
+  await expect(p.getByText('No report cards have been published yet.')).toBeVisible();
+
+  const head = principal.tab;
+  await nav(head, 'Report cards');
+  await head.getByLabel('Section').selectOption({ label: 'VII C' });
+  await head.getByRole('button', { name: 'Publish to parents' }).click();
+  await expect(row(head, /Divya/)).toContainText('Published');
+  await axe(head);
+
+  await p.reload();
+  await expect(p.getByText('75%, A').first()).toBeVisible();
+  await expect(p.getByText('Works carefully and asks good questions.')).toBeVisible();
+  const [download] = await Promise.all([p.waitForEvent('download'), p.getByRole('link', { name: /^Download/ }).first().click()]);
+  expect(await download.failure()).toBeNull();
+});
+
+test('a transfer certificate waits for the fees; a bonafide certificate reaches the parent', async () => {
+  await nav(page, 'Certificates');
+  await page.getByRole('button', { name: 'Prepare a certificate' }).click();
+  const student = dialog(page).getByLabel('Student');
+  await expect(student.locator('option', { hasText: 'Divya' })).toHaveCount(1);
+  await student.selectOption({ label: (await student.locator('option', { hasText: 'Divya' }).innerText()).trim() });
+  await dialog(page).getByLabel('Type').selectOption('TRANSFER');
+  await dialog(page).getByLabel('Purpose').fill('Family is moving to Pune');
+  await save(page);
+  await expect(dialog(page).getByRole('alert')).toContainText('in fees is outstanding');
+
+  await dialog(page).getByLabel('Type').selectOption('BONAFIDE');
+  await dialog(page).getByLabel('Purpose').fill('Passport application');
+  await save(page);
+  const certificate = row(page, /BONAFIDE\/.*Divya/);
+  await expect(certificate).toContainText('Waiting for approval');
+  await approveAsPrincipal('Bonafide certificate for Divya');
+  await page.reload();
+  await certificate.getByRole('button', { name: 'Issue' }).click();
+  await expect(certificate).toContainText('Issued');
+  await axe(page);
+
+  const p = parent.tab;
+  await p.reload();
+  await expect(p.getByRole('link', { name: 'Download Bonafide certificate' })).toBeVisible();
+});
+
+test('a verification code nobody issued is not called genuine, and needs no sign-in to check', async ({ browser }) => {
+  const context = await browser.newContext();
+  const stranger = await context.newPage();
+  try {
+    await stranger.goto('/verify/made-up-code');
+    await expect(stranger.getByRole('heading', { name: 'We could not verify this document' })).toBeVisible();
+    await axe(stranger);
+  } finally {
+    await context.close();
+  }
+});
+
+test('a circular is visible to staff only after approval', async () => {
+  await nav(page, 'Circulars');
+  await page.getByRole('button', { name: 'Write a circular' }).click();
+  await dialog(page).getByLabel('Title').fill('Winter uniform');
+  await dialog(page).getByRole('textbox', { name: 'Text' }).fill('Blazers are worn from 1 January.');
+  await save(page);
+  const circular = row(page, /Winter uniform/);
+  await circular.getByRole('button', { name: 'Send for approval' }).click();
+  await expect(circular).toContainText('Waiting for approval');
+
+  const t = teacher.tab;
+  await nav(t, 'Circulars');
+  await expect(t.getByText('Nothing has been published yet.')).toBeVisible();
+  await approveAsPrincipal('Winter uniform');
+  await t.reload();
+  await row(t, /Winter uniform/).getByRole('button', { name: 'Read' }).click();
+  await expect(dialog(t)).toContainText('Blazers are worn from 1 January.');
+  await axe(t);
+  await dialog(t).getByRole('button', { name: 'Close' }).click();
+});
+
+test('a published school event appears on the parent\'s calendar', async () => {
+  await nav(page, 'Events');
+  await page.getByRole('button', { name: 'Add event' }).click();
+  await dialog(page).getByLabel('Event').fill('Annual sports day');
+  await dialog(page).getByLabel('Starts').fill(`${inIndia(12)}T09:00`);
+  await dialog(page).getByLabel('Ends').fill(`${inIndia(12)}T13:00`);
+  await save(page);
+  const event = row(page, /Annual sports day/);
+  await expect(event).toContainText('Draft');
+  const p = parent.tab;
+  await p.reload();
+  await expect(p.getByRole('heading', { name: 'Coming up' })).toBeVisible();
+  await expect(p.getByText('Annual sports day')).toHaveCount(0);
+
+  await event.getByRole('button', { name: 'Publish' }).click();
+  await expect(event).toContainText('Published');
+  await axe(page);
+  await p.reload();
+  await expect(p.getByText('Annual sports day').first()).toBeVisible();
+  await axe(p);
+});
+
+test('the parent sees the week\'s timetable', async () => {
+  const p = parent.tab;
+  await p.getByText('Monday', { exact: true }).click();
+  await expect(p.getByText('08:30 to 09:15: Mathematics, Kavya Nair')).toBeVisible();
+});
+
+test('a promotion list is approved, and students still do not move until the year is closing', async () => {
+  await nav(page, 'Academics');
+  await page.getByRole('button', { name: 'Add class' }).click();
+  await dialog(page).getByLabel('Name').fill('VIII');
+  await dialog(page).getByLabel('Level').fill('8');
+  await dialog(page).getByLabel('Stage').selectOption('MIDDLE');
+  await save(page);
+  await expect(row(page, /VIII/).first()).toBeVisible();
+  await page.getByLabel('Academic year').selectOption({ label: '2027-28' });
+  await page.getByRole('button', { name: 'Add section' }).click();
+  await dialog(page).getByLabel('Class').selectOption({ label: 'VIII' });
+  await dialog(page).getByLabel('Name').fill('C');
+  await dialog(page).getByLabel('Seats').fill('40');
+  await save(page);
+  await expect(row(page, /VIII C/)).toBeVisible();
+
+  await nav(page, 'Promotion');
+  await page.getByRole('button', { name: 'New promotion list' }).click();
+  await dialog(page).getByLabel('From year').selectOption({ label: 'This year' });
+  await dialog(page).getByLabel('To year').selectOption({ label: '2027-28' });
+  await save(page);
+  await row(page, /This year.*2027-28/).getByRole('button', { name: 'Open' }).click();
+  // Divya has a term result but no published annual one, so the list does not guess.
+  const divya = row(page, /Divya/);
+  await expect(divya).toContainText(/Decide later|Move up/);
+  await divya.getByRole('button', { name: 'Change' }).click();
+  await dialog(page).getByLabel('Decision').selectOption('PROMOTE');
+  await dialog(page).getByLabel('Next year').selectOption({ label: 'VIII C' });
+  await save(page);
+  await expect(divya).toContainText('VIII C');
+  await page.getByRole('button', { name: 'Send for approval' }).click();
+  await approveAsPrincipal('Promotion from This year to 2027-28');
+  await page.reload();
+  await row(page, /This year.*2027-28/).getByRole('button', { name: 'Open' }).click();
+  await page.getByRole('button', { name: 'Move students' }).click();
+  await expect(page.getByRole('alert').filter({ hasText: 'Start closing that year first' })).toBeVisible();
+  await expect(divya).not.toContainText('Moved');
+  await axe(page);
+
+  await teacher.context.close();
+  await parent.context.close();
+  await principal.context.close();
+});

@@ -1,0 +1,157 @@
+import { Inject, Injectable } from '@nestjs/common';
+import type { UploadIntentInput } from '@erp/contracts';
+import { fileTypeFromBuffer } from 'file-type';
+import { createHash, randomUUID } from 'node:crypto';
+import sharp from 'sharp';
+import { CLOCK, type Clock } from '../../../common/clock.js';
+import type { Config } from '../../../common/config.js';
+import type { Db } from '../../../common/db.js';
+import { errors } from '../../../common/errors.js';
+import type { Actor, AuthContext } from '../../../common/request-context.js';
+import { CONFIG, DB } from '../../../common/tokens.js';
+import { audit } from '../../audit/index.js';
+import { emit } from '../../platform/events/outbox.js';
+import { ObjectStore } from '../infra/object-store.js';
+import { SCANNER, type Scanner } from '../infra/scanner.js';
+
+const MB = 1024 * 1024;
+// SVG and HTML are deliberately absent: they can carry script.
+const ALLOWED: Record<string, number> = {
+  'application/pdf': 25 * MB,
+  'image/jpeg': 15 * MB,
+  'image/png': 15 * MB,
+  'image/webp': 15 * MB,
+  'text/csv': 10 * MB,
+  'application/vnd.openxmlformats-officedocument.wordprocessingml.document': 25 * MB,
+  'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet': 25 * MB,
+};
+
+/** Decides whether a user may read files owned by a record of the given type. Registered by the owning module. */
+export type FileOwnerResolver = (ownerId: string, auth: AuthContext) => Promise<boolean>;
+
+@Injectable()
+export class FilesService {
+  private readonly resolvers = new Map<string, FileOwnerResolver>();
+  private readonly store: ObjectStore;
+
+  constructor(
+    @Inject(DB) private readonly db: Db,
+    @Inject(CLOCK) private readonly clock: Clock,
+    @Inject(CONFIG) private readonly config: Config,
+    @Inject(SCANNER) private readonly scanner: Scanner,
+  ) {
+    this.store = new ObjectStore(config);
+  }
+
+  registerOwner(ownerType: string, resolver: FileOwnerResolver): void {
+    this.resolvers.set(ownerType, resolver);
+  }
+
+  async createIntent(input: UploadIntentInput, actor: Actor) {
+    const max = ALLOWED[input.mimeType];
+    if (max === undefined) throw errors.rule('FILE_TYPE_NOT_ALLOWED', 'Upload a PDF, photo, CSV, Word or Excel file.');
+    if (input.sizeBytes > max) throw errors.rule('FILE_TOO_LARGE', `This kind of file can be at most ${max / MB} MB.`);
+    const bucket = this.config.S3_QUARANTINE_BUCKET;
+    const file = await this.db.file.create({
+      data: {
+        bucket,
+        objectKey: randomUUID(),
+        originalName: input.name,
+        mimeType: input.mimeType,
+        sizeBytes: BigInt(input.sizeBytes),
+        classification: input.classification,
+        createdBy: actor.userId,
+      },
+    });
+    return {
+      id: file.id,
+      uploadUrl: await this.store.presignPut(bucket, file.objectKey, input.mimeType, input.sizeBytes),
+      headers: { 'Content-Type': input.mimeType },
+    };
+  }
+
+  async complete(id: string, auth: AuthContext): Promise<void> {
+    const file = await this.db.file.findUnique({ where: { id } });
+    if (!file || file.createdBy !== auth.userId) throw errors.notFound();
+    if (file.scanStatus !== 'PENDING') return;
+    if ((await this.store.size(file.bucket, file.objectKey)) === null) {
+      throw errors.rule('UPLOAD_MISSING', 'The file did not finish uploading. Try again.');
+    }
+    await this.db.$transaction((tx) =>
+      emit(tx, { type: 'file.uploaded', aggregateType: 'file', aggregateId: id, payload: {} }),
+    );
+  }
+
+  /** Run by the worker. Idempotent. Throws when a verdict cannot be reached, so the job is retried. */
+  async process(id: string): Promise<void> {
+    const file = await this.db.file.findUnique({ where: { id } });
+    if (!file || file.scanStatus !== 'PENDING') return;
+    const size = await this.store.size(file.bucket, file.objectKey);
+    if (size === null) throw new Error(`Object for file ${id} is missing`);
+    if (size > (ALLOWED[file.mimeType] ?? 0)) return this.reject(file, 'ERROR', 'too_large');
+
+    let bytes = await this.store.get(file.bucket, file.objectKey);
+    if ((await this.scanner.scan(bytes)) === 'INFECTED') return this.reject(file, 'INFECTED', 'malware');
+
+    const sniffed = (await fileTypeFromBuffer(bytes))?.mime;
+    const matches =
+      file.mimeType === 'text/csv' ? sniffed === undefined && !bytes.includes(0) : sniffed === file.mimeType;
+    if (!matches) return this.reject(file, 'ERROR', 'content_type_mismatch');
+
+    if (file.mimeType.startsWith('image/')) {
+      // Re-encoding drops EXIF (GPS position, device) after applying its rotation.
+      try {
+        bytes = await sharp(bytes, { limitInputPixels: 40_000_000 }).rotate().toBuffer();
+      } catch {
+        return this.reject(file, 'ERROR', 'unreadable_image');
+      }
+    }
+
+    const target = this.config.S3_BUCKET;
+    await this.store.put(target, file.objectKey, bytes, file.mimeType);
+    await this.db.file.update({
+      where: { id },
+      data: {
+        bucket: target,
+        scanStatus: 'CLEAN',
+        sizeBytes: BigInt(bytes.length),
+        sha256: createHash('sha256').update(bytes).digest('hex'),
+      },
+    });
+    await this.store.delete(file.bucket, file.objectKey);
+  }
+
+  private async reject(file: { id: string; bucket: string; objectKey: string }, status: 'INFECTED' | 'ERROR', reason: string) {
+    await this.store.delete(file.bucket, file.objectKey);
+    await this.db.$transaction(async (tx) => {
+      await tx.file.update({ where: { id: file.id }, data: { scanStatus: status } });
+      await audit(tx, { userId: null, requestId: `file-scan:${file.id}`, ip: null }, {
+        action: status === 'INFECTED' ? 'file.infected' : 'file.rejected',
+        entityType: 'file',
+        entityId: file.id,
+        reason,
+      });
+    });
+  }
+
+  async downloadUrl(id: string, auth: AuthContext, ip: string): Promise<{ url: string }> {
+    const file = await this.db.file.findUnique({ where: { id } });
+    if (!file || !(await this.mayRead(file, auth))) throw errors.notFound();
+    if (file.scanStatus !== 'CLEAN') throw errors.rule('FILE_NOT_READY', 'This file is not available for download.');
+    if (file.classification === 'CONFIDENTIAL' || file.classification === 'RESTRICTED') {
+      await this.db.fileAccessLog.create({ data: { fileId: id, userId: auth.userId, action: 'DOWNLOAD', ip, createdAt: this.clock.now() } });
+    }
+    return { url: await this.store.presignDownload(file.bucket, file.objectKey, file.originalName) };
+  }
+
+  private async mayRead(
+    file: { classification: string; ownerType: string | null; ownerId: string | null; createdBy: string | null },
+    auth: AuthContext,
+  ): Promise<boolean> {
+    if (file.classification === 'PUBLIC') return true;
+    if (file.ownerType && file.ownerId) {
+      return (await this.resolvers.get(file.ownerType)?.(file.ownerId, auth)) ?? false;
+    }
+    return file.createdBy === auth.userId;
+  }
+}

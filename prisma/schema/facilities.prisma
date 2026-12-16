@@ -1,0 +1,80 @@
+enum BuildingKind {
+  ACADEMIC
+  ADMIN
+  HOSTEL
+  SPORTS
+  OTHER
+}
+
+enum RoomKind {
+  CLASSROOM
+  LAB
+  OFFICE
+  STORE
+  HALL
+  DORMITORY
+  OTHER
+}
+
+enum BookingStatus {
+  PENDING
+  APPROVED
+  REJECTED
+  CANCELLED
+}
+
+model Building {
+  id String @id @default(dbgenerated("uuidv7()")) @db.Uuid
+  code       String       @unique
+  name       String
+  kind       BuildingKind
+  archivedAt DateTime?    @map("archived_at") @db.Timestamptz(3)
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt DateTime @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(3)
+  createdBy String?  @map("created_by") @db.Uuid
+  updatedBy String?  @map("updated_by") @db.Uuid
+
+  rooms Room[]
+
+  @@map("buildings")
+}
+
+model Room {
+  slots TimetableSlot[]
+  id String @id @default(dbgenerated("uuidv7()")) @db.Uuid
+  buildingId String    @map("building_id") @db.Uuid
+  building   Building  @relation(fields: [buildingId], references: [id], onDelete: Restrict)
+  code       String
+  name       String
+  floor      Int
+  kind       RoomKind
+  capacity   Int
+  archivedAt DateTime? @map("archived_at") @db.Timestamptz(3)
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt DateTime @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(3)
+  createdBy String?  @map("created_by") @db.Uuid
+  updatedBy String?  @map("updated_by") @db.Uuid
+
+  bookings FacilityBooking[]
+
+  @@unique([buildingId, code])
+  @@map("rooms")
+}
+
+model FacilityBooking {
+  id String @id @default(dbgenerated("uuidv7()")) @db.Uuid
+  roomId    String        @map("room_id") @db.Uuid
+  room      Room          @relation(fields: [roomId], references: [id], onDelete: Restrict)
+  purpose   String
+  startsAt  DateTime      @map("starts_at") @db.Timestamptz(3)
+  endsAt    DateTime      @map("ends_at") @db.Timestamptz(3)
+  status    BookingStatus @default(PENDING)
+  decidedBy String?       @map("decided_by") @db.Uuid
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt DateTime @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(3)
+  createdBy String?  @map("created_by") @db.Uuid
+  updatedBy String?  @map("updated_by") @db.Uuid
+
+  @@index([roomId, startsAt])
+  @@map("facility_bookings")
+}

@@ -1,0 +1,17 @@
+packages:
+  - apps/*
+  - packages/*
+# pnpm downloads and uses this Node for scripts, so a system Node 22 is fine.
+useNodeVersion: 24.24.0
+onlyBuiltDependencies:
+  - "@prisma/client"
+  - "@prisma/engines"
+  - "@swc/core"
+  - argon2
+  - prisma
+  - sharp
+  - esbuild
+
+overrides:
+  # GHSA-7589-6fvf-x4pw (ReDoS), pulled in by @prisma/config
+  effect: "^3.22.1"

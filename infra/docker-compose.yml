@@ -1,0 +1,42 @@
+# Local development only. Credentials here are throwaway and bind to 127.0.0.1.
+name: algions-erp
+services:
+  postgres:
+    image: postgres:18-alpine
+    environment:
+      POSTGRES_DB: erp
+      POSTGRES_USER: erp_owner
+      POSTGRES_PASSWORD: local-owner-only
+    ports: ["127.0.0.1:55432:5432"]
+    volumes: [pgdata:/var/lib/postgresql]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U erp_owner -d erp"]
+      interval: 5s
+      timeout: 5s
+      retries: 12
+  valkey:
+    image: valkey/valkey:8-alpine
+    command: ["valkey-server", "--maxmemory-policy", "noeviction"]
+    ports: ["127.0.0.1:56379:6379"]
+    healthcheck:
+      test: ["CMD", "valkey-cli", "ping"]
+      interval: 5s
+      timeout: 5s
+      retries: 12
+  s3:
+    image: chrislusf/seaweedfs:latest
+    command: ["server", "-dir=/data", "-s3", "-s3.port=8333", "-s3.config=/etc/seaweedfs/s3.json"]
+    ports: ["127.0.0.1:58333:8333"]
+    volumes:
+      - s3data:/data
+      - ./local/s3.json:/etc/seaweedfs/s3.json:ro
+  clamav:
+    # Needs ~2-4 GB RAM: start with `docker compose --profile scan up`.
+    profiles: [scan]
+    image: clamav/clamav:1.4
+    ports: ["127.0.0.1:53310:3310"]
+    volumes: [clamdata:/var/lib/clamav]
+volumes:
+  pgdata:
+  s3data:
+  clamdata:

@@ -1,0 +1,15 @@
+export const API_PREFIX = 'api/v1';
+export * from './auth.js';
+export * from './iam.js';
+export * from './files.js';
+export * from './platform.js';
+export * from './academics.js';
+export * from './students.js';
+export * from './staff.js';
+export * from './attendance.js';
+export * from './calendar.js';
+export * from './notifications.js';
+export * from './admissions.js';
+export * from './school-life.js';
+export * from './finance.js';
+export * from './learning.js';

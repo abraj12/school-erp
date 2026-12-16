@@ -1,0 +1,471 @@
+enum TimetableStatus {
+  DRAFT
+  SUBMITTED
+  PUBLISHED
+  SUPERSEDED
+}
+
+enum SubstitutionStatus {
+  OPEN
+  ASSIGNED
+  ACCEPTED
+  DECLINED
+  COMPLETED
+  CANCELLED
+}
+
+enum ExamKind {
+  UNIT
+  MIDTERM
+  FINAL
+  PRACTICAL
+  INTERNAL
+}
+
+enum ExamStatus {
+  DRAFT
+  SCHEDULED
+  IN_PROGRESS
+  MARKS_ENTRY
+  MODERATION
+  APPROVED
+  PUBLISHED
+  REVOKED
+}
+
+enum MarkStatus {
+  PRESENT
+  ABSENT
+  EXEMPT
+  MALPRACTICE
+}
+
+enum ReportCardKind {
+  TERM
+  ANNUAL
+}
+
+enum ReportCardStatus {
+  DRAFT
+  SUBMITTED
+  APPROVED
+  PUBLISHED
+  REVOKED
+}
+
+enum HomeworkStatus {
+  DRAFT
+  PUBLISHED
+  CLOSED
+  CANCELLED
+}
+
+enum SubmissionStatus {
+  SUBMITTED
+  RETURNED
+  EVALUATED
+}
+
+enum MaterialKind {
+  LINK
+  VIDEO
+}
+
+enum PromotionStatus {
+  DRAFT
+  REVIEW
+  APPROVED
+  EXECUTED
+  FAILED
+}
+
+enum PromotionOutcome {
+  PROMOTE
+  DETAIN
+  GRADUATE
+  LEAVE
+  HOLD
+}
+
+enum CertificateKind {
+  TRANSFER
+  BONAFIDE
+  CHARACTER
+  STUDY
+  PARTICIPATION
+}
+
+enum CertificateStatus {
+  REQUESTED
+  APPROVED
+  ISSUED
+  REJECTED
+  REVOKED
+}
+
+model ClassSubject {
+  id String @id @default(dbgenerated("uuidv7()")) @db.Uuid
+  academicYearId String       @map("academic_year_id") @db.Uuid
+  academicYear   AcademicYear @relation(fields: [academicYearId], references: [id], onDelete: Restrict)
+  classId        String       @map("class_id") @db.Uuid
+  class          SchoolClass  @relation(fields: [classId], references: [id], onDelete: Restrict)
+  subjectId      String       @map("subject_id") @db.Uuid
+  subject        Subject      @relation(fields: [subjectId], references: [id], onDelete: Restrict)
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt DateTime @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(3)
+  createdBy String?  @map("created_by") @db.Uuid
+  updatedBy String?  @map("updated_by") @db.Uuid
+
+  papers ExamPaper[]
+
+  @@unique([academicYearId, classId, subjectId])
+  @@index([classId])
+  @@index([subjectId])
+  @@map("class_subjects")
+}
+
+model PeriodTemplate {
+  id String @id @default(dbgenerated("uuidv7()")) @db.Uuid
+  academicYearId String       @map("academic_year_id") @db.Uuid
+  academicYear   AcademicYear @relation(fields: [academicYearId], references: [id], onDelete: Restrict)
+  name           String
+  days           Int[]
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt DateTime @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(3)
+  createdBy String?  @map("created_by") @db.Uuid
+  updatedBy String?  @map("updated_by") @db.Uuid
+
+  periods    Period[]
+  timetables Timetable[]
+
+  @@unique([academicYearId, name])
+  @@map("period_templates")
+}
+
+model Period {
+  id String @id @default(dbgenerated("uuidv7()")) @db.Uuid
+  periodTemplateId String         @map("period_template_id") @db.Uuid
+  periodTemplate   PeriodTemplate @relation(fields: [periodTemplateId], references: [id], onDelete: Cascade)
+  sequence         Int
+  startsAt         String         @map("starts_at")
+  endsAt           String         @map("ends_at")
+  isBreak          Boolean        @default(false) @map("is_break")
+
+  slots TimetableSlot[]
+
+  @@unique([periodTemplateId, sequence])
+  @@map("periods")
+}
+
+model Timetable {
+  id String @id @default(dbgenerated("uuidv7()")) @db.Uuid
+  academicYearId   String          @map("academic_year_id") @db.Uuid
+  academicYear     AcademicYear    @relation(fields: [academicYearId], references: [id], onDelete: Restrict)
+  sectionId        String          @map("section_id") @db.Uuid
+  section          Section         @relation(fields: [sectionId], references: [id], onDelete: Restrict)
+  periodTemplateId String          @map("period_template_id") @db.Uuid
+  periodTemplate   PeriodTemplate  @relation(fields: [periodTemplateId], references: [id], onDelete: Restrict)
+  effectiveFrom    DateTime        @map("effective_from") @db.Date
+  effectiveTo      DateTime?       @map("effective_to") @db.Date
+  status           TimetableStatus @default(DRAFT)
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt DateTime @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(3)
+  createdBy String?  @map("created_by") @db.Uuid
+  updatedBy String?  @map("updated_by") @db.Uuid
+
+  slots TimetableSlot[]
+
+  @@index([sectionId, status])
+  @@index([academicYearId])
+  @@index([periodTemplateId])
+  @@map("timetables")
+}
+
+model TimetableSlot {
+  id String @id @default(dbgenerated("uuidv7()")) @db.Uuid
+  timetableId String    @map("timetable_id") @db.Uuid
+  timetable   Timetable @relation(fields: [timetableId], references: [id], onDelete: Cascade)
+  weekday     Int
+  periodId    String    @map("period_id") @db.Uuid
+  period      Period    @relation(fields: [periodId], references: [id], onDelete: Restrict)
+  subjectId   String    @map("subject_id") @db.Uuid
+  subject     Subject   @relation(fields: [subjectId], references: [id], onDelete: Restrict)
+  employeeId  String    @map("employee_id") @db.Uuid
+  employee    Employee  @relation(fields: [employeeId], references: [id], onDelete: Restrict)
+  roomId      String?   @map("room_id") @db.Uuid
+  room        Room?     @relation(fields: [roomId], references: [id], onDelete: Restrict)
+
+  substitutions Substitution[]
+
+  @@unique([timetableId, weekday, periodId])
+  @@index([employeeId])
+  @@index([periodId])
+  @@index([subjectId])
+  @@index([roomId])
+  @@map("timetable_slots")
+}
+
+model Substitution {
+  id String @id @default(dbgenerated("uuidv7()")) @db.Uuid
+  date                 DateTime           @db.Date
+  timetableSlotId      String             @map("timetable_slot_id") @db.Uuid
+  timetableSlot        TimetableSlot      @relation(fields: [timetableSlotId], references: [id], onDelete: Restrict)
+  absentEmployeeId     String             @map("absent_employee_id") @db.Uuid
+  absentEmployee       Employee           @relation("absences", fields: [absentEmployeeId], references: [id], onDelete: Restrict)
+  substituteEmployeeId String?            @map("substitute_employee_id") @db.Uuid
+  substituteEmployee   Employee?          @relation("covers", fields: [substituteEmployeeId], references: [id], onDelete: Restrict)
+  status               SubstitutionStatus @default(OPEN)
+  reason               String
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt DateTime @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(3)
+  createdBy String?  @map("created_by") @db.Uuid
+  updatedBy String?  @map("updated_by") @db.Uuid
+
+  @@index([date])
+  @@index([timetableSlotId])
+  @@index([absentEmployeeId])
+  @@index([substituteEmployeeId])
+  @@map("substitutions")
+}
+
+model GradingScheme {
+  id String @id @default(dbgenerated("uuidv7()")) @db.Uuid
+  name  String      @unique
+  bands Json
+  sessionConfigs SessionConfig[]
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt DateTime @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(3)
+  createdBy String?  @map("created_by") @db.Uuid
+  updatedBy String?  @map("updated_by") @db.Uuid
+
+  @@map("grading_schemes")
+}
+
+model Exam {
+  id String @id @default(dbgenerated("uuidv7()")) @db.Uuid
+  academicYearId  String       @map("academic_year_id") @db.Uuid
+  academicYear    AcademicYear @relation(fields: [academicYearId], references: [id], onDelete: Restrict)
+  termId          String       @map("term_id") @db.Uuid
+  term            Term         @relation(fields: [termId], references: [id], onDelete: Restrict)
+  name            String
+  kind            ExamKind
+  weightPct       Int          @map("weight_pct")
+  status          ExamStatus   @default(DRAFT)
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt DateTime @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(3)
+  createdBy String?  @map("created_by") @db.Uuid
+  updatedBy String?  @map("updated_by") @db.Uuid
+
+  papers ExamPaper[]
+
+  @@index([academicYearId])
+  @@index([termId])
+  @@map("exams")
+}
+
+model ExamPaper {
+  id String @id @default(dbgenerated("uuidv7()")) @db.Uuid
+  examId         String       @map("exam_id") @db.Uuid
+  exam           Exam         @relation(fields: [examId], references: [id], onDelete: Restrict)
+  classSubjectId String       @map("class_subject_id") @db.Uuid
+  classSubject   ClassSubject @relation(fields: [classSubjectId], references: [id], onDelete: Restrict)
+  date           DateTime     @db.Date
+  startsAt       String       @map("starts_at")
+  durationMin    Int          @map("duration_min")
+  maxMarks       Int          @map("max_marks")
+  passMarks      Int          @map("pass_marks")
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt DateTime @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(3)
+  createdBy String?  @map("created_by") @db.Uuid
+  updatedBy String?  @map("updated_by") @db.Uuid
+
+  marks Mark[]
+
+  @@unique([examId, classSubjectId])
+  @@index([classSubjectId])
+  @@map("exam_papers")
+}
+
+model Mark {
+  id String @id @default(dbgenerated("uuidv7()")) @db.Uuid
+  examPaperId    String     @map("exam_paper_id") @db.Uuid
+  examPaper      ExamPaper  @relation(fields: [examPaperId], references: [id], onDelete: Restrict)
+  enrollmentId   String     @map("enrollment_id") @db.Uuid
+  enrollment     Enrollment @relation(fields: [enrollmentId], references: [id], onDelete: Restrict)
+  marks          Decimal?   @db.Decimal(6, 2)
+  status         MarkStatus
+  moderationNote String?    @map("moderation_note")
+  revision       Int        @default(1)
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt DateTime @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(3)
+  createdBy String?  @map("created_by") @db.Uuid
+  updatedBy String?  @map("updated_by") @db.Uuid
+
+  @@unique([examPaperId, enrollmentId])
+  @@index([enrollmentId])
+  @@map("marks")
+}
+
+model ReportCard {
+  id String @id @default(dbgenerated("uuidv7()")) @db.Uuid
+  enrollmentId String           @map("enrollment_id") @db.Uuid
+  enrollment   Enrollment       @relation(fields: [enrollmentId], references: [id], onDelete: Restrict)
+  termId       String?          @map("term_id") @db.Uuid
+  term         Term?            @relation(fields: [termId], references: [id], onDelete: Restrict)
+  kind         ReportCardKind
+  version      Int              @default(1)
+  snapshot     Json
+  remarks      String?
+  status       ReportCardStatus @default(DRAFT)
+  publishedAt  DateTime?        @map("published_at") @db.Timestamptz(3)
+  verifyHash   String?          @unique @map("verify_hash")
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt DateTime @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(3)
+  createdBy String?  @map("created_by") @db.Uuid
+  updatedBy String?  @map("updated_by") @db.Uuid
+
+  @@index([enrollmentId])
+  @@index([termId])
+  @@index([status])
+  @@map("report_cards")
+}
+
+model Homework {
+  id String @id @default(dbgenerated("uuidv7()")) @db.Uuid
+  sectionId    String         @map("section_id") @db.Uuid
+  section      Section        @relation(fields: [sectionId], references: [id], onDelete: Restrict)
+  subjectId    String         @map("subject_id") @db.Uuid
+  subject      Subject        @relation(fields: [subjectId], references: [id], onDelete: Restrict)
+  title        String
+  instructions String
+  dueAt        DateTime       @map("due_at") @db.Timestamptz(3)
+  maxMarks     Int?           @map("max_marks")
+  allowLate    Boolean        @default(false) @map("allow_late")
+  online       Boolean        @default(false)
+  status       HomeworkStatus @default(DRAFT)
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt DateTime @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(3)
+  createdBy String?  @map("created_by") @db.Uuid
+  updatedBy String?  @map("updated_by") @db.Uuid
+
+  submissions HomeworkSubmission[]
+
+  @@index([sectionId, status])
+  @@index([subjectId])
+  @@map("homework")
+}
+
+model HomeworkSubmission {
+  id String @id @default(dbgenerated("uuidv7()")) @db.Uuid
+  homeworkId   String           @map("homework_id") @db.Uuid
+  homework     Homework         @relation(fields: [homeworkId], references: [id], onDelete: Restrict)
+  enrollmentId String           @map("enrollment_id") @db.Uuid
+  enrollment   Enrollment       @relation(fields: [enrollmentId], references: [id], onDelete: Restrict)
+  attempt      Int
+  text         String?
+  submittedAt  DateTime         @map("submitted_at") @db.Timestamptz(3)
+  submittedBy  String           @map("submitted_by") @db.Uuid
+  isLate       Boolean          @default(false) @map("is_late")
+  status       SubmissionStatus @default(SUBMITTED)
+  marks        Int?
+  feedback     String?
+  evaluatedBy  String?          @map("evaluated_by") @db.Uuid
+  evaluatedAt  DateTime?        @map("evaluated_at") @db.Timestamptz(3)
+
+  @@unique([homeworkId, enrollmentId, attempt])
+  @@index([enrollmentId])
+  @@map("homework_submissions")
+}
+
+model StudyMaterial {
+  id String @id @default(dbgenerated("uuidv7()")) @db.Uuid
+  classId   String       @map("class_id") @db.Uuid
+  class     SchoolClass  @relation(fields: [classId], references: [id], onDelete: Restrict)
+  sectionId String?      @map("section_id") @db.Uuid
+  section   Section?     @relation(fields: [sectionId], references: [id], onDelete: Restrict)
+  subjectId String       @map("subject_id") @db.Uuid
+  subject   Subject      @relation(fields: [subjectId], references: [id], onDelete: Restrict)
+  kind      MaterialKind
+  title     String
+  url       String
+  published Boolean      @default(false)
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt DateTime @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(3)
+  createdBy String?  @map("created_by") @db.Uuid
+  updatedBy String?  @map("updated_by") @db.Uuid
+
+  @@index([classId, published])
+  @@index([sectionId])
+  @@index([subjectId])
+  @@map("study_materials")
+}
+
+model PromotionRun {
+  id String @id @default(dbgenerated("uuidv7()")) @db.Uuid
+  fromYearId String          @map("from_year_id") @db.Uuid
+  fromYear   AcademicYear    @relation("promotionFrom", fields: [fromYearId], references: [id], onDelete: Restrict)
+  toYearId   String          @map("to_year_id") @db.Uuid
+  toYear     AcademicYear    @relation("promotionTo", fields: [toYearId], references: [id], onDelete: Restrict)
+  status     PromotionStatus @default(DRAFT)
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt DateTime @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(3)
+  createdBy String?  @map("created_by") @db.Uuid
+  updatedBy String?  @map("updated_by") @db.Uuid
+
+  items PromotionItem[]
+
+  @@index([fromYearId])
+  @@index([toYearId])
+  @@map("promotion_runs")
+}
+
+model PromotionItem {
+  id String @id @default(dbgenerated("uuidv7()")) @db.Uuid
+  promotionRunId  String           @map("promotion_run_id") @db.Uuid
+  promotionRun    PromotionRun     @relation(fields: [promotionRunId], references: [id], onDelete: Cascade)
+  enrollmentId    String           @map("enrollment_id") @db.Uuid
+  enrollment      Enrollment       @relation(fields: [enrollmentId], references: [id], onDelete: Restrict)
+  outcome         PromotionOutcome
+  targetSectionId String?          @map("target_section_id") @db.Uuid
+  targetSection   Section?         @relation(fields: [targetSectionId], references: [id], onDelete: Restrict)
+  note            String?
+  error           String?
+  done            Boolean          @default(false)
+
+  @@unique([promotionRunId, enrollmentId])
+  @@index([enrollmentId])
+  @@index([targetSectionId])
+  @@map("promotion_items")
+}
+
+model Certificate {
+  id String @id @default(dbgenerated("uuidv7()")) @db.Uuid
+  certificateNo String            @unique @map("certificate_no")
+  kind          CertificateKind
+  studentId     String            @map("student_id") @db.Uuid
+  student       Student           @relation(fields: [studentId], references: [id], onDelete: Restrict)
+  purpose       String
+  dataSnapshot  Json              @map("data_snapshot")
+  status        CertificateStatus @default(REQUESTED)
+  verifyHash    String?           @unique @map("verify_hash")
+  issuedOn      DateTime?         @map("issued_on") @db.Date
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt DateTime @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(3)
+  createdBy String?  @map("created_by") @db.Uuid
+  updatedBy String?  @map("updated_by") @db.Uuid
+
+  @@index([studentId])
+  @@index([status])
+  @@map("certificates")
+}
+
+model CalendarFeedToken {
+  id String @id @default(dbgenerated("uuidv7()")) @db.Uuid
+  userId    String    @map("user_id") @db.Uuid
+  tokenHash String    @unique @map("token_hash")
+  revokedAt DateTime? @map("revoked_at") @db.Timestamptz(3)
+  createdAt DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  @@index([userId])
+  @@map("calendar_feed_tokens")
+}

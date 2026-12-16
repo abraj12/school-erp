@@ -1,0 +1,239 @@
+model SchoolProfile {
+  id            String   @id @default(dbgenerated("'00000000-0000-7000-8000-000000000001'::uuid")) @db.Uuid
+  name          String
+  legalName     String   @map("legal_name")
+  board         String
+  affiliationNo String?  @map("affiliation_no")
+  udiseCode     String?  @map("udise_code")
+  address       Json
+  phone         String
+  email         String
+  website       String?
+  logoFileId    String?  @map("logo_file_id") @db.Uuid
+  logoFile      File?    @relation(fields: [logoFileId], references: [id], onDelete: Restrict)
+  timezone      String   @default("Asia/Kolkata")
+  currency      String   @default("INR")
+  locale        String   @default("en-IN")
+  createdAt     DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt     DateTime @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(3)
+  createdBy     String?  @map("created_by") @db.Uuid
+  updatedBy     String?  @map("updated_by") @db.Uuid
+
+  @@index([logoFileId])
+  @@map("school_profile")
+}
+
+model Setting {
+  id        String   @id @default(dbgenerated("uuidv7()")) @db.Uuid
+  key       String   @unique
+  value     Json
+  category  String
+  isSecret  Boolean  @default(false) @map("is_secret")
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt DateTime @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(3)
+  createdBy String?  @map("created_by") @db.Uuid
+  updatedBy String?  @map("updated_by") @db.Uuid
+
+  @@map("settings")
+}
+
+enum ResetPolicy {
+  NEVER
+  ACADEMIC_YEAR
+  FINANCIAL_YEAR
+}
+
+model NumberSequence {
+  id            String      @id @default(dbgenerated("uuidv7()")) @db.Uuid
+  key           String      @unique
+  prefixPattern String      @map("prefix_pattern")
+  nextValue     BigInt      @default(1) @map("next_value")
+  resetPolicy   ResetPolicy @map("reset_policy")
+  periodKey     String      @default("") @map("period_key")
+  createdAt     DateTime    @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt     DateTime    @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  @@map("number_sequences")
+}
+
+model FeatureFlag {
+  id          String   @id @default(dbgenerated("uuidv7()")) @db.Uuid
+  key         String   @unique
+  enabled     Boolean  @default(false)
+  description String
+  createdAt   DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt   DateTime @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(3)
+  createdBy   String?  @map("created_by") @db.Uuid
+  updatedBy   String?  @map("updated_by") @db.Uuid
+
+  @@map("feature_flags")
+}
+
+enum IntegrationProvider {
+  RAZORPAY
+  RESEND
+  SMS
+  WHATSAPP
+  FCM
+  S3
+  GPS
+  BIOMETRIC
+  RFID
+  AI
+  SENTRY
+}
+
+enum HealthStatus {
+  OK
+  DEGRADED
+  DOWN
+  UNKNOWN
+}
+
+model Integration {
+  id            String              @id @default(dbgenerated("uuidv7()")) @db.Uuid
+  provider      IntegrationProvider @unique
+  enabled       Boolean             @default(false)
+  config        Json                @default("{}")
+  secretRef     String              @map("secret_ref")
+  healthStatus  HealthStatus        @default(UNKNOWN) @map("health_status")
+  lastCheckedAt DateTime?           @map("last_checked_at") @db.Timestamptz(3)
+  createdAt     DateTime            @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt     DateTime            @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(3)
+  createdBy     String?             @map("created_by") @db.Uuid
+  updatedBy     String?             @map("updated_by") @db.Uuid
+
+  @@map("integrations")
+}
+
+model ApiClient {
+  id          String    @id @default(dbgenerated("uuidv7()")) @db.Uuid
+  name        String
+  keyHash     String    @unique @map("key_hash")
+  scopes      String[]
+  ipAllowlist String[]  @map("ip_allowlist")
+  expiresAt   DateTime  @map("expires_at") @db.Timestamptz(3)
+  revokedAt   DateTime? @map("revoked_at") @db.Timestamptz(3)
+  createdAt   DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt   DateTime  @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(3)
+  createdBy   String?   @map("created_by") @db.Uuid
+  updatedBy   String?   @map("updated_by") @db.Uuid
+
+  @@map("api_clients")
+}
+
+enum WebhookStatus {
+  RECEIVED
+  PROCESSED
+  FAILED
+  IGNORED
+}
+
+model WebhookEvent {
+  id             String              @id @default(dbgenerated("uuidv7()")) @db.Uuid
+  provider       IntegrationProvider
+  externalId     String              @map("external_id")
+  payload        Json
+  signatureValid Boolean             @map("signature_valid")
+  status         WebhookStatus       @default(RECEIVED)
+  error          String?
+  processedAt    DateTime?           @map("processed_at") @db.Timestamptz(3)
+  createdAt      DateTime            @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt      DateTime            @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  @@unique([provider, externalId])
+  @@map("webhook_events")
+}
+
+model OutboxEvent {
+  id            String    @id @default(dbgenerated("uuidv7()")) @db.Uuid
+  type          String
+  aggregateType String    @map("aggregate_type")
+  aggregateId   String    @map("aggregate_id") @db.Uuid
+  payload       Json
+  publishedAt   DateTime? @map("published_at") @db.Timestamptz(3)
+  attempts      Int       @default(0)
+  createdAt     DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt     DateTime  @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  @@map("outbox_events")
+}
+
+model IdempotencyKey {
+  id             String   @id @default(dbgenerated("uuidv7()")) @db.Uuid
+  userId         String   @map("user_id") @db.Uuid
+  user           User     @relation(fields: [userId], references: [id], onDelete: Restrict)
+  key            String
+  requestHash    String   @map("request_hash")
+  responseStatus Int      @map("response_status")
+  responseBody   Json     @map("response_body")
+  expiresAt      DateTime @map("expires_at") @db.Timestamptz(3)
+  createdAt      DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt      DateTime @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  @@unique([userId, key])
+  @@map("idempotency_keys")
+}
+
+enum ImportKind {
+  STUDENTS
+  EMPLOYEES
+}
+
+enum ImportStatus {
+  UPLOADED
+  VALIDATING
+  READY
+  COMMITTING
+  DONE
+  FAILED
+}
+
+model ImportJob {
+  id          String       @id @default(dbgenerated("uuidv7()")) @db.Uuid
+  kind        ImportKind
+  fileId      String       @map("file_id") @db.Uuid
+  file        File         @relation("importSource", fields: [fileId], references: [id], onDelete: Restrict)
+  status      ImportStatus @default(UPLOADED)
+  stats       Json         @default("{}")
+  errorFileId String?      @map("error_file_id") @db.Uuid
+  errorFile   File?        @relation("importErrors", fields: [errorFileId], references: [id], onDelete: Restrict)
+  createdAt   DateTime     @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt   DateTime     @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(3)
+  createdBy   String?      @map("created_by") @db.Uuid
+  updatedBy   String?      @map("updated_by") @db.Uuid
+
+  @@index([fileId])
+  @@index([errorFileId])
+  @@map("import_jobs")
+}
+
+enum BackupKind {
+  SNAPSHOT
+  LOGICAL
+  FILES
+  RESTORE_DRILL
+}
+
+enum BackupStatus {
+  RUNNING
+  SUCCESS
+  FAILED
+}
+
+model BackupRun {
+  id         String       @id @default(dbgenerated("uuidv7()")) @db.Uuid
+  kind       BackupKind
+  status     BackupStatus
+  startedAt  DateTime     @map("started_at") @db.Timestamptz(3)
+  finishedAt DateTime?    @map("finished_at") @db.Timestamptz(3)
+  location   String
+  sizeBytes  BigInt?      @map("size_bytes")
+  checksum   String?
+  notes      String?
+  createdAt  DateTime     @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt  DateTime     @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  @@index([kind, startedAt])
+  @@map("backup_runs")
+}

@@ -1,0 +1,95 @@
+enum AcademicYearStatus {
+  PLANNED
+  ACTIVE
+  CLOSING
+  CLOSED
+}
+
+enum ClassStage {
+  PRE_PRIMARY
+  PRIMARY
+  MIDDLE
+  SECONDARY
+  SENIOR
+}
+
+model AcademicYear {
+  classSubjects   ClassSubject[]
+  periodTemplates PeriodTemplate[]
+  timetables      Timetable[]
+  exams           Exam[]
+  promotionsFrom  PromotionRun[]   @relation("promotionFrom")
+  promotionsTo    PromotionRun[]   @relation("promotionTo")
+  feeStructures FeeStructure[]
+  awards        ScholarshipAward[]
+  invoiceRuns   InvoiceRun[]
+  feeOverrides  FeeOverride[]
+  invoices      Invoice[]
+  enquiries       Enquiry[]
+  admissionCycles AdmissionCycle[]
+  id        String             @id @default(dbgenerated("uuidv7()")) @db.Uuid
+  name      String             @unique
+  startsOn  DateTime           @map("starts_on") @db.Date
+  endsOn    DateTime           @map("ends_on") @db.Date
+  status    AcademicYearStatus @default(PLANNED)
+  createdAt DateTime           @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt DateTime           @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(3)
+  createdBy String?            @map("created_by") @db.Uuid
+  updatedBy String?            @map("updated_by") @db.Uuid
+
+  sections      Section[]
+  enrollments   Enrollment[]
+  sessionConfig SessionConfig?
+  calendar      CalendarEvent[]
+  terms         Term[]
+
+  @@map("academic_years")
+}
+
+model SchoolClass {
+  classSubjects  ClassSubject[]
+  studyMaterials StudyMaterial[]
+  feeStructures FeeStructure[]
+  enquiries      Enquiry[]
+  admissionSeats AdmissionSeat[]
+  applications   Application[]
+  id         String     @id @default(dbgenerated("uuidv7()")) @db.Uuid
+  name       String     @unique
+  level      Int
+  stage      ClassStage
+  archivedAt DateTime?  @map("archived_at") @db.Timestamptz(3)
+  createdAt  DateTime   @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt  DateTime   @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(3)
+  createdBy  String?    @map("created_by") @db.Uuid
+  updatedBy  String?    @map("updated_by") @db.Uuid
+
+  sections Section[]
+
+  @@map("classes")
+}
+
+model Section {
+  timetables     Timetable[]
+  homework       Homework[]
+  studyMaterials StudyMaterial[]
+  promotionItems PromotionItem[]
+  id             String       @id @default(dbgenerated("uuidv7()")) @db.Uuid
+  academicYearId String       @map("academic_year_id") @db.Uuid
+  academicYear   AcademicYear @relation(fields: [academicYearId], references: [id], onDelete: Restrict)
+  classId        String       @map("class_id") @db.Uuid
+  class          SchoolClass  @relation(fields: [classId], references: [id], onDelete: Restrict)
+  name           String
+  capacity       Int
+  createdAt      DateTime     @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt      DateTime     @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(3)
+  createdBy      String?      @map("created_by") @db.Uuid
+  updatedBy      String?      @map("updated_by") @db.Uuid
+
+  enrollments Enrollment[]
+  assignments TeachingAssignment[]
+  registers   AttendanceRegister[]
+
+  @@unique([academicYearId, classId, name])
+  @@index([classId])
+  @@map("sections")
+}

@@ -1,0 +1,713 @@
+enum AccountType {
+  ASSET
+  LIABILITY
+  EQUITY
+  INCOME
+  EXPENSE
+}
+
+enum FeeHeadKind {
+  TUITION
+  ADMISSION
+  EXAM
+  TRANSPORT
+  HOSTEL
+  MESS
+  LIBRARY_FINE
+  OTHER
+}
+
+enum FeeStructureStatus {
+  DRAFT
+  SUBMITTED
+  APPROVED
+  RETIRED
+}
+
+enum SchemeKind {
+  SCHOLARSHIP
+  CONCESSION
+  SIBLING
+  STAFF_WARD
+  RTE
+}
+
+enum SchemeCalc {
+  FLAT
+  PERCENT
+}
+
+enum AwardStatus {
+  PROPOSED
+  APPROVED
+  REJECTED
+  REVOKED
+}
+
+enum InvoiceRunStatus {
+  PREVIEW
+  APPROVED
+  RUNNING
+  DONE
+  FAILED
+}
+
+enum InvoiceStatus {
+  DRAFT
+  ISSUED
+  PARTIALLY_PAID
+  PAID
+  CANCELLED
+}
+
+enum InvoiceLineKind {
+  CHARGE
+  CONCESSION
+  LATE_FEE
+  ADJUSTMENT
+}
+
+enum LateFeeKind {
+  FLAT
+  PERCENT
+  PER_DAY
+}
+
+enum FeeOverrideStatus {
+  PENDING
+  APPROVED
+  REJECTED
+  ENDED
+}
+
+enum BankLineStatus {
+  MATCHED
+  UNMATCHED
+  MISMATCH
+  RESOLVED
+}
+
+enum PaymentMethod {
+  ONLINE
+  CASH
+  CHEQUE
+  DD
+  BANK_TRANSFER
+  UPI_COUNTER
+  POS
+}
+
+enum PaymentStatus {
+  INITIATED
+  PENDING
+  CAPTURED
+  FAILED
+  EXPIRED
+  BOUNCED
+  REVERSED
+}
+
+enum AdvanceReason {
+  OVERPAYMENT
+  APPLIED
+  REFUNDED
+  UNWOUND
+}
+
+enum RefundStatus {
+  REQUESTED
+  APPROVED
+  REJECTED
+  PROCESSING
+  COMPLETED
+  FAILED
+}
+
+enum CashClosingStatus {
+  OPEN
+  SUBMITTED
+  VERIFIED
+}
+
+enum ExpenseStatus {
+  DRAFT
+  SUBMITTED
+  APPROVED
+  REJECTED
+  PAID
+  CANCELLED
+}
+
+enum ApprovalStatus {
+  PENDING
+  APPROVED
+  REJECTED
+  CANCELLED
+}
+
+enum ApprovalVerdict {
+  APPROVE
+  REJECT
+}
+
+model LedgerAccount {
+  id String @id @default(dbgenerated("uuidv7()")) @db.Uuid
+  code       String      @unique
+  name       String
+  type       AccountType
+  archivedAt DateTime?   @map("archived_at") @db.Timestamptz(3)
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt DateTime @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(3)
+  createdBy String?  @map("created_by") @db.Uuid
+  updatedBy String?  @map("updated_by") @db.Uuid
+
+  lines      JournalLine[]
+  feeHeads   FeeHead[]
+  categories ExpenseCategory[]
+
+  @@map("ledger_accounts")
+}
+
+model JournalEntry {
+  id String @id @default(dbgenerated("uuidv7()")) @db.Uuid
+  entryNo       String        @unique @map("entry_no")
+  date          DateTime      @db.Date
+  financialYear String        @map("financial_year")
+  memo          String
+  sourceType    String        @map("source_type")
+  sourceId      String        @map("source_id") @db.Uuid
+  reversesId    String?       @unique @map("reverses_id") @db.Uuid
+  reverses      JournalEntry? @relation("reversal", fields: [reversesId], references: [id], onDelete: Restrict)
+  reversedBy    JournalEntry? @relation("reversal")
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt DateTime @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(3)
+  createdBy String?  @map("created_by") @db.Uuid
+  updatedBy String?  @map("updated_by") @db.Uuid
+
+  lines JournalLine[]
+
+  @@index([sourceType, sourceId])
+  @@index([date])
+  @@map("journal_entries")
+}
+
+model JournalLine {
+  id String @id @default(dbgenerated("uuidv7()")) @db.Uuid
+  journalEntryId  String        @map("journal_entry_id") @db.Uuid
+  journalEntry    JournalEntry  @relation(fields: [journalEntryId], references: [id], onDelete: Restrict)
+  ledgerAccountId String        @map("ledger_account_id") @db.Uuid
+  ledgerAccount   LedgerAccount @relation(fields: [ledgerAccountId], references: [id], onDelete: Restrict)
+  debit           BigInt        @default(0)
+  credit          BigInt        @default(0)
+
+  @@index([journalEntryId])
+  @@index([ledgerAccountId])
+  @@map("journal_lines")
+}
+
+model PeriodLock {
+  id String @id @default(dbgenerated("uuidv7()")) @db.Uuid
+  throughDate DateTime @map("through_date") @db.Date
+  reason      String
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt DateTime @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(3)
+  createdBy String?  @map("created_by") @db.Uuid
+  updatedBy String?  @map("updated_by") @db.Uuid
+
+  @@map("period_locks")
+}
+
+model FeeHead {
+  id String @id @default(dbgenerated("uuidv7()")) @db.Uuid
+  code            String        @unique
+  name            String
+  kind            FeeHeadKind
+  ledgerAccountId String        @map("ledger_account_id") @db.Uuid
+  ledgerAccount   LedgerAccount @relation(fields: [ledgerAccountId], references: [id], onDelete: Restrict)
+  archivedAt      DateTime?     @map("archived_at") @db.Timestamptz(3)
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt DateTime @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(3)
+  createdBy String?  @map("created_by") @db.Uuid
+  updatedBy String?  @map("updated_by") @db.Uuid
+
+  items        FeeStructureItem[]
+  overrides    FeeOverride[]
+  invoiceLines InvoiceLine[]
+  lateFeeRules LateFeeRule[]
+
+  @@index([ledgerAccountId])
+  @@map("fee_heads")
+}
+
+model FeeStructure {
+  id String @id @default(dbgenerated("uuidv7()")) @db.Uuid
+  academicYearId String             @map("academic_year_id") @db.Uuid
+  academicYear   AcademicYear       @relation(fields: [academicYearId], references: [id], onDelete: Restrict)
+  name           String
+  classId        String?            @map("class_id") @db.Uuid
+  class          SchoolClass?       @relation(fields: [classId], references: [id], onDelete: Restrict)
+  status         FeeStructureStatus @default(DRAFT)
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt DateTime @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(3)
+  createdBy String?  @map("created_by") @db.Uuid
+  updatedBy String?  @map("updated_by") @db.Uuid
+
+  items FeeStructureItem[]
+
+  @@index([academicYearId, status])
+  @@index([classId])
+  @@map("fee_structures")
+}
+
+model FeeStructureItem {
+  id String @id @default(dbgenerated("uuidv7()")) @db.Uuid
+  feeStructureId String       @map("fee_structure_id") @db.Uuid
+  feeStructure   FeeStructure @relation(fields: [feeStructureId], references: [id], onDelete: Cascade)
+  feeHeadId      String       @map("fee_head_id") @db.Uuid
+  feeHead        FeeHead      @relation(fields: [feeHeadId], references: [id], onDelete: Restrict)
+  amount         BigInt
+  /// Calendar months (1-12) in which this item is billed.
+  months         Int[]
+  dueDay         Int          @map("due_day")
+  prorate        Boolean      @default(false)
+  once           Boolean      @default(false)
+
+  @@index([feeStructureId])
+  @@index([feeHeadId])
+  @@map("fee_structure_items")
+}
+
+model LateFeeRule {
+  id String @id @default(dbgenerated("uuidv7()")) @db.Uuid
+  feeHeadId  String      @map("fee_head_id") @db.Uuid
+  feeHead    FeeHead     @relation(fields: [feeHeadId], references: [id], onDelete: Restrict)
+  name       String
+  graceDays  Int         @map("grace_days")
+  kind       LateFeeKind
+  /// Paise for FLAT, whole percent for PERCENT.
+  value      BigInt
+  cap        BigInt?
+  archivedAt DateTime?   @map("archived_at") @db.Timestamptz(3)
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt DateTime @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(3)
+  createdBy String?  @map("created_by") @db.Uuid
+  updatedBy String?  @map("updated_by") @db.Uuid
+
+  @@index([feeHeadId])
+  @@map("late_fee_rules")
+}
+
+model ScholarshipScheme {
+  id String @id @default(dbgenerated("uuidv7()")) @db.Uuid
+  name       String     @unique
+  kind       SchemeKind
+  calc       SchemeCalc
+  value      BigInt
+  feeHeadIds String[]   @map("fee_head_ids") @db.Uuid
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt DateTime @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(3)
+  createdBy String?  @map("created_by") @db.Uuid
+  updatedBy String?  @map("updated_by") @db.Uuid
+
+  awards ScholarshipAward[]
+
+  @@map("scholarship_schemes")
+}
+
+model ScholarshipAward {
+  id String @id @default(dbgenerated("uuidv7()")) @db.Uuid
+  schemeId       String            @map("scheme_id") @db.Uuid
+  scheme         ScholarshipScheme @relation(fields: [schemeId], references: [id], onDelete: Restrict)
+  studentId      String            @map("student_id") @db.Uuid
+  student        Student           @relation(fields: [studentId], references: [id], onDelete: Restrict)
+  academicYearId String            @map("academic_year_id") @db.Uuid
+  academicYear   AcademicYear      @relation(fields: [academicYearId], references: [id], onDelete: Restrict)
+  status         AwardStatus       @default(PROPOSED)
+  approvedBy     String?           @map("approved_by") @db.Uuid
+  reason         String
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt DateTime @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(3)
+  createdBy String?  @map("created_by") @db.Uuid
+  updatedBy String?  @map("updated_by") @db.Uuid
+
+  @@index([studentId, academicYearId])
+  @@index([schemeId])
+  @@index([academicYearId])
+  @@map("scholarship_awards")
+}
+
+model InvoiceRun {
+  id String @id @default(dbgenerated("uuidv7()")) @db.Uuid
+  academicYearId String           @map("academic_year_id") @db.Uuid
+  academicYear   AcademicYear     @relation(fields: [academicYearId], references: [id], onDelete: Restrict)
+  periodKey      String           @map("period_key")
+  filter         Json             @default("{}")
+  status         InvoiceRunStatus @default(PREVIEW)
+  stats          Json             @default("{}")
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt DateTime @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(3)
+  createdBy String?  @map("created_by") @db.Uuid
+  updatedBy String?  @map("updated_by") @db.Uuid
+
+  invoices Invoice[]
+
+  @@index([academicYearId])
+  @@map("invoice_runs")
+}
+
+model Invoice {
+  id String @id @default(dbgenerated("uuidv7()")) @db.Uuid
+  invoiceNo       String        @unique @map("invoice_no")
+  studentId       String        @map("student_id") @db.Uuid
+  student         Student       @relation(fields: [studentId], references: [id], onDelete: Restrict)
+  academicYearId  String        @map("academic_year_id") @db.Uuid
+  academicYear    AcademicYear  @relation(fields: [academicYearId], references: [id], onDelete: Restrict)
+  periodKey       String        @map("period_key")
+  issueDate       DateTime      @map("issue_date") @db.Date
+  dueDate         DateTime      @map("due_date") @db.Date
+  total           BigInt
+  paid            BigInt        @default(0)
+  status          InvoiceStatus @default(ISSUED)
+  generationRunId String?       @map("generation_run_id") @db.Uuid
+  generationRun   InvoiceRun?   @relation(fields: [generationRunId], references: [id], onDelete: Restrict)
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt DateTime @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(3)
+  createdBy String?  @map("created_by") @db.Uuid
+  updatedBy String?  @map("updated_by") @db.Uuid
+
+  lines       InvoiceLine[]
+  allocations PaymentAllocation[]
+  advances    AdvanceMovement[]
+
+  @@index([studentId, status])
+  @@index([status, dueDate])
+  @@index([academicYearId])
+  @@index([generationRunId])
+  @@map("invoices")
+}
+
+model InvoiceLine {
+  id String @id @default(dbgenerated("uuidv7()")) @db.Uuid
+  invoiceId   String          @map("invoice_id") @db.Uuid
+  invoice     Invoice         @relation(fields: [invoiceId], references: [id], onDelete: Restrict)
+  feeHeadId   String          @map("fee_head_id") @db.Uuid
+  feeHead     FeeHead         @relation(fields: [feeHeadId], references: [id], onDelete: Restrict)
+  kind        InvoiceLineKind
+  /// Always positive. A CONCESSION line reduces the invoice total by this amount.
+  amount      BigInt
+  description String
+  sourceKey   String          @map("source_key")
+  voided      Boolean         @default(false)
+
+  @@index([invoiceId])
+  @@index([feeHeadId])
+  @@map("invoice_lines")
+}
+
+model Payment {
+  id String @id @default(dbgenerated("uuidv7()")) @db.Uuid
+  receiptNo         String?       @unique @map("receipt_no")
+  studentId         String        @map("student_id") @db.Uuid
+  student           Student       @relation(fields: [studentId], references: [id], onDelete: Restrict)
+  payerGuardianId   String?       @map("payer_guardian_id") @db.Uuid
+  payerGuardian     Guardian?     @relation(fields: [payerGuardianId], references: [id], onDelete: Restrict)
+  intendedInvoiceIds String[]     @map("intended_invoice_ids") @db.Uuid
+  method            PaymentMethod
+  amount            BigInt
+  status            PaymentStatus
+  providerOrderId   String?       @unique @map("provider_order_id")
+  providerPaymentId String?       @unique @map("provider_payment_id")
+  instrumentRef     String?       @map("instrument_ref")
+  receivedOn        DateTime?     @map("received_on") @db.Date
+  collectedBy       String?       @map("collected_by") @db.Uuid
+  /// Set when the provider reported something that needs a person to look at it.
+  issue             String?
+  settlementId      String?       @map("settlement_id") @db.Uuid
+  settlement        Settlement?   @relation(fields: [settlementId], references: [id], onDelete: Restrict)
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt DateTime @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(3)
+  createdBy String?  @map("created_by") @db.Uuid
+  updatedBy String?  @map("updated_by") @db.Uuid
+
+  allocations PaymentAllocation[]
+  advances    AdvanceMovement[]
+  refunds     Refund[]
+  bankLine    BankStatementLine?
+
+  @@index([studentId])
+  @@index([status])
+  @@index([receivedOn])
+  @@index([payerGuardianId])
+  @@index([settlementId])
+  @@map("payments")
+}
+
+model PaymentAllocation {
+  id String @id @default(dbgenerated("uuidv7()")) @db.Uuid
+  paymentId String  @map("payment_id") @db.Uuid
+  payment   Payment @relation(fields: [paymentId], references: [id], onDelete: Restrict)
+  invoiceId String  @map("invoice_id") @db.Uuid
+  invoice   Invoice @relation(fields: [invoiceId], references: [id], onDelete: Restrict)
+  amount    BigInt
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  @@index([paymentId])
+  @@index([invoiceId])
+  @@map("payment_allocations")
+}
+
+model AdvanceMovement {
+  id String @id @default(dbgenerated("uuidv7()")) @db.Uuid
+  studentId String        @map("student_id") @db.Uuid
+  student   Student       @relation(fields: [studentId], references: [id], onDelete: Restrict)
+  paymentId String?       @map("payment_id") @db.Uuid
+  payment   Payment?      @relation(fields: [paymentId], references: [id], onDelete: Restrict)
+  invoiceId String?       @map("invoice_id") @db.Uuid
+  invoice   Invoice?      @relation(fields: [invoiceId], references: [id], onDelete: Restrict)
+  /// Signed: positive adds to the student's advance balance.
+  amount    BigInt
+  reason    AdvanceReason
+  createdAt DateTime      @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  @@index([studentId])
+  @@index([paymentId])
+  @@index([invoiceId])
+  @@map("advance_balances_movements")
+}
+
+model Refund {
+  id String @id @default(dbgenerated("uuidv7()")) @db.Uuid
+  paymentId  String       @map("payment_id") @db.Uuid
+  payment    Payment      @relation(fields: [paymentId], references: [id], onDelete: Restrict)
+  amount     BigInt
+  reason     String
+  status     RefundStatus @default(REQUESTED)
+  reference  String?
+  approvedBy String?      @map("approved_by") @db.Uuid
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt DateTime @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(3)
+  createdBy String?  @map("created_by") @db.Uuid
+  updatedBy String?  @map("updated_by") @db.Uuid
+
+  @@index([paymentId])
+  @@map("refunds")
+}
+
+model Settlement {
+  id String @id @default(dbgenerated("uuidv7()")) @db.Uuid
+  provider             IntegrationProvider
+  providerSettlementId String              @unique @map("provider_settlement_id")
+  amount               BigInt
+  fees                 BigInt
+  tax                  BigInt
+  settledOn            DateTime            @map("settled_on") @db.Date
+  utr                  String?
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt DateTime @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(3)
+  createdBy String?  @map("created_by") @db.Uuid
+  updatedBy String?  @map("updated_by") @db.Uuid
+
+  payments Payment[]
+  bankLine BankStatementLine?
+
+  @@map("settlements")
+}
+
+model CashClosing {
+  id String @id @default(dbgenerated("uuidv7()")) @db.Uuid
+  cashierId  String            @map("cashier_id") @db.Uuid
+  date       DateTime          @db.Date
+  expected   BigInt
+  counted    BigInt
+  status     CashClosingStatus @default(SUBMITTED)
+  note       String?
+  verifiedBy String?           @map("verified_by") @db.Uuid
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt DateTime @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(3)
+  createdBy String?  @map("created_by") @db.Uuid
+  updatedBy String?  @map("updated_by") @db.Uuid
+
+  @@unique([cashierId, date])
+  @@map("cash_closings")
+}
+
+model ExpenseCategory {
+  id String @id @default(dbgenerated("uuidv7()")) @db.Uuid
+  name            String        @unique
+  ledgerAccountId String        @map("ledger_account_id") @db.Uuid
+  ledgerAccount   LedgerAccount @relation(fields: [ledgerAccountId], references: [id], onDelete: Restrict)
+  archivedAt      DateTime?     @map("archived_at") @db.Timestamptz(3)
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt DateTime @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(3)
+  createdBy String?  @map("created_by") @db.Uuid
+  updatedBy String?  @map("updated_by") @db.Uuid
+
+  expenses Expense[]
+  budgets  Budget[]
+
+  @@index([ledgerAccountId])
+  @@map("expense_categories")
+}
+
+model Expense {
+  id String @id @default(dbgenerated("uuidv7()")) @db.Uuid
+  expenseNo   String          @unique @map("expense_no")
+  categoryId  String          @map("category_id") @db.Uuid
+  category    ExpenseCategory @relation(fields: [categoryId], references: [id], onDelete: Restrict)
+  /// Free text until vendor records arrive in Phase 4.
+  payee       String
+  amount      BigInt
+  incurredOn  DateTime        @map("incurred_on") @db.Date
+  description String
+  status      ExpenseStatus   @default(DRAFT)
+  paymentRef  String?         @map("payment_ref")
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt DateTime @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(3)
+  createdBy String?  @map("created_by") @db.Uuid
+  updatedBy String?  @map("updated_by") @db.Uuid
+
+  @@index([categoryId, status])
+  @@index([createdBy])
+  @@map("expenses")
+}
+
+model Budget {
+  id String @id @default(dbgenerated("uuidv7()")) @db.Uuid
+  financialYear String          @map("financial_year")
+  categoryId    String          @map("category_id") @db.Uuid
+  category      ExpenseCategory @relation(fields: [categoryId], references: [id], onDelete: Restrict)
+  amount        BigInt
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt DateTime @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(3)
+  createdBy String?  @map("created_by") @db.Uuid
+  updatedBy String?  @map("updated_by") @db.Uuid
+
+  @@unique([financialYear, categoryId])
+  @@index([categoryId])
+  @@map("budgets")
+}
+
+model ApprovalRequest {
+  id String @id @default(dbgenerated("uuidv7()")) @db.Uuid
+  processKey  String         @map("process_key")
+  entityType  String         @map("entity_type")
+  entityId    String         @map("entity_id") @db.Uuid
+  requestedBy String         @map("requested_by") @db.Uuid
+  summary     String
+  amount      BigInt?
+  payload     Json           @default("{}")
+  /// Role keys that may decide, fixed when the request is raised so later rule changes do not affect it.
+  approverRoles String[]     @map("approver_roles")
+  status      ApprovalStatus @default(PENDING)
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt DateTime @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(3)
+  createdBy String?  @map("created_by") @db.Uuid
+  updatedBy String?  @map("updated_by") @db.Uuid
+
+  decisions ApprovalDecision[]
+
+  @@index([status])
+  @@index([entityType, entityId])
+  @@map("approval_requests")
+}
+
+model ApprovalDecision {
+  id String @id @default(dbgenerated("uuidv7()")) @db.Uuid
+  approvalRequestId String          @map("approval_request_id") @db.Uuid
+  approvalRequest   ApprovalRequest @relation(fields: [approvalRequestId], references: [id], onDelete: Restrict)
+  decidedBy         String          @map("decided_by") @db.Uuid
+  decision          ApprovalVerdict
+  comment           String?
+  createdAt         DateTime        @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  @@index([approvalRequestId])
+  @@map("approval_decisions")
+}
+
+model ApprovalDelegation {
+  id String @id @default(dbgenerated("uuidv7()")) @db.Uuid
+  fromUserId String   @map("from_user_id") @db.Uuid
+  toUserId   String   @map("to_user_id") @db.Uuid
+  validFrom  DateTime @map("valid_from") @db.Date
+  validUntil DateTime @map("valid_until") @db.Date
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt DateTime @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(3)
+  createdBy String?  @map("created_by") @db.Uuid
+  updatedBy String?  @map("updated_by") @db.Uuid
+
+  @@index([toUserId])
+  @@index([fromUserId])
+  @@map("approval_delegations")
+}
+
+model ReminderRule {
+  id String @id @default(dbgenerated("uuidv7()")) @db.Uuid
+  key        String   @unique
+  offsetDays Int      @map("offset_days")
+  enabled    Boolean  @default(true)
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt DateTime @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(3)
+  createdBy String?  @map("created_by") @db.Uuid
+  updatedBy String?  @map("updated_by") @db.Uuid
+
+  dispatches ReminderDispatch[]
+
+  @@map("reminder_rules")
+}
+
+model ReminderDispatch {
+  id String @id @default(dbgenerated("uuidv7()")) @db.Uuid
+  ruleId        String       @map("rule_id") @db.Uuid
+  rule          ReminderRule @relation(fields: [ruleId], references: [id], onDelete: Restrict)
+  targetType    String       @map("target_type")
+  targetId      String       @map("target_id") @db.Uuid
+  occurrenceKey String       @map("occurrence_key")
+  dispatchedAt  DateTime     @default(now()) @map("dispatched_at") @db.Timestamptz(3)
+
+  @@unique([ruleId, targetId, occurrenceKey])
+  @@map("reminder_dispatches")
+}
+
+model FeeOverride {
+  id             String            @id @default(dbgenerated("uuidv7()")) @db.Uuid
+  studentId      String            @map("student_id") @db.Uuid
+  student        Student           @relation(fields: [studentId], references: [id], onDelete: Restrict)
+  academicYearId String            @map("academic_year_id") @db.Uuid
+  academicYear   AcademicYear      @relation(fields: [academicYearId], references: [id], onDelete: Restrict)
+  feeHeadId      String            @map("fee_head_id") @db.Uuid
+  feeHead        FeeHead           @relation(fields: [feeHeadId], references: [id], onDelete: Restrict)
+  amount         BigInt
+  reason         String
+  status         FeeOverrideStatus @default(PENDING)
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt DateTime @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(3)
+  createdBy String?  @map("created_by") @db.Uuid
+  updatedBy String?  @map("updated_by") @db.Uuid
+
+  @@index([academicYearId, status])
+  @@index([studentId])
+  @@index([feeHeadId])
+  @@map("fee_overrides")
+}
+
+model BankStatementLine {
+  id           String         @id @default(dbgenerated("uuidv7()")) @db.Uuid
+  date         DateTime       @db.Date
+  reference    String
+  description  String
+  amount       BigInt
+  status       BankLineStatus @default(UNMATCHED)
+  settlementId String?        @unique @map("settlement_id") @db.Uuid
+  settlement   Settlement?    @relation(fields: [settlementId], references: [id], onDelete: Restrict)
+  paymentId    String?        @unique @map("payment_id") @db.Uuid
+  payment      Payment?       @relation(fields: [paymentId], references: [id], onDelete: Restrict)
+  note         String?
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt DateTime @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(3)
+  createdBy String?  @map("created_by") @db.Uuid
+  updatedBy String?  @map("updated_by") @db.Uuid
+
+  @@unique([date, reference, amount])
+  @@index([status])
+  @@map("bank_statement_lines")
+}

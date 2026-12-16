@@ -1,0 +1,55 @@
+enum CalendarEventKind {
+  EVENT
+  HOLIDAY
+  WORKING_DAY
+  EXAM
+  MEETING
+  OTHER
+}
+
+enum CalendarEventStatus {
+  DRAFT
+  PUBLISHED
+  CANCELLED
+}
+
+model CalendarEvent {
+  id                String              @id @default(dbgenerated("uuidv7()")) @db.Uuid
+  academicYearId    String              @map("academic_year_id") @db.Uuid
+  academicYear      AcademicYear        @relation(fields: [academicYearId], references: [id], onDelete: Restrict)
+  title             String
+  kind              CalendarEventKind
+  startsAt          DateTime            @map("starts_at") @db.Timestamptz(3)
+  endsAt            DateTime            @map("ends_at") @db.Timestamptz(3)
+  allDay            Boolean             @default(true) @map("all_day")
+  /// `{ "stages": ["PRIMARY"] }`; no `stages` means the whole school.
+  audience          Json                @default("{}")
+  affectsAttendance Boolean             @default(false) @map("affects_attendance")
+  publishOnWebsite  Boolean             @default(false) @map("publish_on_website")
+  status            CalendarEventStatus @default(DRAFT)
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt DateTime @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(3)
+  createdBy String?  @map("created_by") @db.Uuid
+  updatedBy String?  @map("updated_by") @db.Uuid
+
+  @@index([academicYearId, kind, status])
+  @@map("calendar_events")
+}
+
+model Term {
+  exams       Exam[]
+  reportCards ReportCard[]
+  id             String       @id @default(dbgenerated("uuidv7()")) @db.Uuid
+  academicYearId String       @map("academic_year_id") @db.Uuid
+  academicYear   AcademicYear @relation(fields: [academicYearId], references: [id], onDelete: Restrict)
+  name           String
+  startsOn       DateTime     @map("starts_on") @db.Date
+  endsOn         DateTime     @map("ends_on") @db.Date
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt DateTime @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(3)
+  createdBy String?  @map("created_by") @db.Uuid
+  updatedBy String?  @map("updated_by") @db.Uuid
+
+  @@index([academicYearId])
+  @@map("terms")
+}

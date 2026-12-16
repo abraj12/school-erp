@@ -1,0 +1,32 @@
+@import "tailwindcss";
+
+@theme {
+  --font-sans: "Atkinson Hyperlegible Next Variable", system-ui, sans-serif;
+  --color-ink: #1c2b3a;
+  --color-ink-soft: #4a5b6d;
+  --color-paper: #ffffff;
+  --color-ground: #eef2f5;
+  --color-line: #d5dde4;
+  --color-board: #1f5c4d;
+  --color-board-strong: #17463b;
+  --color-bell: #e8a317;
+  --color-alarm: #b42318;
+  --radius-control: 4px;
+  --radius-panel: 8px;
+}
+
+body {
+  background: var(--color-ground);
+  color: var(--color-ink);
+  font-family: var(--font-sans);
+  font-variant-numeric: tabular-nums;
+}
+
+:focus-visible {
+  outline: 2px solid var(--color-board);
+  outline-offset: 2px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  * { animation-duration: 0.01ms !important; transition-duration: 0.01ms !important; }
+}

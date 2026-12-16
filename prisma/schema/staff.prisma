@@ -1,0 +1,114 @@
+enum DepartmentKind {
+  ACADEMIC
+  ADMINISTRATIVE
+  SUPPORT
+}
+
+enum EmployeeCategory {
+  TEACHING
+  NON_TEACHING
+  SUPPORT
+}
+
+enum EmploymentType {
+  PERMANENT
+  PROBATION
+  CONTRACT
+  PART_TIME
+}
+
+enum EmployeeStatus {
+  ACTIVE
+  ON_NOTICE
+  SUSPENDED
+  EXITED
+}
+
+enum SubjectKind {
+  THEORY
+  PRACTICAL
+  CO_SCHOLASTIC
+}
+
+model Department {
+  id String @id @default(dbgenerated("uuidv7()")) @db.Uuid
+  name       String         @unique
+  kind       DepartmentKind
+  archivedAt DateTime?      @map("archived_at") @db.Timestamptz(3)
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt DateTime @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(3)
+  createdBy String?  @map("created_by") @db.Uuid
+  updatedBy String?  @map("updated_by") @db.Uuid
+
+  employees Employee[]
+
+  @@map("departments")
+}
+
+model Employee {
+  slots    TimetableSlot[]
+  absences Substitution[]  @relation("absences")
+  covers   Substitution[]  @relation("covers")
+  id String @id @default(dbgenerated("uuidv7()")) @db.Uuid
+  personId     String           @unique @map("person_id") @db.Uuid
+  person       Person           @relation(fields: [personId], references: [id], onDelete: Restrict)
+  employeeCode String           @unique @map("employee_code")
+  departmentId String           @map("department_id") @db.Uuid
+  department   Department       @relation(fields: [departmentId], references: [id], onDelete: Restrict)
+  designation  String
+  category     EmployeeCategory
+  employment   EmploymentType
+  joinedOn     DateTime         @map("joined_on") @db.Date
+  exitedOn     DateTime?        @map("exited_on") @db.Date
+  status       EmployeeStatus   @default(ACTIVE)
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt DateTime @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(3)
+  createdBy String?  @map("created_by") @db.Uuid
+  updatedBy String?  @map("updated_by") @db.Uuid
+
+  assignments TeachingAssignment[]
+
+  @@index([departmentId])
+  @@map("employees")
+}
+
+model Subject {
+  classSubjects  ClassSubject[]
+  slots          TimetableSlot[]
+  homework       Homework[]
+  studyMaterials StudyMaterial[]
+  id String @id @default(dbgenerated("uuidv7()")) @db.Uuid
+  code       String      @unique
+  name       String
+  kind       SubjectKind
+  archivedAt DateTime?   @map("archived_at") @db.Timestamptz(3)
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt DateTime @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(3)
+  createdBy String?  @map("created_by") @db.Uuid
+  updatedBy String?  @map("updated_by") @db.Uuid
+
+  assignments TeachingAssignment[]
+
+  @@map("subjects")
+}
+
+model TeachingAssignment {
+  id String @id @default(dbgenerated("uuidv7()")) @db.Uuid
+  employeeId String    @map("employee_id") @db.Uuid
+  employee   Employee  @relation(fields: [employeeId], references: [id], onDelete: Restrict)
+  sectionId  String    @map("section_id") @db.Uuid
+  section    Section   @relation(fields: [sectionId], references: [id], onDelete: Restrict)
+  subjectId  String    @map("subject_id") @db.Uuid
+  subject    Subject   @relation(fields: [subjectId], references: [id], onDelete: Restrict)
+  validFrom  DateTime  @map("valid_from") @db.Date
+  validUntil DateTime? @map("valid_until") @db.Date
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt DateTime @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(3)
+  createdBy String?  @map("created_by") @db.Uuid
+  updatedBy String?  @map("updated_by") @db.Uuid
+
+  @@index([employeeId])
+  @@index([sectionId])
+  @@index([subjectId])
+  @@map("teaching_assignments")
+}

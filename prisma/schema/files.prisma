@@ -1,0 +1,181 @@
+enum Classification {
+  PUBLIC
+  INTERNAL
+  CONFIDENTIAL
+  RESTRICTED
+}
+
+enum ScanStatus {
+  PENDING
+  CLEAN
+  INFECTED
+  ERROR
+}
+
+model File {
+  applicationDocuments ApplicationDocument[]
+  id             String         @id @default(dbgenerated("uuidv7()")) @db.Uuid
+  bucket         String
+  objectKey      String         @unique @map("object_key")
+  originalName   String         @map("original_name")
+  mimeType       String         @map("mime_type")
+  sizeBytes      BigInt         @map("size_bytes")
+  sha256         String         @default("")
+  classification Classification
+  scanStatus     ScanStatus     @default(PENDING) @map("scan_status")
+  retentionClass String         @default("default") @map("retention_class")
+  ownerType      String?        @map("owner_type")
+  ownerId        String?        @map("owner_id") @db.Uuid
+  linkedAt       DateTime?      @map("linked_at") @db.Timestamptz(3)
+  deleteAfter    DateTime?      @map("delete_after") @db.Date
+  createdAt      DateTime       @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt      DateTime       @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(3)
+  createdBy      String?        @map("created_by") @db.Uuid
+  updatedBy      String?        @map("updated_by") @db.Uuid
+
+  profiles         SchoolProfile[]
+  photos           Person[]
+  importSources    ImportJob[]             @relation("importSource")
+  importErrors     ImportJob[]             @relation("importErrors")
+  personDocuments  PersonDocument[]
+  documentVersions SchoolDocumentVersion[]
+  accessLogs       FileAccessLog[]
+
+  @@index([ownerType, ownerId])
+  @@map("files")
+}
+
+enum DocumentAppliesTo {
+  STUDENT
+  EMPLOYEE
+  SCHOOL
+  VEHICLE
+  VENDOR
+}
+
+model DocumentType {
+  applicationDocuments ApplicationDocument[]
+  id             String            @id @default(dbgenerated("uuidv7()")) @db.Uuid
+  key            String            @unique
+  name           String
+  appliesTo      DocumentAppliesTo @map("applies_to")
+  required       Boolean           @default(false)
+  hasExpiry      Boolean           @default(false) @map("has_expiry")
+  classification Classification
+  createdAt      DateTime          @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt      DateTime          @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(3)
+  createdBy      String?           @map("created_by") @db.Uuid
+  updatedBy      String?           @map("updated_by") @db.Uuid
+
+  personDocuments PersonDocument[]
+
+  @@map("document_types")
+}
+
+enum VerificationStatus {
+  PENDING
+  VERIFIED
+  REJECTED
+}
+
+model PersonDocument {
+  id             String             @id @default(dbgenerated("uuidv7()")) @db.Uuid
+  personId       String             @map("person_id") @db.Uuid
+  person         Person             @relation(fields: [personId], references: [id], onDelete: Restrict)
+  documentTypeId String             @map("document_type_id") @db.Uuid
+  documentType   DocumentType       @relation(fields: [documentTypeId], references: [id], onDelete: Restrict)
+  fileId         String             @map("file_id") @db.Uuid
+  file           File               @relation(fields: [fileId], references: [id], onDelete: Restrict)
+  numberMasked   String?            @map("number_masked")
+  issuedOn       DateTime?          @map("issued_on") @db.Date
+  expiresOn      DateTime?          @map("expires_on") @db.Date
+  verification   VerificationStatus @default(PENDING)
+  verifiedBy     String?            @map("verified_by") @db.Uuid
+  verifier       User?              @relation(fields: [verifiedBy], references: [id], onDelete: Restrict)
+  createdAt      DateTime           @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt      DateTime           @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(3)
+  createdBy      String?            @map("created_by") @db.Uuid
+  updatedBy      String?            @map("updated_by") @db.Uuid
+
+  @@index([personId])
+  @@index([documentTypeId])
+  @@index([fileId])
+  @@index([verifiedBy])
+  @@map("person_documents")
+}
+
+enum SchoolDocumentCategory {
+  CIRCULAR
+  POLICY
+  FORM
+  MINUTES
+  OTHER
+}
+
+enum SchoolDocumentStatus {
+  DRAFT
+  IN_REVIEW
+  APPROVED
+  ARCHIVED
+}
+
+model SchoolDocument {
+  id               String                  @id @default(dbgenerated("uuidv7()")) @db.Uuid
+  docNumber        String                  @unique @map("doc_number")
+  title            String
+  category         SchoolDocumentCategory
+  status           SchoolDocumentStatus    @default(DRAFT)
+  currentVersionId String?                 @unique @map("current_version_id") @db.Uuid
+  currentVersion   SchoolDocumentVersion?  @relation("currentVersion", fields: [currentVersionId], references: [id], onDelete: Restrict)
+  versions         SchoolDocumentVersion[] @relation("versions")
+  createdAt        DateTime                @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt        DateTime                @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(3)
+  createdBy        String?                 @map("created_by") @db.Uuid
+  updatedBy        String?                 @map("updated_by") @db.Uuid
+
+  @@map("school_documents")
+}
+
+model SchoolDocumentVersion {
+  id               String          @id @default(dbgenerated("uuidv7()")) @db.Uuid
+  schoolDocumentId String          @map("school_document_id") @db.Uuid
+  schoolDocument   SchoolDocument  @relation("versions", fields: [schoolDocumentId], references: [id], onDelete: Restrict)
+  currentFor       SchoolDocument? @relation("currentVersion")
+  version          Int
+  /// Empty when the text of the document was written in the system instead of uploaded.
+  fileId           String?         @map("file_id") @db.Uuid
+  file             File?           @relation(fields: [fileId], references: [id], onDelete: Restrict)
+  body             String          @default("")
+  approvedBy       String?         @map("approved_by") @db.Uuid
+  approvedAt       DateTime?       @map("approved_at") @db.Timestamptz(3)
+  changeNote       String          @map("change_note")
+  createdAt        DateTime        @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt        DateTime        @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(3)
+  createdBy        String?         @map("created_by") @db.Uuid
+  updatedBy        String?         @map("updated_by") @db.Uuid
+
+  @@unique([schoolDocumentId, version])
+  @@index([fileId])
+  @@map("school_document_versions")
+}
+
+enum FileAccessAction {
+  VIEW
+  DOWNLOAD
+}
+
+model FileAccessLog {
+  id        String           @id @default(dbgenerated("uuidv7()")) @db.Uuid
+  fileId    String           @map("file_id") @db.Uuid
+  file      File             @relation(fields: [fileId], references: [id], onDelete: Restrict)
+  userId    String           @map("user_id") @db.Uuid
+  user      User             @relation(fields: [userId], references: [id], onDelete: Restrict)
+  action    FileAccessAction
+  ip        String           @db.Inet
+  createdAt DateTime         @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt DateTime         @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  @@index([fileId])
+  @@index([userId])
+  @@map("file_access_logs")
+}

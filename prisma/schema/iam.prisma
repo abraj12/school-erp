@@ -1,0 +1,306 @@
+enum Gender {
+  MALE
+  FEMALE
+  OTHER
+  UNDISCLOSED
+}
+
+model Person {
+  consents Consent[]
+  id           String    @id @default(dbgenerated("uuidv7()")) @db.Uuid
+  firstName    String    @map("first_name")
+  middleName   String?   @map("middle_name")
+  lastName     String?   @map("last_name")
+  dateOfBirth  DateTime? @map("date_of_birth") @db.Date
+  gender       Gender    @default(UNDISCLOSED)
+  photoFileId  String?   @map("photo_file_id") @db.Uuid
+  photoFile    File?     @relation(fields: [photoFileId], references: [id], onDelete: Restrict)
+  primaryPhone String?   @map("primary_phone")
+  email        String?   @db.Citext
+  address      Json?
+  bloodGroup   String?   @map("blood_group")
+  createdAt    DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt    DateTime  @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(3)
+  createdBy    String?   @map("created_by") @db.Uuid
+  updatedBy    String?   @map("updated_by") @db.Uuid
+
+  user      User?
+  documents PersonDocument[]
+  student   Student?
+  guardian  Guardian?
+  employee  Employee?
+  notifications Notification[]
+
+  @@index([primaryPhone])
+  @@index([photoFileId])
+  @@map("persons")
+}
+
+enum UserStatus {
+  INVITED
+  ACTIVE
+  LOCKED
+  DISABLED
+}
+
+model User {
+  notifications Notification[]
+  id                 String     @id @default(dbgenerated("uuidv7()")) @db.Uuid
+  personId           String     @unique @map("person_id") @db.Uuid
+  person             Person     @relation(fields: [personId], references: [id], onDelete: Restrict)
+  loginIdentifier    String     @unique @map("login_identifier") @db.Citext
+  passwordHash       String?    @map("password_hash")
+  status             UserStatus @default(INVITED)
+  mfaRequired        Boolean    @default(false) @map("mfa_required")
+  mustChangePassword Boolean    @default(false) @map("must_change_password")
+  lastLoginAt        DateTime?  @map("last_login_at") @db.Timestamptz(3)
+  failedAttempts     Int        @default(0) @map("failed_attempts")
+  lockedUntil        DateTime?  @map("locked_until") @db.Timestamptz(3)
+  createdAt          DateTime   @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt          DateTime   @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  mfaFactors      UserMfaFactor[]
+  sessions        Session[]
+  authTokens      AuthToken[]
+  devices         Device[]         @relation("deviceOwner")
+  roles           UserRole[]       @relation("roleHolder")
+  approvedRoles   UserRole[]       @relation("roleApprover")
+  loginEvents     LoginEvent[]
+  auditEvents     AuditEvent[]
+  idempotencyKeys IdempotencyKey[]
+  fileAccessLogs  FileAccessLog[]
+  verifiedDocs    PersonDocument[]
+
+  @@map("users")
+}
+
+enum MfaType {
+  TOTP
+}
+
+model UserMfaFactor {
+  id                String    @id @default(dbgenerated("uuidv7()")) @db.Uuid
+  userId            String    @map("user_id") @db.Uuid
+  user              User      @relation(fields: [userId], references: [id], onDelete: Restrict)
+  type              MfaType   @default(TOTP)
+  secretEncrypted   Bytes     @map("secret_encrypted")
+  confirmedAt       DateTime? @map("confirmed_at") @db.Timestamptz(3)
+  lastUsedStep      BigInt?   @map("last_used_step")
+  recoveryCodesHash String[]  @map("recovery_codes_hash")
+  createdAt         DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt         DateTime  @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  @@unique([userId, type])
+  @@map("user_mfa_factors")
+}
+
+enum SessionKind {
+  WEB
+  MOBILE
+  DEVICE
+}
+
+model Session {
+  id            String      @id @default(dbgenerated("uuidv7()")) @db.Uuid
+  userId        String      @map("user_id") @db.Uuid
+  user          User        @relation(fields: [userId], references: [id], onDelete: Restrict)
+  tokenHash     String      @unique @map("token_hash")
+  kind          SessionKind
+  deviceId      String?     @map("device_id") @db.Uuid
+  device        Device?     @relation(fields: [deviceId], references: [id], onDelete: Restrict)
+  ip            String      @db.Inet
+  userAgent     String      @map("user_agent")
+  expiresAt     DateTime    @map("expires_at") @db.Timestamptz(3)
+  idleExpiresAt DateTime    @map("idle_expires_at") @db.Timestamptz(3)
+  mfaVerifiedAt DateTime?   @map("mfa_verified_at") @db.Timestamptz(3)
+  revokedAt     DateTime?   @map("revoked_at") @db.Timestamptz(3)
+  revokeReason  String?     @map("revoke_reason")
+  createdAt     DateTime    @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt     DateTime    @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  @@index([userId])
+  @@index([deviceId])
+  @@map("sessions")
+}
+
+enum AuthTokenPurpose {
+  INVITE
+  PASSWORD_RESET
+  MFA_CHALLENGE
+}
+
+model AuthToken {
+  id         String           @id @default(dbgenerated("uuidv7()")) @db.Uuid
+  userId     String           @map("user_id") @db.Uuid
+  user       User             @relation(fields: [userId], references: [id], onDelete: Restrict)
+  purpose    AuthTokenPurpose
+  tokenHash  String           @unique @map("token_hash")
+  expiresAt  DateTime         @map("expires_at") @db.Timestamptz(3)
+  attempts   Int              @default(0)
+  consumedAt DateTime?        @map("consumed_at") @db.Timestamptz(3)
+  createdAt  DateTime         @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt  DateTime         @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  @@index([userId, purpose])
+  @@map("auth_tokens")
+}
+
+enum DeviceKind {
+  PERSONAL
+  GATE
+  BUS
+  KIOSK
+}
+
+model Device {
+  id              String     @id @default(dbgenerated("uuidv7()")) @db.Uuid
+  label           String
+  kind            DeviceKind
+  ownerUserId     String?    @map("owner_user_id") @db.Uuid
+  owner           User?      @relation("deviceOwner", fields: [ownerUserId], references: [id], onDelete: Restrict)
+  deviceTokenHash String     @unique @map("device_token_hash")
+  pushToken       String?    @map("push_token")
+  platform        String
+  lastSeenAt      DateTime?  @map("last_seen_at") @db.Timestamptz(3)
+  revokedAt       DateTime?  @map("revoked_at") @db.Timestamptz(3)
+  createdAt       DateTime   @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt       DateTime   @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(3)
+  createdBy       String?    @map("created_by") @db.Uuid
+  updatedBy       String?    @map("updated_by") @db.Uuid
+
+  sessions Session[]
+
+  @@index([ownerUserId])
+  @@map("devices")
+}
+
+enum OtpPurpose {
+  LOGIN
+  RESET
+  VERIFY_PHONE
+  VERIFY_EMAIL
+}
+
+model OtpChallenge {
+  id          String     @id @default(dbgenerated("uuidv7()")) @db.Uuid
+  destination String
+  purpose     OtpPurpose
+  codeHash    String     @map("code_hash")
+  expiresAt   DateTime   @map("expires_at") @db.Timestamptz(3)
+  attempts    Int        @default(0)
+  consumedAt  DateTime?  @map("consumed_at") @db.Timestamptz(3)
+  createdAt   DateTime   @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt   DateTime   @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  @@index([destination, purpose])
+  @@map("otp_challenges")
+}
+
+model Role {
+  id          String   @id @default(dbgenerated("uuidv7()")) @db.Uuid
+  key         String   @unique
+  name        String
+  description String
+  isSystem    Boolean  @default(false) @map("is_system")
+  mfaRequired Boolean  @default(false) @map("mfa_required")
+  createdAt   DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt   DateTime @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(3)
+  createdBy   String?  @map("created_by") @db.Uuid
+  updatedBy   String?  @map("updated_by") @db.Uuid
+
+  permissions RolePermission[]
+  holders     UserRole[]
+
+  @@map("roles")
+}
+
+model Permission {
+  id          String   @id @default(dbgenerated("uuidv7()")) @db.Uuid
+  key         String   @unique
+  description String
+  isSensitive Boolean  @default(false) @map("is_sensitive")
+  createdAt   DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt   DateTime @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  roles RolePermission[]
+
+  @@map("permissions")
+}
+
+enum Scope {
+  OWN
+  LINKED
+  ASSIGNED
+  CLASS
+  DEPARTMENT
+  HOSTEL
+  TRIP
+  ALL
+}
+
+model RolePermission {
+  roleId       String     @map("role_id") @db.Uuid
+  role         Role       @relation(fields: [roleId], references: [id], onDelete: Cascade)
+  permissionId String     @map("permission_id") @db.Uuid
+  permission   Permission @relation(fields: [permissionId], references: [id], onDelete: Restrict)
+  scope        Scope
+
+  @@id([roleId, permissionId, scope])
+  @@index([permissionId])
+  @@map("role_permissions")
+}
+
+enum UserRoleStatus {
+  PENDING
+  ACTIVE
+}
+
+model UserRole {
+  id         String         @id @default(dbgenerated("uuidv7()")) @db.Uuid
+  userId     String         @map("user_id") @db.Uuid
+  user       User           @relation("roleHolder", fields: [userId], references: [id], onDelete: Restrict)
+  roleId     String         @map("role_id") @db.Uuid
+  role       Role           @relation(fields: [roleId], references: [id], onDelete: Restrict)
+  validFrom  DateTime       @map("valid_from") @db.Date
+  validUntil DateTime?      @map("valid_until") @db.Date
+  status     UserRoleStatus @default(ACTIVE)
+  approvedBy String?        @map("approved_by") @db.Uuid
+  approver   User?          @relation("roleApprover", fields: [approvedBy], references: [id], onDelete: Restrict)
+  createdAt  DateTime       @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt  DateTime       @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(3)
+  createdBy  String?        @map("created_by") @db.Uuid
+  updatedBy  String?        @map("updated_by") @db.Uuid
+
+  @@index([userId])
+  @@index([roleId])
+  @@index([approvedBy])
+  @@map("user_roles")
+}
+
+enum LoginOutcome {
+  SUCCESS
+  BAD_PASSWORD
+  UNKNOWN_IDENTIFIER
+  LOCKED
+  DISABLED
+  RATE_LIMITED
+  MFA_FAILED
+  OTP_FAILED
+}
+
+model LoginEvent {
+  id             String       @default(dbgenerated("uuidv7()")) @db.Uuid
+  userId         String?      @map("user_id") @db.Uuid
+  user           User?        @relation(fields: [userId], references: [id], onDelete: Restrict)
+  identifierHash String       @map("identifier_hash")
+  outcome        LoginOutcome
+  ip             String       @db.Inet
+  userAgent      String       @map("user_agent")
+  occurredAt     DateTime     @default(now()) @map("occurred_at") @db.Timestamptz(3)
+  createdAt      DateTime     @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt      DateTime     @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  @@id([id, occurredAt])
+  @@index([userId, occurredAt])
+  @@map("login_events")
+}

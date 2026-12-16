@@ -1,0 +1,70 @@
+enum NotificationChannel {
+  IN_APP
+  PUSH
+  EMAIL
+  SMS
+  WHATSAPP
+}
+
+enum DeliveryStatus {
+  QUEUED
+  SENT
+  DELIVERED
+  FAILED
+  SUPPRESSED
+}
+
+enum SuppressionReason {
+  BOUNCE
+  COMPLAINT
+  OPT_OUT
+  INVALID
+}
+
+model Notification {
+  id                String    @id @default(dbgenerated("uuidv7()")) @db.Uuid
+  eventKey          String    @map("event_key")
+  recipientUserId   String?   @map("recipient_user_id") @db.Uuid
+  recipientUser     User?     @relation(fields: [recipientUserId], references: [id], onDelete: Restrict)
+  recipientPersonId String    @map("recipient_person_id") @db.Uuid
+  recipientPerson   Person    @relation(fields: [recipientPersonId], references: [id], onDelete: Restrict)
+  data              Json
+  dedupeKey         String    @unique @map("dedupe_key")
+  readAt            DateTime? @map("read_at") @db.Timestamptz(3)
+  createdAt         DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt         DateTime  @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  deliveries NotificationDelivery[]
+
+  @@index([recipientPersonId, createdAt])
+  @@index([recipientUserId])
+  @@map("notifications")
+}
+
+model NotificationDelivery {
+  id                String              @id @default(dbgenerated("uuidv7()")) @db.Uuid
+  notificationId    String              @map("notification_id") @db.Uuid
+  notification      Notification        @relation(fields: [notificationId], references: [id], onDelete: Restrict)
+  channel           NotificationChannel
+  status            DeliveryStatus      @default(QUEUED)
+  providerMessageId String?             @map("provider_message_id")
+  error             String?
+  costPaise         Int?                @map("cost_paise")
+  attempts          Int                 @default(0)
+  createdAt         DateTime            @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt         DateTime            @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  @@index([notificationId])
+  @@index([status])
+  @@map("notification_deliveries")
+}
+
+model ContactSuppression {
+  channel         NotificationChannel
+  destinationHash String              @map("destination_hash")
+  reason          SuppressionReason
+  createdAt       DateTime            @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  @@id([channel, destinationHash])
+  @@map("contact_suppressions")
+}

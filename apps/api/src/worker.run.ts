@@ -1,0 +1,22 @@
+import type { INestApplicationContext } from '@nestjs/common';
+import type { Config } from './common/config.js';
+import type { Db } from './common/db.js';
+import { CONFIG, DB } from './common/tokens.js';
+import { FilesService } from './modules/files/application/files.service.js';
+import { OnlinePayments } from './modules/finance/online.js';
+import { Reminders } from './modules/finance/reminders.js';
+import { AbsenceAlerts } from './modules/notifications/absence-alerts.js';
+import { NotificationsService } from './modules/notifications/notifications.service.js';
+import { startWorker } from './worker.setup.js';
+
+export function startWorkerFor(app: INestApplicationContext) {
+  return startWorker({
+    db: app.get<Db>(DB),
+    redisUrl: app.get<Config>(CONFIG).REDIS_URL,
+    files: app.get(FilesService),
+    notifications: app.get(NotificationsService),
+    alerts: app.get(AbsenceAlerts),
+    reminders: app.get(Reminders),
+    online: app.get(OnlinePayments),
+  });
+}

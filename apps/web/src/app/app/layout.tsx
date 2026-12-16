@@ -1,0 +1,113 @@
+'use client';
+import { useMutation, useQueryClient } from '@tanstack/react-query';
+import { useTranslations } from 'next-intl';
+import Link from 'next/link';
+import { usePathname, useRouter } from 'next/navigation';
+import { useEffect, type ReactNode } from 'react';
+import { Button, LoadError, Loading } from '@/components/ui';
+import { api, ApiError } from '@/lib/api';
+import { useMe } from '@/lib/me';
+
+// Hiding a link is a convenience. The API decides what each request may do.
+const items = [
+  { href: '/app', key: 'home', permission: null },
+  { href: '/app/notifications', key: 'notifications', permission: null },
+  { href: '/app/approvals', key: 'approvals', permission: null },
+  { href: '/app/admissions', key: 'admissions', permission: 'enquiries.read' },
+  { href: '/app/students', key: 'students', permission: 'students.read' },
+  { href: '/app/academics', key: 'academics', permission: 'sections.read' },
+  { href: '/app/attendance', key: 'attendance', permission: 'attendance.read' },
+  { href: '/app/timetable', key: 'timetable', permission: 'timetables.read' },
+  { href: '/app/homework', key: 'homework', permission: 'homework.read' },
+  { href: '/app/exams', key: 'exams', permission: 'exams.read' },
+  { href: '/app/report-cards', key: 'reportCards', permission: 'report_cards.read' },
+  { href: '/app/promotion', key: 'promotion', permission: ['promotion.manage', 'academic_years.rollover'] },
+  { href: '/app/certificates', key: 'certificates', permission: 'certificates.read' },
+  { href: '/app/invoices', key: 'invoices', permission: 'invoices.read' },
+  { href: '/app/payments', key: 'payments', permission: 'payments.read' },
+  { href: '/app/fees', key: 'fees', permission: 'fees.read' },
+  { href: '/app/expenses', key: 'expenses', permission: 'expenses.submit' },
+  { href: '/app/accounts', key: 'accounts', permission: 'ledger.read' },
+  { href: '/app/calendar', key: 'calendar', permission: 'academic_years.read' },
+  { href: '/app/events', key: 'events', permission: 'events.manage' },
+  { href: '/app/circulars', key: 'circulars', permission: 'school_documents.read' },
+  { href: '/app/announcements', key: 'announcements', permission: 'announcements.manage' },
+  { href: '/app/facilities', key: 'facilities', permission: 'rooms.read' },
+  { href: '/app/staff', key: 'staff', permission: 'employees.read' },
+  { href: '/app/admin/users', key: 'users', permission: 'users.read' },
+  { href: '/app/admin/roles', key: 'roles', permission: 'roles.read' },
+  { href: '/app/admin/audit', key: 'audit', permission: 'audit.read' },
+  { href: '/app/admin/school', key: 'school', permission: 'school.manage' },
+  { href: '/app/admin/settings', key: 'settings', permission: 'settings.read' },
+  { href: '/app/account', key: 'account', permission: null },
+] as const;
+
+export default function StaffLayout({ children }: { children: ReactNode }) {
+  const t = useTranslations();
+  const router = useRouter();
+  const pathname = usePathname();
+  const qc = useQueryClient();
+  const me = useMe();
+  const signedOut = me.error instanceof ApiError && me.error.status === 401;
+  const needsMfa = me.data?.mfaSetupRequired === true;
+  const parentOnly = me.data !== undefined && me.data.roles.length > 0 && me.data.roles.every((r) => r === 'PARENT');
+  useEffect(() => {
+    if (signedOut) router.replace('/login');
+    else if (needsMfa) router.replace('/setup-mfa');
+    else if (parentOnly) router.replace('/portal');
+  }, [signedOut, needsMfa, parentOnly, router]);
+  const signOut = useMutation({
+    mutationFn: () => api('/auth/logout', { method: 'POST' }),
+    onSuccess: () => {
+      qc.clear();
+      router.replace('/login');
+    },
+  });
+
+  if (me.error && !signedOut) {
+    return (
+      <div className="p-6">
+        <LoadError error={me.error} retry={() => void me.refetch()} />
+      </div>
+    );
+  }
+  if (!me.data || needsMfa || signedOut || parentOnly) {
+    return (
+      <div className="p-6">
+        <Loading />
+      </div>
+    );
+  }
+  const can = (p: string | readonly string[] | null) => p === null || (typeof p === 'string' ? [p] : p).some((k) => me.data.permissions.includes(k));
+  return (
+    <div className="min-h-dvh md:grid md:grid-cols-[15rem_1fr]">
+      <div className="bg-board text-white print:hidden md:min-h-dvh">
+        <div className="px-5 py-4 text-lg font-semibold">{t('app.name')}</div>
+        <nav aria-label={t('nav.label')}>
+          <ul className="flex flex-wrap gap-1 px-2 pb-3 md:flex-col">
+            {items
+              .filter((i) => can(i.permission))
+              .map((i) => (
+                <li key={i.href}>
+                  <Link
+                    href={i.href}
+                    aria-current={pathname === i.href ? 'page' : undefined}
+                    className={`flex min-h-10 items-center rounded-control px-3 text-sm print:hidden ${
+                      pathname === i.href ? 'bg-paper text-ink' : 'hover:bg-board-strong'
+                    }`}
+                  >
+                    {t(`nav.${i.key}`)}
+                  </Link>
+                </li>
+              ))}
+          </ul>
+        </nav>
+        <div className="px-5 pb-5">
+          <div className="mb-2 text-sm">{me.data.name}</div>
+          <Button variant="secondary" onClick={() => signOut.mutate()}>{t('auth.signOut')}</Button>
+        </div>
+      </div>
+      <main className="min-w-0 p-4 md:p-8">{children}</main>
+    </div>
+  );
+}

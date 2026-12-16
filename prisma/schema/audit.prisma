@@ -1,0 +1,34 @@
+enum ActorKind {
+  USER
+  SYSTEM
+  DEVICE
+  WEBHOOK
+}
+
+// seq, prev_hash and row_hash are assigned by a database trigger.
+model AuditEvent {
+  id          String    @default(dbgenerated("uuidv7()")) @db.Uuid
+  seq         BigInt    @default(0)
+  occurredAt  DateTime  @default(now()) @map("occurred_at") @db.Timestamptz(3)
+  actorUserId String?   @map("actor_user_id") @db.Uuid
+  actor       User?     @relation(fields: [actorUserId], references: [id], onDelete: Restrict)
+  actorKind   ActorKind @map("actor_kind")
+  action      String
+  entityType  String    @map("entity_type")
+  entityId    String    @map("entity_id") @db.Uuid
+  before      Json?
+  after       Json?
+  reason      String?
+  ip          String?   @db.Inet
+  requestId   String    @map("request_id")
+  prevHash    Bytes?    @map("prev_hash")
+  rowHash     Bytes     @default(dbgenerated("'\\x'::bytea")) @map("row_hash")
+  createdAt   DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt   DateTime  @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  @@id([id, occurredAt])
+  @@index([seq])
+  @@index([actorUserId])
+  @@index([entityType, entityId, occurredAt(sort: Desc)])
+  @@map("audit_events")
+}
