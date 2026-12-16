@@ -4,7 +4,7 @@ Living record of what is actually built and verified. Update after every milesto
 
 ## Resume here
 
-- **Current phase:** Phases 1 to 4 have a working, tested first version. None is complete against its full spec (see Modules and Known gaps by phase). **The mobile app (M043) has not been written.** Phase 5 is next. The owner has asked for all phases to be built through before gap-filling starts.
+- **Current phase:** Phases 1 to 5 have a working, tested first version. None is complete against its full spec (see Modules and Known gaps by phase). **The mobile app (M043) has not been written.** Phase 6 is next. The owner has asked for all phases to be built through before gap-filling starts.
 - **Last full run (17 Dec 2026, end of Phase 4):** lint clean, typecheck clean, unit 1/1, integration 979/979 (34 suites; two test-side fixes re-run on their own), e2e 59/59, `pnpm audit --prod --audit-level high` clean. The integration suite takes about 40 minutes on the development laptop; run single files while working.
 - **Next tasks, in order:**
   1. Phases 5 to 8 in doc 28 order, then the gaps.
@@ -90,7 +90,7 @@ Notes:
 | 2 Money and approvals | First slice of every module built and tested; gaps listed under Modules |
 | 3 Academics and mobile | First slice built and tested, including the server side for mobile; the app itself is not written. Gaps listed under Modules |
 | 4 Campus and staff operations | First slice built and tested; gaps under Known gaps by phase |
-| 5 Transport and residential | Not started |
+| 5 Transport and residential | First slice built and tested (47 integration tests, 3 end-to-end); gaps under Known gaps by phase |
 | 6 Learning and engagement | Not started |
 | 7 Devices and AI | Not started |
 | 8 Hardening | Not started |
@@ -168,6 +168,14 @@ Phases 0-3 are listed per module in the table above. From Phase 4 on, gaps are l
 - Medical: teachers' emergency summary has an API and no screen.
 - ID cards: fixed layout, no photo.
 
+**Phase 5 (M031, M032, M034, M059-M068, M085)**
+
+- Bus location comes from the driver's browser while the trip page is open. No native app, no GPS device feed, no fleet map (parents get a map link), no late-start or lost-signal alerts, trips are scheduled by hand each day.
+- Hostel: no room transfers, leave/outing gate passes for residents, roll-call deadline alerts, offline roll call, deposits, or automatic hostel fee invoicing. Hostels are not split by gender.
+- Mess: no rebates, no QR serving, no prepaid wallet. Meal plans are not linked to fees.
+- Hostel complaints are not routed to wardens or converted to work orders. No hostel inspections.
+- Transport fees are not created from seat allocations.
+
 ## Database migrations
 
 | Migration | Contents |
@@ -185,6 +193,7 @@ Phases 0-3 are listed per module in the table above. From Phase 4 on, gaps are l
 | `20261216190000_phase2_reconciliation_overrides` | `fee_overrides`, `bank_statement_lines`, per-day late fees |
 | `20261216200000_phase3_academics` | Class subjects, bell times, timetables, substitutions, grading schemes, exams, papers, marks, report cards, homework and submissions, study materials, promotion runs, certificates, calendar feed tokens; text bodies and approval fields on `school_document_versions` |
 | `20261216210000_phase4_operations` | Staff attendance, leave, duties, recruitment, payroll, vendors, purchasing, stock, assets, work orders, library, visitors, gate passes, incidents, emergency alerts, medical records (encrypted), complaints, ID cards |
+| `20261216220000_phase5_residential` | Vehicles, routes, trip runs, seats, trips, boarding events, hostels, beds (exclusion constraints), hostel admissions, roll calls, visitor allow-lists, mess venues, menus, meal plans, canteen sales |
 
 ## APIs implemented
 

@@ -55,7 +55,7 @@ export class AuthService {
   }
 
   private ipLimit(): number {
-    return this.config.NODE_ENV === 'test' ? 10_000 : 20;
+    return this.config.NODE_ENV === 'test' ? 10_000 : this.config.LOGIN_IP_LIMIT;
   }
 
   private async record(outcome: LoginOutcome, identifier: string, origin: Origin, userId: string | null) {

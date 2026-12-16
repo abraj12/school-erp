@@ -18,6 +18,7 @@ import { fullName, isoDay, isUniqueViolation, list, myEmployee } from '../operat
 import { emit } from '../platform/events/outbox.js';
 
 type In<S extends z.ZodType> = z.output<S>;
+const onStaff = { status: { in: ['ACTIVE', 'ON_NOTICE'] as ('ACTIVE' | 'ON_NOTICE')[] } };
 const activeOn = (date: Date) => ({ validFrom: { lte: date }, OR: [{ validUntil: null }, { validUntil: { gte: date } }] });
 
 @Injectable()
@@ -140,7 +141,7 @@ export class Transport {
   }
 
   mine(personId: string) {
-    return this.views({ date: new Date(this.today()), OR: [{ driver: { personId } }, { attendant: { personId } }] });
+    return this.views({ date: new Date(this.today()), OR: [{ driver: { personId, ...onStaff } }, { attendant: { personId, ...onStaff } }] });
   }
 
   private async own(tx: Db | Tx, id: string, personId: string) {

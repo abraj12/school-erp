@@ -28,6 +28,8 @@ const schema = z.object({
   RAZORPAY_BASE_URL: z.url().default('https://api.razorpay.com'),
   /** Outside production, real email goes only to these comma-separated addresses. */
   EMAIL_ALLOWLIST: z.string().default(''),
+  /** Sign-in attempts allowed from one address in 15 minutes. Raised only by the end-to-end test stack. */
+  LOGIN_IP_LIMIT: z.coerce.number().int().min(5).default(20),
   /** Older builds of the mobile app are told to update. */
   MOBILE_MIN_VERSION: z.string().regex(/^\d+\.\d+\.\d+$/).default('1.0.0'),
 });

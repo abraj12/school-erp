@@ -1461,5 +1461,134 @@ test('cards are issued for a class, and the Principal can alert every parent', a
   await dialog(head).getByRole('button', { name: 'Send now' }).click();
   await expect(row(head, /School closed tomorrow/)).toBeVisible();
   await axe(head);
+});
+
+// Phase 5: the bus, the hostel and the canteen.
+
+test('a bus run goes out, and cannot finish until every child is accounted for', async ({ browser }) => {
+  await nav(page, 'Transport');
+  await page.getByRole('button', { name: 'Add a bus' }).click();
+  await dialog(page).getByLabel('Registration number').fill('MH12AB1234');
+  await dialog(page).getByLabel('Seats').fill('30');
+  await dialog(page).getByLabel('Insured until').fill(inIndia(200));
+  await dialog(page).getByLabel('Fitness certificate until').fill(inIndia(200));
+  await save(page);
+  await expect(row(page, /MH12AB1234.*Can carry children/)).toBeVisible();
+  await page.getByRole('button', { name: 'Add a route' }).click();
+  await dialog(page).getByLabel('Code').fill('R1');
+  await dialog(page).getByLabel('Name').fill('Baner');
+  await dialog(page).getByRole('textbox', { name: /Stops in order/ }).fill('Baner Road\nAundh');
+  await save(page);
+  await page.getByRole('button', { name: 'Add a run' }).click();
+  await dialog(page).getByLabel('Direction').selectOption('DROP');
+  await dialog(page).getByLabel('Driver').selectOption({ label: 'Kavya Nair' });
+  await dialog(page).getByLabel(/Leaves at/).fill('15:30');
+  await save(page);
+  const run = row(page, /Baner.*Home from school.*15:30/);
+  await run.getByRole('button', { name: 'Give a child a seat' }).click();
+  const child = dialog(page).getByLabel('Student');
+  await child.selectOption({ label: (await child.locator('option', { hasText: 'Divya' }).innerText()).trim() });
+  await save(page);
+  await expect(run).toContainText('1 of 30');
+  await run.getByRole('button', { name: 'Run it today' }).click();
+  await expect(row(page, /Baner.*Not started.*0 of 1/)).toBeVisible();
+  await axe(page);
+
+  const driver = await signedIn(browser, 'kavya@school.test');
+  const home = await signedIn(browser, 'ramesh@example.test');
+  try {
+    await driver.context.grantPermissions(['geolocation']);
+    await driver.context.setGeolocation({ latitude: 18.559, longitude: 73.786 });
+    const d = driver.tab;
+    await d.goto('/app/my-trips');
+    await d.getByRole('button', { name: 'Start trip' }).click();
+    await expect(async () => {
+      await home.tab.reload();
+      await expect(home.tab.getByText(/MH12AB1234 is on its route/)).toBeVisible({ timeout: 3000 });
+    }).toPass({ timeout: 45_000 });
+
+    await d.getByRole('button', { name: 'End trip' }).click();
+    await expect(d.getByRole('alert').filter({ hasText: 'Still to mark: Divya' })).toBeVisible();
+    await d.getByRole('button', { name: 'Divya got off' }).click();
+    await expect(d.getByText(/Got off/).first()).toBeVisible();
+    await d.getByRole('button', { name: 'End trip' }).click();
+    await expect(d.getByRole('alert').filter({ hasText: 'check that no child is still on it' })).toBeVisible();
+    await d.getByLabel(/walked to the back of the bus/).check();
+    await axe(d);
+    await d.getByRole('button', { name: 'End trip' }).click();
+    await expect(d.getByText('Finished')).toBeVisible();
+
+    await home.tab.reload();
+    await expect(home.tab.getByRole('heading', { name: 'Tell the school' })).toBeVisible();
+    await expect(home.tab.getByText(/is on its route/)).toHaveCount(0);
+  } finally {
+    await driver.context.close();
+    await home.context.close();
+  }
+});
+
+test('a child moves into the hostel only after the Principal and the parent have both agreed', async ({ browser }) => {
+  await nav(page, 'Hostel');
+  await page.getByRole('button', { name: 'Add a hostel' }).click();
+  await dialog(page).getByLabel('Name').fill('Tagore House');
+  await save(page);
+  await page.getByRole('button', { name: 'Add a bed' }).click();
+  await dialog(page).getByLabel('Room').fill('B-204');
+  await dialog(page).getByLabel('Bed number').fill('1');
+  await save(page);
+  await page.getByRole('button', { name: 'Apply for a child' }).click();
+  const child = dialog(page).getByLabel('Student');
+  await child.selectOption({ label: (await child.locator('option', { hasText: 'Divya' }).innerText()).trim() });
+  await dialog(page).getByLabel('Academic year').selectOption({ label: 'This year' });
+  await save(page);
+  const place = row(page, /Divya/);
+  await expect(place).toContainText('Waiting for the Principal');
+
+  const head = principal.tab;
+  await nav(head, 'Hostel');
+  await row(head, /Divya.*Tagore House/).getByRole('button', { name: 'Approve' }).click();
+  await expect(head.getByText('No hostel applications are waiting.')).toBeVisible();
+
+  await page.reload();
+  await place.getByRole('button', { name: 'Give a bed' }).click();
+  await save(page);
+  await expect(place).toContainText('B-204 / 1');
+  await place.getByRole('button', { name: 'Move in' }).click();
+  await expect(page.getByRole('alert').filter({ hasText: 'A parent has to give consent' })).toBeVisible();
+
+  const home = await signedIn(browser, 'ramesh@example.test');
+  try {
+    await home.tab.getByRole('button', { name: 'I agree to my child living in the hostel' }).click();
+    await expect(home.tab.getByText('You have given your consent.')).toBeVisible();
+    await axe(home.tab);
+  } finally {
+    await home.context.close();
+  }
+
+  await page.reload();
+  await place.getByRole('button', { name: 'Move in' }).click();
+  await expect(place).toContainText('Living here');
+  await page.reload();
+  await page.getByRole('button', { name: 'Take roll call' }).click();
+  await page.getByLabel('Where is Divya?').selectOption('PRESENT');
+  await page.getByRole('button', { name: 'Submit roll call' }).click();
+  await expect(page.getByRole('status').filter({ hasText: 'Roll call submitted.' })).toBeVisible();
+  await axe(page);
+});
+
+test('the canteen till takes a cash sale', async () => {
+  await nav(page, 'Mess and canteen');
+  await page.getByRole('button', { name: 'Add a mess or canteen' }).click();
+  await dialog(page).getByLabel('Name').fill('School canteen');
+  await save(page);
+  await page.getByRole('button', { name: 'Add something to sell' }).click();
+  await dialog(page).getByLabel('Name').fill('Samosa');
+  await dialog(page).getByLabel('Price in rupees').fill('15');
+  await save(page);
+  await page.getByRole('button', { name: /^Samosa/ }).click();
+  await page.getByRole('button', { name: /^Samosa/ }).click();
+  await page.getByRole('button', { name: 'Paid in cash' }).click();
+  await expect(page.getByRole('status').filter({ hasText: 'Sale recorded: ₹30.00' })).toBeVisible();
+  await axe(page);
   await principal.context.close();
 });

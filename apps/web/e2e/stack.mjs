@@ -18,6 +18,7 @@ const env = {
   ...process.env,
   NODE_ENV: 'development',
   PORT: '4100',
+  LOGIN_IP_LIMIT: '1000',
   DATABASE_URL: db.getConnectionUri(),
   REDIS_URL: `redis://${valkey.getHost()}:${valkey.getMappedPort(6379)}`,
   APP_ORIGIN: origin,

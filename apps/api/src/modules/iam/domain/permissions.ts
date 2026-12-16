@@ -19,6 +19,7 @@ export const PERMISSIONS = {
   'storage.read': 'See storage usage',
   'timetables.read': 'See bell schedules and timetables',
   'transport.manage': 'Manage buses, routes, seats and trips',
+  'trips.operate': 'Drive or attend bus trips that are assigned to them',
   'hostels.manage': 'Create hostels, assign wardens and work in every hostel',
   'hostels.operate': 'Run a hostel: beds, residents and roll calls',
   'hostel_admissions.approve': 'Approve or refuse a child moving into a hostel',

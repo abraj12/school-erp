@@ -7,6 +7,7 @@ import { useEffect, useState } from 'react';
 import { Fees } from '@/components/portal-fees';
 import { LibraryBooks, ParentComplaints } from '@/components/portal-campus';
 import { Learning, UpcomingCalendar } from '@/components/portal-learning';
+import { Residential } from '@/components/portal-residential';
 import { Button, LoadError, Loading, Panel, Select } from '@/components/ui';
 import { api, ApiError } from '@/lib/api';
 import { useMe } from '@/lib/me';
@@ -78,6 +79,7 @@ export default function PortalPage() {
             <Fees key={`fees-${child.id}`} studentId={child.id} />
             <Learning key={`learning-${child.id}`} studentId={child.id} />
             <LibraryBooks key={`library-${child.id}`} studentId={child.id} />
+            <Residential key={`residential-${child.id}`} studentId={child.id} />
             <UpcomingCalendar />
             <ParentComplaints />
           </>

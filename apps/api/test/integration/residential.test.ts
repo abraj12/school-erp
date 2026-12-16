@@ -87,6 +87,11 @@ describe('transport', () => {
       expect((await driver.client.get('/me/trips')).body.items).toEqual([expect.objectContaining({ id: trip, route: 'Baner', students: [expect.objectContaining({ name: 'Divya' }), expect.objectContaining({ name: 'Kiran' })] })]);
     });
 
+    test('a driver who has left no longer sees the children on the bus', async () => {
+      await t.db.employee.update({ where: { id: driver.id }, data: { status: 'EXITED', exitedOn: new Date(today) } });
+      expect((await driver.client.get('/me/trips')).body.items).toEqual([]);
+    });
+
     test('somebody else\'s trip does not exist for another member of staff', async () => {
       expect((await s.meera.post(`/me/trips/${trip}/start`)).status).toBe(404);
     });
@@ -185,6 +190,10 @@ describe('hostel', () => {
     test('only the Principal approves it', async () => {
       expect((await warden.client.post(`/hostel-admissions/${admission}/decision`).send({ approve: true })).status).toBe(403);
       expect((await s.principal.post(`/hostel-admissions/${admission}/decision`).send({ approve: true })).status).toBe(200);
+    });
+
+    test('nor can the school administrator', async () => {
+      expect((await s.admin.post(`/hostel-admissions/${admission}/decision`).send({ approve: true })).status).toBe(403);
     });
 
     test('one application per child per year', async () => {

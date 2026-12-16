@@ -21,7 +21,7 @@ const NOT_FOR_ADMIN: ReadonlySet<PermissionKey> = new Set([
   'payroll.read', 'payroll.prepare', 'payroll.verify', 'payroll.post',
   'purchases.manage', 'vendors.manage', 'vendors.bank.confirm',
   // Medical records belong to the nurse, and confidential complaints to the Principal.
-  'health.manage', 'health.summary.read', 'complaints.confidential',
+  'health.manage', 'health.summary.read', 'complaints.confidential', 'hostel_admissions.approve',
 ]);
 const staff: PermissionKey[] = ['requisitions.create', 'maintenance.request', 'expenses.submit', 'timetables.read', 'exams.read', 'school_documents.read', 'school.read', 'files.upload', 'academic_years.read', 'sections.read', 'departments.read', 'subjects.read', 'rooms.read', 'facility_bookings.request'];
 
@@ -46,8 +46,8 @@ export const SYSTEM_ROLES: SystemRole[] = [
   { key: 'STORE_KEEPER', name: 'Store Keeper', grants: [...staff, 'purchases.read', 'inventory.manage', 'employees.read'] },
   { key: 'MAINTENANCE_STAFF', name: 'Maintenance Staff', grants: staff },
   { key: 'MESS_MANAGER', name: 'Mess / Canteen Manager', grants: [...staff, 'mess.manage'] },
-  { key: 'DRIVER', name: 'Driver', grants: ['school.read'] },
-  { key: 'BUS_ATTENDANT', name: 'Bus Attendant', grants: ['school.read'] },
+  { key: 'DRIVER', name: 'Driver', grants: ['school.read', 'trips.operate'] },
+  { key: 'BUS_ATTENDANT', name: 'Bus Attendant', grants: ['school.read', 'trips.operate'] },
   { key: 'EXAM_COORDINATOR', name: 'Examination Coordinator', mfa: true, grants: [...staff, 'exams.manage', 'marks.moderate', 'report_cards.read', 'report_cards.manage'] },
 ];
 
