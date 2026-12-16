@@ -55,7 +55,8 @@ export class StaffAndLabs {
   private async views(where: Prisma.StaffReviewWhereInput, viewer: { personId: string; hr: boolean }): Promise<StaffReviewView[]> {
     const rows = await this.db.staffReview.findMany({ where, orderBy: { id: 'desc' }, take: 500, include: { employee: { include: { person: true } }, reviewer: { include: { person: true } } } });
     return rows.map((r) => {
-      const role = viewer.hr ? 'HR' as const : r.reviewer.personId === viewer.personId ? 'REVIEWER' as const : 'SUBJECT' as const;
+      // Being HR does not make somebody HR for the review of themselves.
+      const role = r.employee.personId === viewer.personId ? 'SUBJECT' as const : viewer.hr ? 'HR' as const : 'REVIEWER' as const;
       return {
         id: r.id, employee: fullName(r.employee.person), reviewer: fullName(r.reviewer.person), period: r.period, status: r.status, role,
         selfText: r.selfText,
@@ -100,8 +101,9 @@ export class StaffAndLabs {
     return { id };
   }
 
-  async share(id: string, actor: Actor) {
+  async share(id: string, auth: AuthContext, actor: Actor) {
     return this.db.$transaction(async (tx) => {
+      if (await tx.staffReview.count({ where: { id, employee: { personId: auth.personId } } })) throw errors.rule('SELF_APPROVAL', 'Somebody else has to share a review that is about you.');
       const r = await tx.staffReview.updateMany({ where: { id, status: 'DONE' }, data: { status: 'SHARED', updatedBy: actor.userId } });
       if (r.count === 0) throw errors.rule('INVALID_TRANSITION', 'A review can be shared once both parts have been written.');
       await audit(tx, actor, { action: 'staff_review.shared', entityType: 'staff_review', entityId: id });
@@ -154,8 +156,8 @@ export class StaffAndLabsController {
   @RequirePermission('staff_reviews.manage')
   @Post('staff-reviews/:id/share')
   @HttpCode(200)
-  share(@Param('id', ParseUUIDPipe) id: string, @CurrentActor() actor: Actor) {
-    return this.service.share(id, actor);
+  share(@Param('id', ParseUUIDPipe) id: string, @Auth() ctx: AuthContext, @CurrentActor() actor: Actor) {
+    return this.service.share(id, ctx, actor);
   }
 
   /** Reviews of the caller, and reviews the caller has been asked to write. */

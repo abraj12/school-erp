@@ -230,6 +230,16 @@ describe('staff reviews', () => {
     expect((await s.meera.get('/me/staff-reviews')).body.items[0].reviewText).toBe('Strong with struggling students.');
   });
 
+  test('HR cannot read, or share to themselves, the review that is about them', async () => {
+    const user = await t.db.user.findFirstOrThrow({ where: { loginIdentifier: 'hr@school.test' } });
+    const dept = await t.db.department.findFirstOrThrow();
+    const own = await t.db.employee.create({ data: { personId: user.personId, employeeCode: 'EMP-HR', departmentId: dept.id, designation: 'HR', category: 'NON_TEACHING', employment: 'PERMANENT', joinedOn: new Date(day(-500)) } });
+    const about = await t.db.staffReview.create({ data: { employeeId: own.id, reviewerId: s.arunId, period: '2026-27', selfText: 'mine', reviewText: 'Needs to answer email faster', status: 'DONE' } });
+    const row = (await hr.get('/staff-reviews')).body.items.find((r: { id: string }) => r.id === about.id);
+    expect(row.reviewText).toBeNull();
+    expect((await hr.post(`/staff-reviews/${about.id}/share`)).body.error.code).toBe('SELF_APPROVAL');
+  });
+
   test('nobody is their own reviewer', async () => {
     expect((await hr.post('/staff-reviews').send({ employeeId: s.meeraId, period: '2027-28', reviewerEmployeeId: s.meeraId })).body.error.code).toBe('SELF_REVIEW');
   });
@@ -356,6 +366,13 @@ describe('reports that send themselves', () => {
 
   test('nobody can schedule a report they are not allowed to read', async () => {
     expect((await schedule('FEES_OUTSTANDING', s.meera)).status).toBe(403);
+  });
+
+  test('seeing attendance for your own classes is not enough for the whole-school report', async () => {
+    const role = await t.db.role.findFirstOrThrow({ where: { key: 'TEACHER' } });
+    const permission = await t.db.permission.findFirstOrThrow({ where: { key: 'reports.schedule' } });
+    await t.db.rolePermission.create({ data: { roleId: role.id, permissionId: permission.id, scope: 'ALL' } });
+    expect((await schedule('ATTENDANCE_TODAY', s.meera)).status).toBe(403);
   });
 
   test('somebody who has since lost the permission stops receiving it', async () => {

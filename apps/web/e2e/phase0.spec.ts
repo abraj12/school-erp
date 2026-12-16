@@ -1592,3 +1592,103 @@ test('the canteen till takes a cash sale', async () => {
   await axe(page);
   await principal.context.close();
 });
+
+// Phase 6: families and teachers, learning at home, and the public website.
+
+test('a parent writes to their child\'s teacher and gets an answer', async ({ browser }) => {
+  const home = await signedIn(browser, 'ramesh@example.test');
+  const teacher6 = await signedIn(browser, 'kavya@school.test');
+  try {
+    const p = home.tab;
+    await p.getByRole('button', { name: 'Write to a teacher' }).click();
+    await expect(dialog(p).getByLabel('Teacher').locator('option')).toHaveText(['Kavya Nair (Mathematics)']);
+    await dialog(p).getByLabel('Your message').fill('Divya finds fractions hard. Is there anything we can do at home?');
+    await dialog(p).getByRole('button', { name: 'Send' }).click();
+    await expect(dialog(p)).toHaveCount(0);
+
+    const t = teacher6.tab;
+    await nav(t, 'Messages');
+    await t.getByRole('button', { name: 'Open' }).click();
+    await expect(t.getByText('Divya finds fractions hard.', { exact: false })).toBeVisible();
+    await t.getByLabel('Your message').fill('Yes. Cooking together helps: ask her to halve a recipe.');
+    await t.getByRole('button', { name: 'Send' }).click();
+    await expect(t.getByText('ask her to halve a recipe', { exact: false })).toBeVisible();
+    await axe(t);
+
+    await p.reload();
+    await p.getByRole('button', { name: 'Open' }).click();
+    await expect(p.getByText('ask her to halve a recipe', { exact: false })).toBeVisible();
+    await axe(p);
+  } finally {
+    await home.context.close();
+    await teacher6.context.close();
+  }
+});
+
+test('an online test is taken at home and the score stays hidden until the teacher shows it', async ({ browser }) => {
+  const teacher6 = await signedIn(browser, 'kavya@school.test');
+  const home = await signedIn(browser, 'ramesh@example.test');
+  const t = teacher6.tab;
+  try {
+    await nav(t, 'Online learning');
+    await t.getByRole('button', { name: 'Add a question' }).click();
+    await dialog(t).getByLabel('Question').fill('What is half of 10?');
+    await dialog(t).getByRole('textbox', { name: /Answer choices/ }).fill('2\n5\n20');
+    await dialog(t).getByLabel(/Which choice is right/).fill('2');
+    await save(t);
+    await expect(row(t, /What is half of 10.*Waiting for approval/)).toBeVisible();
+
+    await nav(page, 'Online learning');
+    await row(page, /What is half of 10/).getByRole('button', { name: 'Approve' }).click();
+    await expect(row(page, /What is half of 10/)).toContainText('Approved');
+
+    await t.reload();
+    await t.getByRole('button', { name: 'Make a test' }).click();
+    await dialog(t).getByLabel('Title').fill('Halves');
+    await dialog(t).getByLabel('What is half of 10?').check();
+    await save(t);
+    const made = row(t, /Halves.*VII C/);
+    await made.getByRole('button', { name: 'Open to students' }).click();
+    await expect(made.getByRole('button', { name: 'Show scores to parents' })).toBeVisible();
+
+    const p = home.tab;
+    await p.reload();
+    await p.getByRole('button', { name: /Start the test/ }).click();
+    await p.getByLabel('5', { exact: true }).check();
+    await p.getByRole('button', { name: 'Hand in the test' }).click();
+    await expect(p.getByText('The score will appear when the teacher releases it.', { exact: false })).toBeVisible();
+
+    await made.getByRole('button', { name: 'Show scores to parents' }).click();
+    await expect(made).toContainText('Scores shown');
+    await axe(t);
+    await p.reload();
+    await expect(p.getByText('1 out of 1')).toBeVisible();
+  } finally {
+    await teacher6.context.close();
+    await home.context.close();
+  }
+});
+
+test('a website page is public only once it is published', async ({ browser }) => {
+  await nav(page, 'Website and photos');
+  await page.getByRole('button', { name: 'Add a page' }).click();
+  await dialog(page).getByLabel(/Address/).fill('about-us');
+  await dialog(page).getByLabel('Title').fill('About our school');
+  await dialog(page).getByRole('textbox', { name: 'Page text' }).fill('We have been teaching in Pune since 1984.');
+  await save(page);
+  const context = await browser.newContext();
+  const stranger = await context.newPage();
+  try {
+    await stranger.goto('/site/about-us');
+    await expect(stranger.getByRole('heading', { name: 'This page does not exist' })).toBeVisible();
+    await row(page, /About our school/).getByRole('button', { name: 'Publish' }).click();
+    await expect(row(page, /About our school/).getByRole('button', { name: 'Take offline' })).toBeVisible();
+    await stranger.reload();
+    await expect(stranger.getByRole('heading', { name: 'About our school' })).toBeVisible();
+    await expect(stranger.getByText('We have been teaching in Pune since 1984.')).toBeVisible();
+    await axe(stranger);
+    await axe(page);
+  } finally {
+    await context.close();
+  }
+});

@@ -29,7 +29,8 @@ export class ScheduledReports {
   ) {}
 
   private async allowed(userId: string, report: ReportKind) {
-    return (await this.access.forUser(userId)).permissions.has(NEEDS[report]);
+    // These are whole-school figures, so holding the permission for one's own classes is not enough.
+    return (await this.access.forUser(userId)).permissions.get(NEEDS[report])?.has('ALL') === true;
   }
 
   async mine(userId: string): Promise<ReportScheduleView[]> {
