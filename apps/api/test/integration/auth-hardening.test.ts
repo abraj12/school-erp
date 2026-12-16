@@ -3,6 +3,7 @@ import { generate } from 'otplib';
 import { startApp, signIn, PASSWORD, ORIGIN, type Ctx, type Client } from '../support/app.js';
 import { loadConfig } from '../../src/common/config.js';
 import { buildMessenger } from '../../src/modules/iam/infra/messenger.factory.js';
+import { syncSystemRoles } from '../../src/modules/iam/application/roles.seed.js';
 
 let t: Ctx;
 
@@ -128,5 +129,34 @@ describe('custom roles', () => {
   test('an ordinary one takes effect at once', async () => {
     await make('ROOM_HELPER', [{ permission: 'rooms.read', scope: 'ALL' }]);
     expect((await grantTo('ROOM_HELPER')).body.status).toBe('ACTIVE');
+  });
+});
+
+describe('built-in roles that can grant access', () => {
+  const grant = async (granterRole: string, roleKey: string) => {
+    await t.db.role.updateMany({ data: { mfaRequired: false } });
+    await t.createUser('granter@school.test', [granterRole]);
+    const c = await signIn(t, 'granter@school.test');
+    const user = await t.createUser('newcomer@school.test', []);
+    const res = await c.post(`/users/${user.id}/roles`).send({ roleKey });
+    expect(res.status).toBe(201);
+    return res.body.status as string;
+  };
+
+  test('a Principal cannot make another Principal on their own', async () => {
+    expect(await grant('PRINCIPAL', 'PRINCIPAL')).toBe('PENDING');
+  });
+
+  test('an administrator can appoint the Principal of a new school', async () => {
+    expect(await grant('SCHOOL_ADMIN', 'PRINCIPAL')).toBe('ACTIVE');
+  });
+});
+
+describe('custom roles made before the MFA rule', () => {
+  test('are reclassified when roles are synced', async () => {
+    const permission = await t.db.permission.findFirstOrThrow({ where: { key: 'audit.read' } });
+    const role = await t.db.role.create({ data: { key: 'OLD_AUDITOR', name: 'Old', description: 'Old', mfaRequired: false, permissions: { create: { permissionId: permission.id, scope: 'ALL' } } } });
+    await syncSystemRoles(t.db);
+    expect((await t.db.role.findUniqueOrThrow({ where: { id: role.id } })).mfaRequired).toBe(true);
   });
 });

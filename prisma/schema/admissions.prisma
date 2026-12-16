@@ -39,7 +39,7 @@ enum ConsentMethod {
 }
 
 model Enquiry {
-  id String @id @default(dbgenerated("uuidv7()")) @db.Uuid
+  id             String        @id @default(dbgenerated("uuidv7()")) @db.Uuid
   source         EnquirySource
   childName      String        @map("child_name")
   classId        String        @map("class_id") @db.Uuid
@@ -52,10 +52,10 @@ model Enquiry {
   status         EnquiryStatus @default(NEW)
   assignedTo     String?       @map("assigned_to") @db.Uuid
   lostReason     String?       @map("lost_reason")
-  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
-  updatedAt DateTime @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(3)
-  createdBy String?  @map("created_by") @db.Uuid
-  updatedBy String?  @map("updated_by") @db.Uuid
+  createdAt      DateTime      @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt      DateTime      @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(3)
+  createdBy      String?       @map("created_by") @db.Uuid
+  updatedBy      String?       @map("updated_by") @db.Uuid
 
   followups    EnquiryFollowup[]
   applications Application[]
@@ -67,32 +67,32 @@ model Enquiry {
 }
 
 model EnquiryFollowup {
-  id String @id @default(dbgenerated("uuidv7()")) @db.Uuid
+  id        String    @id @default(dbgenerated("uuidv7()")) @db.Uuid
   enquiryId String    @map("enquiry_id") @db.Uuid
   enquiry   Enquiry   @relation(fields: [enquiryId], references: [id], onDelete: Restrict)
   dueOn     DateTime  @map("due_on") @db.Date
   doneAt    DateTime? @map("done_at") @db.Timestamptz(3)
   note      String
-  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
-  updatedAt DateTime @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(3)
-  createdBy String?  @map("created_by") @db.Uuid
-  updatedBy String?  @map("updated_by") @db.Uuid
+  createdAt DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt DateTime  @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(3)
+  createdBy String?   @map("created_by") @db.Uuid
+  updatedBy String?   @map("updated_by") @db.Uuid
 
   @@index([enquiryId])
   @@map("enquiry_followups")
 }
 
 model AdmissionCycle {
-  id String @id @default(dbgenerated("uuidv7()")) @db.Uuid
+  id             String       @id @default(dbgenerated("uuidv7()")) @db.Uuid
   academicYearId String       @map("academic_year_id") @db.Uuid
   academicYear   AcademicYear @relation(fields: [academicYearId], references: [id], onDelete: Restrict)
   name           String
   opensOn        DateTime     @map("opens_on") @db.Date
   closesOn       DateTime     @map("closes_on") @db.Date
-  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
-  updatedAt DateTime @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(3)
-  createdBy String?  @map("created_by") @db.Uuid
-  updatedBy String?  @map("updated_by") @db.Uuid
+  createdAt      DateTime     @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt      DateTime     @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(3)
+  createdBy      String?      @map("created_by") @db.Uuid
+  updatedBy      String?      @map("updated_by") @db.Uuid
 
   seats        AdmissionSeat[]
   applications Application[]
@@ -102,16 +102,16 @@ model AdmissionCycle {
 }
 
 model AdmissionSeat {
-  id String @id @default(dbgenerated("uuidv7()")) @db.Uuid
+  id               String         @id @default(dbgenerated("uuidv7()")) @db.Uuid
   admissionCycleId String         @map("admission_cycle_id") @db.Uuid
   admissionCycle   AdmissionCycle @relation(fields: [admissionCycleId], references: [id], onDelete: Restrict)
   classId          String         @map("class_id") @db.Uuid
   class            SchoolClass    @relation(fields: [classId], references: [id], onDelete: Restrict)
   seats            Int
-  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
-  updatedAt DateTime @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(3)
-  createdBy String?  @map("created_by") @db.Uuid
-  updatedBy String?  @map("updated_by") @db.Uuid
+  createdAt        DateTime       @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt        DateTime       @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(3)
+  createdBy        String?        @map("created_by") @db.Uuid
+  updatedBy        String?        @map("updated_by") @db.Uuid
 
   @@unique([admissionCycleId, classId])
   @@index([classId])
@@ -119,7 +119,7 @@ model AdmissionSeat {
 }
 
 model Application {
-  id String @id @default(dbgenerated("uuidv7()")) @db.Uuid
+  id               String            @id @default(dbgenerated("uuidv7()")) @db.Uuid
   applicationNo    String            @unique @map("application_no")
   admissionCycleId String            @map("admission_cycle_id") @db.Uuid
   admissionCycle   AdmissionCycle    @relation(fields: [admissionCycleId], references: [id], onDelete: Restrict)
@@ -135,10 +135,10 @@ model Application {
   student          Student?          @relation(fields: [studentId], references: [id], onDelete: Restrict)
   decisionBy       String?           @map("decision_by") @db.Uuid
   decisionReason   String?           @map("decision_reason")
-  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
-  updatedAt DateTime @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(3)
-  createdBy String?  @map("created_by") @db.Uuid
-  updatedBy String?  @map("updated_by") @db.Uuid
+  createdAt        DateTime          @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt        DateTime          @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(3)
+  createdBy        String?           @map("created_by") @db.Uuid
+  updatedBy        String?           @map("updated_by") @db.Uuid
 
   documents   ApplicationDocument[]
   assessments ApplicationAssessment[]
@@ -151,7 +151,7 @@ model Application {
 }
 
 model ApplicationDocument {
-  id String @id @default(dbgenerated("uuidv7()")) @db.Uuid
+  id             String             @id @default(dbgenerated("uuidv7()")) @db.Uuid
   applicationId  String             @map("application_id") @db.Uuid
   application    Application        @relation(fields: [applicationId], references: [id], onDelete: Restrict)
   documentTypeId String             @map("document_type_id") @db.Uuid
@@ -160,10 +160,10 @@ model ApplicationDocument {
   fileId         String?            @map("file_id") @db.Uuid
   file           File?              @relation(fields: [fileId], references: [id], onDelete: Restrict)
   verification   VerificationStatus @default(PENDING)
-  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
-  updatedAt DateTime @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(3)
-  createdBy String?  @map("created_by") @db.Uuid
-  updatedBy String?  @map("updated_by") @db.Uuid
+  createdAt      DateTime           @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt      DateTime           @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(3)
+  createdBy      String?            @map("created_by") @db.Uuid
+  updatedBy      String?            @map("updated_by") @db.Uuid
 
   @@unique([applicationId, documentTypeId])
   @@index([documentTypeId])
@@ -172,24 +172,24 @@ model ApplicationDocument {
 }
 
 model ApplicationAssessment {
-  id String @id @default(dbgenerated("uuidv7()")) @db.Uuid
+  id            String         @id @default(dbgenerated("uuidv7()")) @db.Uuid
   applicationId String         @map("application_id") @db.Uuid
   application   Application    @relation(fields: [applicationId], references: [id], onDelete: Restrict)
   kind          AssessmentKind
   scheduledAt   DateTime       @map("scheduled_at") @db.Timestamptz(3)
   score         Decimal?       @db.Decimal(6, 2)
   remarks       String?
-  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
-  updatedAt DateTime @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(3)
-  createdBy String?  @map("created_by") @db.Uuid
-  updatedBy String?  @map("updated_by") @db.Uuid
+  createdAt     DateTime       @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt     DateTime       @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(3)
+  createdBy     String?        @map("created_by") @db.Uuid
+  updatedBy     String?        @map("updated_by") @db.Uuid
 
   @@index([applicationId])
   @@map("application_assessments")
 }
 
 model Consent {
-  id String @id @default(dbgenerated("uuidv7()")) @db.Uuid
+  id                String        @id @default(dbgenerated("uuidv7()")) @db.Uuid
   personId          String        @map("person_id") @db.Uuid
   person            Person        @relation(fields: [personId], references: [id], onDelete: Restrict)
   givenByGuardianId String?       @map("given_by_guardian_id") @db.Uuid
@@ -199,10 +199,10 @@ model Consent {
   method            ConsentMethod
   grantedAt         DateTime      @map("granted_at") @db.Timestamptz(3)
   withdrawnAt       DateTime?     @map("withdrawn_at") @db.Timestamptz(3)
-  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
-  updatedAt DateTime @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(3)
-  createdBy String?  @map("created_by") @db.Uuid
-  updatedBy String?  @map("updated_by") @db.Uuid
+  createdAt         DateTime      @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt         DateTime      @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(3)
+  createdBy         String?       @map("created_by") @db.Uuid
+  updatedBy         String?       @map("updated_by") @db.Uuid
 
   @@index([personId])
   @@index([givenByGuardianId])

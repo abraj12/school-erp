@@ -1,0 +1,1063 @@
+enum StaffAttendanceStatus {
+  PRESENT
+  ABSENT
+  LATE
+  HALF_DAY
+  ON_LEAVE
+  ON_DUTY
+}
+
+enum StaffAttendanceSource {
+  MANUAL
+  BIOMETRIC
+  RFID
+  MOBILE
+  LEAVE
+}
+
+model StaffAttendance {
+  id         String                @id @default(dbgenerated("uuidv7()")) @db.Uuid
+  employeeId String                @map("employee_id") @db.Uuid
+  employee   Employee              @relation("StaffAttendance_employee", fields: [employeeId], references: [id], onDelete: Restrict)
+  date       DateTime              @db.Date
+  status     StaffAttendanceStatus
+  source     StaffAttendanceSource @default(MANUAL)
+  createdAt  DateTime              @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt  DateTime              @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(3)
+  createdBy  String?               @map("created_by") @db.Uuid
+  updatedBy  String?               @map("updated_by") @db.Uuid
+
+  @@unique([employeeId, date])
+  @@map("staff_attendance")
+}
+
+model StaffMonthLock {
+  id        String   @id @default(dbgenerated("uuidv7()")) @db.Uuid
+  month     String   @unique
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt DateTime @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(3)
+  createdBy String?  @map("created_by") @db.Uuid
+  updatedBy String?  @map("updated_by") @db.Uuid
+
+  @@map("staff_month_locks")
+}
+
+enum RegularisationStatus {
+  PENDING
+  APPROVED
+  REJECTED
+}
+
+model StaffRegularisation {
+  id         String                @id @default(dbgenerated("uuidv7()")) @db.Uuid
+  employeeId String                @map("employee_id") @db.Uuid
+  employee   Employee              @relation("StaffRegularisation_employee", fields: [employeeId], references: [id], onDelete: Restrict)
+  date       DateTime              @db.Date
+  requested  StaffAttendanceStatus
+  reason     String
+  status     RegularisationStatus  @default(PENDING)
+  decidedBy  String?               @map("decided_by") @db.Uuid
+  createdAt  DateTime              @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt  DateTime              @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(3)
+  createdBy  String?               @map("created_by") @db.Uuid
+  updatedBy  String?               @map("updated_by") @db.Uuid
+
+  @@index([status])
+  @@map("staff_regularisations")
+}
+
+model LeaveType {
+  staffLeaveRequestLeaveType StaffLeaveRequest[] @relation("StaffLeaveRequest_leaveType")
+  leaveMovementLeaveType     LeaveMovement[]     @relation("LeaveMovement_leaveType")
+  id                         String              @id @default(dbgenerated("uuidv7()")) @db.Uuid
+  code                       String              @unique
+  name                       String
+  paid                       Boolean             @default(true)
+  annualQuota                Int                 @map("annual_quota")
+  archivedAt                 DateTime?           @map("archived_at") @db.Timestamptz(3)
+  createdAt                  DateTime            @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt                  DateTime            @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(3)
+  createdBy                  String?             @map("created_by") @db.Uuid
+  updatedBy                  String?             @map("updated_by") @db.Uuid
+
+  @@map("leave_types")
+}
+
+enum StaffLeaveStatus {
+  PENDING
+  APPROVED
+  REJECTED
+  CANCELLED
+}
+
+model StaffLeaveRequest {
+  leaveMovementRequest LeaveMovement[]  @relation("LeaveMovement_request")
+  id                   String           @id @default(dbgenerated("uuidv7()")) @db.Uuid
+  employeeId           String           @map("employee_id") @db.Uuid
+  employee             Employee         @relation("StaffLeaveRequest_employee", fields: [employeeId], references: [id], onDelete: Restrict)
+  leaveTypeId          String           @map("leave_type_id") @db.Uuid
+  leaveType            LeaveType        @relation("StaffLeaveRequest_leaveType", fields: [leaveTypeId], references: [id], onDelete: Restrict)
+  fromDate             DateTime         @map("from_date") @db.Date
+  toDate               DateTime         @map("to_date") @db.Date
+  halfDay              Boolean          @default(false) @map("half_day")
+  days                 Decimal          @db.Decimal(6, 1)
+  reason               String
+  status               StaffLeaveStatus @default(PENDING)
+  decidedBy            String?          @map("decided_by") @db.Uuid
+  createdAt            DateTime         @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt            DateTime         @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(3)
+  createdBy            String?          @map("created_by") @db.Uuid
+  updatedBy            String?          @map("updated_by") @db.Uuid
+
+  @@index([employeeId, fromDate])
+  @@map("staff_leave_requests")
+}
+
+enum LeaveMovementReason {
+  ACCRUAL
+  TAKEN
+  CANCELLED
+  CARRY_FORWARD
+  ADJUSTMENT
+}
+
+model LeaveMovement {
+  id          String              @id @default(dbgenerated("uuidv7()")) @db.Uuid
+  employeeId  String              @map("employee_id") @db.Uuid
+  employee    Employee            @relation("LeaveMovement_employee", fields: [employeeId], references: [id], onDelete: Restrict)
+  leaveTypeId String              @map("leave_type_id") @db.Uuid
+  leaveType   LeaveType           @relation("LeaveMovement_leaveType", fields: [leaveTypeId], references: [id], onDelete: Restrict)
+  year        String
+  days        Decimal             @db.Decimal(6, 1)
+  reason      LeaveMovementReason
+  requestId   String?             @map("request_id") @db.Uuid
+  request     StaffLeaveRequest?  @relation("LeaveMovement_request", fields: [requestId], references: [id], onDelete: Restrict)
+  createdAt   DateTime            @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt   DateTime            @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(3)
+  createdBy   String?             @map("created_by") @db.Uuid
+  updatedBy   String?             @map("updated_by") @db.Uuid
+
+  @@index([employeeId, leaveTypeId, year])
+  @@map("leave_balance_movements")
+}
+
+enum DutyKind {
+  GATE
+  BUS
+  EXAM
+  HOSTEL
+  CORRIDOR
+  EVENT
+  OTHER
+}
+
+model DutyAssignment {
+  id         String   @id @default(dbgenerated("uuidv7()")) @db.Uuid
+  employeeId String   @map("employee_id") @db.Uuid
+  employee   Employee @relation("DutyAssignment_employee", fields: [employeeId], references: [id], onDelete: Restrict)
+  duty       DutyKind
+  startsAt   DateTime @map("starts_at") @db.Timestamptz(3)
+  endsAt     DateTime @map("ends_at") @db.Timestamptz(3)
+  location   String?
+  note       String?
+  createdAt  DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt  DateTime @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(3)
+  createdBy  String?  @map("created_by") @db.Uuid
+  updatedBy  String?  @map("updated_by") @db.Uuid
+
+  @@index([startsAt])
+  @@map("duty_rosters")
+}
+
+enum JobOpeningStatus {
+  OPEN
+  ON_HOLD
+  FILLED
+  CLOSED
+}
+
+model JobOpening {
+  jobApplicationOpening JobApplication[] @relation("JobApplication_opening")
+  id                    String           @id @default(dbgenerated("uuidv7()")) @db.Uuid
+  title                 String
+  departmentId          String           @map("department_id") @db.Uuid
+  department            Department       @relation("JobOpening_department", fields: [departmentId], references: [id], onDelete: Restrict)
+  positions             Int
+  description           String
+  status                JobOpeningStatus @default(OPEN)
+  createdAt             DateTime         @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt             DateTime         @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(3)
+  createdBy             String?          @map("created_by") @db.Uuid
+  updatedBy             String?          @map("updated_by") @db.Uuid
+
+  @@map("job_openings")
+}
+
+enum JobApplicationStatus {
+  RECEIVED
+  SHORTLISTED
+  INTERVIEW
+  DEMO
+  OFFER_PENDING
+  OFFERED
+  ACCEPTED
+  HIRED
+  REJECTED
+  WITHDRAWN
+}
+
+model JobApplication {
+  interviewApplication   Interview[]          @relation("Interview_application")
+  id                     String               @id @default(dbgenerated("uuidv7()")) @db.Uuid
+  openingId              String               @map("opening_id") @db.Uuid
+  opening                JobOpening           @relation("JobApplication_opening", fields: [openingId], references: [id], onDelete: Restrict)
+  firstName              String               @map("first_name")
+  lastName               String?              @map("last_name")
+  email                  String?
+  phone                  String?
+  status                 JobApplicationStatus @default(RECEIVED)
+  policeVerified         Boolean              @default(false) @map("police_verified")
+  qualificationsVerified Boolean              @default(false) @map("qualifications_verified")
+  employeeId             String?              @unique @map("employee_id") @db.Uuid
+  employee               Employee?            @relation("JobApplication_employee", fields: [employeeId], references: [id], onDelete: Restrict)
+  createdAt              DateTime             @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt              DateTime             @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(3)
+  createdBy              String?              @map("created_by") @db.Uuid
+  updatedBy              String?              @map("updated_by") @db.Uuid
+
+  @@index([openingId])
+  @@map("job_applications")
+}
+
+model Interview {
+  id            String         @id @default(dbgenerated("uuidv7()")) @db.Uuid
+  applicationId String         @map("application_id") @db.Uuid
+  application   JobApplication @relation("Interview_application", fields: [applicationId], references: [id], onDelete: Restrict)
+  scheduledAt   DateTime       @map("scheduled_at") @db.Timestamptz(3)
+  panel         String
+  score         Int?
+  outcome       String?
+  createdAt     DateTime       @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt     DateTime       @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(3)
+  createdBy     String?        @map("created_by") @db.Uuid
+  updatedBy     String?        @map("updated_by") @db.Uuid
+
+  @@map("interviews")
+}
+
+enum StaffDocumentStatus {
+  PENDING
+  VERIFIED
+  REJECTED
+}
+
+model StaffDocument {
+  id         String              @id @default(dbgenerated("uuidv7()")) @db.Uuid
+  employeeId String              @map("employee_id") @db.Uuid
+  employee   Employee            @relation("StaffDocument_employee", fields: [employeeId], references: [id], onDelete: Restrict)
+  kind       String
+  reference  String?
+  expiresOn  DateTime?           @map("expires_on") @db.Date
+  status     StaffDocumentStatus @default(PENDING)
+  fileId     String?             @map("file_id") @db.Uuid
+  file       File?               @relation("StaffDocument_file", fields: [fileId], references: [id], onDelete: Restrict)
+  createdAt  DateTime            @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt  DateTime            @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(3)
+  createdBy  String?             @map("created_by") @db.Uuid
+  updatedBy  String?             @map("updated_by") @db.Uuid
+
+  @@index([employeeId])
+  @@index([expiresOn])
+  @@map("staff_documents")
+}
+
+enum SalaryComponentKind {
+  EARNING
+  DEDUCTION
+  EMPLOYER_CONTRIBUTION
+}
+
+model SalaryComponent {
+  payrollAdjustmentComponent PayrollAdjustment[] @relation("PayrollAdjustment_component")
+  id                         String              @id @default(dbgenerated("uuidv7()")) @db.Uuid
+  code                       String              @unique
+  name                       String
+  kind                       SalaryComponentKind
+  prorated                   Boolean             @default(true)
+  ledgerAccountId            String              @map("ledger_account_id") @db.Uuid
+  ledgerAccount              LedgerAccount       @relation("SalaryComponent_ledgerAccount", fields: [ledgerAccountId], references: [id], onDelete: Restrict)
+  archivedAt                 DateTime?           @map("archived_at") @db.Timestamptz(3)
+  createdAt                  DateTime            @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt                  DateTime            @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(3)
+  createdBy                  String?             @map("created_by") @db.Uuid
+  updatedBy                  String?             @map("updated_by") @db.Uuid
+
+  @@map("salary_components")
+}
+
+model SalaryStructure {
+  id            String   @id @default(dbgenerated("uuidv7()")) @db.Uuid
+  employeeId    String   @map("employee_id") @db.Uuid
+  employee      Employee @relation("SalaryStructure_employee", fields: [employeeId], references: [id], onDelete: Restrict)
+  effectiveFrom DateTime @map("effective_from") @db.Date
+  components    Json
+  createdAt     DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt     DateTime @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(3)
+  createdBy     String?  @map("created_by") @db.Uuid
+  updatedBy     String?  @map("updated_by") @db.Uuid
+
+  @@unique([employeeId, effectiveFrom])
+  @@map("salary_structures")
+}
+
+model EmployeeBankAccount {
+  id            String    @id @default(dbgenerated("uuidv7()")) @db.Uuid
+  employeeId    String    @unique @map("employee_id") @db.Uuid
+  employee      Employee  @relation("EmployeeBankAccount_employee", fields: [employeeId], references: [id], onDelete: Restrict)
+  dataEncrypted Bytes     @map("data_encrypted")
+  last4         String
+  enteredBy     String    @map("entered_by") @db.Uuid
+  verifiedBy    String?   @map("verified_by") @db.Uuid
+  verifiedAt    DateTime? @map("verified_at") @db.Timestamptz(3)
+  createdAt     DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt     DateTime  @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(3)
+  createdBy     String?   @map("created_by") @db.Uuid
+  updatedBy     String?   @map("updated_by") @db.Uuid
+
+  @@map("employee_bank_accounts")
+}
+
+enum PayrollStatus {
+  DRAFT
+  PREPARED
+  VERIFIED
+  APPROVED
+  POSTED
+  PAID
+  CANCELLED
+}
+
+model PayrollRun {
+  payslipRun    Payslip[]     @relation("Payslip_run")
+  id            String        @id @default(dbgenerated("uuidv7()")) @db.Uuid
+  month         String
+  status        PayrollStatus @default(DRAFT)
+  preparedBy    String?       @map("prepared_by") @db.Uuid
+  verifiedBy    String?       @map("verified_by") @db.Uuid
+  approvedBy    String?       @map("approved_by") @db.Uuid
+  returnComment String?       @map("return_comment")
+  createdAt     DateTime      @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt     DateTime      @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(3)
+  createdBy     String?       @map("created_by") @db.Uuid
+  updatedBy     String?       @map("updated_by") @db.Uuid
+
+  @@index([month])
+  @@map("payroll_runs")
+}
+
+model Payslip {
+  id           String     @id @default(dbgenerated("uuidv7()")) @db.Uuid
+  runId        String     @map("run_id") @db.Uuid
+  run          PayrollRun @relation("Payslip_run", fields: [runId], references: [id], onDelete: Restrict)
+  employeeId   String     @map("employee_id") @db.Uuid
+  employee     Employee   @relation("Payslip_employee", fields: [employeeId], references: [id], onDelete: Restrict)
+  snapshot     Json
+  gross        BigInt
+  deductions   BigInt
+  employerCost BigInt     @map("employer_cost")
+  net          BigInt
+  lopDays      Decimal    @map("lop_days") @db.Decimal(5, 1)
+  createdAt    DateTime   @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt    DateTime   @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(3)
+  createdBy    String?    @map("created_by") @db.Uuid
+  updatedBy    String?    @map("updated_by") @db.Uuid
+
+  @@unique([runId, employeeId])
+  @@map("payslips")
+}
+
+model PayrollAdjustment {
+  id          String          @id @default(dbgenerated("uuidv7()")) @db.Uuid
+  employeeId  String          @map("employee_id") @db.Uuid
+  employee    Employee        @relation("PayrollAdjustment_employee", fields: [employeeId], references: [id], onDelete: Restrict)
+  componentId String          @map("component_id") @db.Uuid
+  component   SalaryComponent @relation("PayrollAdjustment_component", fields: [componentId], references: [id], onDelete: Restrict)
+  month       String
+  amount      BigInt
+  note        String
+  createdAt   DateTime        @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt   DateTime        @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(3)
+  createdBy   String?         @map("created_by") @db.Uuid
+  updatedBy   String?         @map("updated_by") @db.Uuid
+
+  @@index([month])
+  @@map("payroll_adjustments")
+}
+
+enum VendorStatus {
+  ACTIVE
+  BLOCKED
+}
+
+model Vendor {
+  purchaseOrderVendor PurchaseOrder[] @relation("PurchaseOrder_vendor")
+  id                  String          @id @default(dbgenerated("uuidv7()")) @db.Uuid
+  code                String          @unique
+  name                String
+  gstin               String?
+  phone               String?
+  email               String?
+  status              VendorStatus    @default(ACTIVE)
+  blockReason         String?         @map("block_reason")
+  bankEncrypted       Bytes?          @map("bank_encrypted")
+  bankLast4           String?         @map("bank_last4")
+  bankChangedBy       String?         @map("bank_changed_by") @db.Uuid
+  bankConfirmedBy     String?         @map("bank_confirmed_by") @db.Uuid
+  createdAt           DateTime        @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt           DateTime        @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(3)
+  createdBy           String?         @map("created_by") @db.Uuid
+  updatedBy           String?         @map("updated_by") @db.Uuid
+
+  @@map("vendors")
+}
+
+enum InventoryKind {
+  CONSUMABLE
+  ASSET
+}
+
+model InventoryItem {
+  stockMovementItem     StockMovement[]     @relation("StockMovement_item")
+  purchaseOrderLineItem PurchaseOrderLine[] @relation("PurchaseOrderLine_item")
+  assetItem             Asset[]             @relation("Asset_item")
+  itemRequestItem       ItemRequest[]       @relation("ItemRequest_item")
+  id                    String              @id @default(dbgenerated("uuidv7()")) @db.Uuid
+  sku                   String              @unique
+  name                  String
+  unit                  String
+  kind                  InventoryKind
+  reorderLevel          Int                 @default(0) @map("reorder_level")
+  archivedAt            DateTime?           @map("archived_at") @db.Timestamptz(3)
+  createdAt             DateTime            @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt             DateTime            @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(3)
+  createdBy             String?             @map("created_by") @db.Uuid
+  updatedBy             String?             @map("updated_by") @db.Uuid
+
+  @@map("inventory_items")
+}
+
+enum StockReason {
+  RECEIPT
+  ISSUE
+  RETURN
+  ADJUSTMENT
+  WRITE_OFF
+}
+
+model StockMovement {
+  id         String        @id @default(dbgenerated("uuidv7()")) @db.Uuid
+  itemId     String        @map("item_id") @db.Uuid
+  item       InventoryItem @relation("StockMovement_item", fields: [itemId], references: [id], onDelete: Restrict)
+  quantity   Int
+  reason     StockReason
+  sourceType String        @map("source_type")
+  sourceId   String        @map("source_id") @db.Uuid
+  note       String?
+  createdAt  DateTime      @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt  DateTime      @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(3)
+  createdBy  String?       @map("created_by") @db.Uuid
+  updatedBy  String?       @map("updated_by") @db.Uuid
+
+  @@index([itemId])
+  @@map("stock_movements")
+}
+
+enum RequisitionStatus {
+  SUBMITTED
+  APPROVED
+  REJECTED
+  ORDERED
+  CANCELLED
+}
+
+model PurchaseRequisition {
+  purchaseOrderRequisition PurchaseOrder[]   @relation("PurchaseOrder_requisition")
+  id                       String            @id @default(dbgenerated("uuidv7()")) @db.Uuid
+  reqNo                    String            @unique @map("req_no")
+  items                    Json
+  justification            String
+  status                   RequisitionStatus @default(SUBMITTED)
+  requestedBy              String            @map("requested_by") @db.Uuid
+  createdAt                DateTime          @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt                DateTime          @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(3)
+  createdBy                String?           @map("created_by") @db.Uuid
+  updatedBy                String?           @map("updated_by") @db.Uuid
+
+  @@map("purchase_requisitions")
+}
+
+enum PurchaseOrderStatus {
+  PENDING_APPROVAL
+  DRAFT
+  APPROVED
+  PARTIALLY_RECEIVED
+  RECEIVED
+  CLOSED
+  CANCELLED
+}
+
+model PurchaseOrder {
+  purchaseOrderLineOrder PurchaseOrderLine[]  @relation("PurchaseOrderLine_order")
+  goodsReceiptOrder      GoodsReceipt[]       @relation("GoodsReceipt_order")
+  vendorBillOrder        VendorBill[]         @relation("VendorBill_order")
+  assetOrder             Asset[]              @relation("Asset_order")
+  id                     String               @id @default(dbgenerated("uuidv7()")) @db.Uuid
+  poNo                   String               @unique @map("po_no")
+  vendorId               String               @map("vendor_id") @db.Uuid
+  vendor                 Vendor               @relation("PurchaseOrder_vendor", fields: [vendorId], references: [id], onDelete: Restrict)
+  requisitionId          String?              @map("requisition_id") @db.Uuid
+  requisition            PurchaseRequisition? @relation("PurchaseOrder_requisition", fields: [requisitionId], references: [id], onDelete: Restrict)
+  total                  BigInt
+  status                 PurchaseOrderStatus  @default(PENDING_APPROVAL)
+  approvedBy             String?              @map("approved_by") @db.Uuid
+  closeReason            String?              @map("close_reason")
+  createdAt              DateTime             @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt              DateTime             @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(3)
+  createdBy              String?              @map("created_by") @db.Uuid
+  updatedBy              String?              @map("updated_by") @db.Uuid
+
+  @@map("purchase_orders")
+}
+
+model PurchaseOrderLine {
+  goodsReceiptLineOrderLine GoodsReceiptLine[] @relation("GoodsReceiptLine_orderLine")
+  id                        String             @id @default(dbgenerated("uuidv7()")) @db.Uuid
+  orderId                   String             @map("order_id") @db.Uuid
+  order                     PurchaseOrder      @relation("PurchaseOrderLine_order", fields: [orderId], references: [id], onDelete: Restrict)
+  itemId                    String             @map("item_id") @db.Uuid
+  item                      InventoryItem      @relation("PurchaseOrderLine_item", fields: [itemId], references: [id], onDelete: Restrict)
+  quantity                  Int
+  unitPrice                 BigInt             @map("unit_price")
+  createdAt                 DateTime           @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt                 DateTime           @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(3)
+  createdBy                 String?            @map("created_by") @db.Uuid
+  updatedBy                 String?            @map("updated_by") @db.Uuid
+
+  @@map("purchase_order_lines")
+}
+
+model GoodsReceipt {
+  goodsReceiptLineReceipt GoodsReceiptLine[] @relation("GoodsReceiptLine_receipt")
+  id                      String             @id @default(dbgenerated("uuidv7()")) @db.Uuid
+  grnNo                   String             @unique @map("grn_no")
+  orderId                 String             @map("order_id") @db.Uuid
+  order                   PurchaseOrder      @relation("GoodsReceipt_order", fields: [orderId], references: [id], onDelete: Restrict)
+  receivedOn              DateTime           @map("received_on") @db.Date
+  receivedBy              String             @map("received_by") @db.Uuid
+  createdAt               DateTime           @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt               DateTime           @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(3)
+  createdBy               String?            @map("created_by") @db.Uuid
+  updatedBy               String?            @map("updated_by") @db.Uuid
+
+  @@map("goods_receipts")
+}
+
+model GoodsReceiptLine {
+  id          String            @id @default(dbgenerated("uuidv7()")) @db.Uuid
+  receiptId   String            @map("receipt_id") @db.Uuid
+  receipt     GoodsReceipt      @relation("GoodsReceiptLine_receipt", fields: [receiptId], references: [id], onDelete: Restrict)
+  orderLineId String            @map("order_line_id") @db.Uuid
+  orderLine   PurchaseOrderLine @relation("GoodsReceiptLine_orderLine", fields: [orderLineId], references: [id], onDelete: Restrict)
+  accepted    Int
+  rejected    Int               @default(0)
+  createdAt   DateTime          @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt   DateTime          @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(3)
+  createdBy   String?           @map("created_by") @db.Uuid
+  updatedBy   String?           @map("updated_by") @db.Uuid
+
+  @@map("goods_receipt_lines")
+}
+
+enum VendorBillStatus {
+  MATCHED
+  HELD
+  REJECTED
+  PAID
+}
+
+model VendorBill {
+  id              String           @id @default(dbgenerated("uuidv7()")) @db.Uuid
+  orderId         String           @map("order_id") @db.Uuid
+  order           PurchaseOrder    @relation("VendorBill_order", fields: [orderId], references: [id], onDelete: Restrict)
+  billNo          String           @map("bill_no")
+  amount          BigInt
+  billedOn        DateTime         @map("billed_on") @db.Date
+  status          VendorBillStatus
+  ledgerAccountId String           @map("ledger_account_id") @db.Uuid
+  ledgerAccount   LedgerAccount    @relation("VendorBill_ledgerAccount", fields: [ledgerAccountId], references: [id], onDelete: Restrict)
+  createdAt       DateTime         @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt       DateTime         @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(3)
+  createdBy       String?          @map("created_by") @db.Uuid
+  updatedBy       String?          @map("updated_by") @db.Uuid
+
+  @@unique([orderId, billNo])
+  @@map("vendor_bills")
+}
+
+enum AssetStatus {
+  IN_STORE
+  ASSIGNED
+  IN_REPAIR
+  LOST
+  DISPOSED
+}
+
+model Asset {
+  assetAssignmentAsset AssetAssignment[] @relation("AssetAssignment_asset")
+  workOrderAsset       WorkOrder[]       @relation("WorkOrder_asset")
+  id                   String            @id @default(dbgenerated("uuidv7()")) @db.Uuid
+  assetTag             String            @unique @map("asset_tag")
+  itemId               String            @map("item_id") @db.Uuid
+  item                 InventoryItem     @relation("Asset_item", fields: [itemId], references: [id], onDelete: Restrict)
+  orderId              String?           @map("order_id") @db.Uuid
+  order                PurchaseOrder?    @relation("Asset_order", fields: [orderId], references: [id], onDelete: Restrict)
+  serialNo             String?           @map("serial_no")
+  cost                 BigInt
+  acquiredOn           DateTime          @map("acquired_on") @db.Date
+  status               AssetStatus       @default(IN_STORE)
+  createdAt            DateTime          @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt            DateTime          @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(3)
+  createdBy            String?           @map("created_by") @db.Uuid
+  updatedBy            String?           @map("updated_by") @db.Uuid
+
+  @@map("assets")
+}
+
+model AssetAssignment {
+  id            String    @id @default(dbgenerated("uuidv7()")) @db.Uuid
+  assetId       String    @map("asset_id") @db.Uuid
+  asset         Asset     @relation("AssetAssignment_asset", fields: [assetId], references: [id], onDelete: Restrict)
+  employeeId    String?   @map("employee_id") @db.Uuid
+  employee      Employee? @relation("AssetAssignment_employee", fields: [employeeId], references: [id], onDelete: Restrict)
+  roomId        String?   @map("room_id") @db.Uuid
+  room          Room?     @relation("AssetAssignment_room", fields: [roomId], references: [id], onDelete: Restrict)
+  assignedOn    DateTime  @map("assigned_on") @db.Date
+  returnedOn    DateTime? @map("returned_on") @db.Date
+  conditionNote String?   @map("condition_note")
+  createdAt     DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt     DateTime  @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(3)
+  createdBy     String?   @map("created_by") @db.Uuid
+  updatedBy     String?   @map("updated_by") @db.Uuid
+
+  @@map("asset_assignments")
+}
+
+enum ItemRequestStatus {
+  PENDING
+  ISSUED
+  REJECTED
+}
+
+model ItemRequest {
+  id          String            @id @default(dbgenerated("uuidv7()")) @db.Uuid
+  itemId      String            @map("item_id") @db.Uuid
+  item        InventoryItem     @relation("ItemRequest_item", fields: [itemId], references: [id], onDelete: Restrict)
+  quantity    Int
+  purpose     String
+  status      ItemRequestStatus @default(PENDING)
+  requestedBy String            @map("requested_by") @db.Uuid
+  createdAt   DateTime          @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt   DateTime          @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(3)
+  createdBy   String?           @map("created_by") @db.Uuid
+  updatedBy   String?           @map("updated_by") @db.Uuid
+
+  @@index([status])
+  @@map("item_requests")
+}
+
+enum WorkOrderPriority {
+  LOW
+  NORMAL
+  HIGH
+  EMERGENCY
+}
+
+enum WorkOrderStatus {
+  OPEN
+  ASSIGNED
+  IN_PROGRESS
+  WAITING
+  DONE
+  VERIFIED
+  CANCELLED
+}
+
+model WorkOrder {
+  workOrderEventWorkOrder WorkOrderEvent[]  @relation("WorkOrderEvent_workOrder")
+  id                      String            @id @default(dbgenerated("uuidv7()")) @db.Uuid
+  woNo                    String            @unique @map("wo_no")
+  roomId                  String?           @map("room_id") @db.Uuid
+  room                    Room?             @relation("WorkOrder_room", fields: [roomId], references: [id], onDelete: Restrict)
+  assetId                 String?           @map("asset_id") @db.Uuid
+  asset                   Asset?            @relation("WorkOrder_asset", fields: [assetId], references: [id], onDelete: Restrict)
+  description             String
+  priority                WorkOrderPriority @default(NORMAL)
+  status                  WorkOrderStatus   @default(OPEN)
+  assigneeId              String?           @map("assignee_id") @db.Uuid
+  assignee                Employee?         @relation("WorkOrder_assignee", fields: [assigneeId], references: [id], onDelete: Restrict)
+  assetStatusBefore       AssetStatus?      @map("asset_status_before")
+  raisedBy                String            @map("raised_by") @db.Uuid
+  createdAt               DateTime          @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt               DateTime          @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(3)
+  createdBy               String?           @map("created_by") @db.Uuid
+  updatedBy               String?           @map("updated_by") @db.Uuid
+
+  @@index([status])
+  @@map("work_orders")
+}
+
+model WorkOrderEvent {
+  id          String          @id @default(dbgenerated("uuidv7()")) @db.Uuid
+  workOrderId String          @map("work_order_id") @db.Uuid
+  workOrder   WorkOrder       @relation("WorkOrderEvent_workOrder", fields: [workOrderId], references: [id], onDelete: Restrict)
+  note        String
+  toStatus    WorkOrderStatus @map("to_status")
+  createdAt   DateTime        @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt   DateTime        @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(3)
+  createdBy   String?         @map("created_by") @db.Uuid
+  updatedBy   String?         @map("updated_by") @db.Uuid
+
+  @@map("work_order_events")
+}
+
+model BookTitle {
+  bookCopyTitle BookCopy[] @relation("BookCopy_title")
+  id            String     @id @default(dbgenerated("uuidv7()")) @db.Uuid
+  isbn          String?
+  title         String
+  authors       String
+  category      String
+  archivedAt    DateTime?  @map("archived_at") @db.Timestamptz(3)
+  createdAt     DateTime   @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt     DateTime   @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(3)
+  createdBy     String?    @map("created_by") @db.Uuid
+  updatedBy     String?    @map("updated_by") @db.Uuid
+
+  @@map("book_titles")
+}
+
+enum BookCopyStatus {
+  AVAILABLE
+  ON_LOAN
+  LOST
+  DAMAGED
+  WITHDRAWN
+}
+
+model BookCopy {
+  loanCopy    Loan[]         @relation("Loan_copy")
+  id          String         @id @default(dbgenerated("uuidv7()")) @db.Uuid
+  titleId     String         @map("title_id") @db.Uuid
+  title       BookTitle      @relation("BookCopy_title", fields: [titleId], references: [id], onDelete: Restrict)
+  accessionNo String         @unique @map("accession_no")
+  status      BookCopyStatus @default(AVAILABLE)
+  shelf       String?
+  createdAt   DateTime       @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt   DateTime       @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(3)
+  createdBy   String?        @map("created_by") @db.Uuid
+  updatedBy   String?        @map("updated_by") @db.Uuid
+
+  @@map("book_copies")
+}
+
+enum LibraryMemberKind {
+  STUDENT
+  EMPLOYEE
+}
+
+model LibraryPolicy {
+  id          String            @id @default(dbgenerated("uuidv7()")) @db.Uuid
+  memberKind  LibraryMemberKind @unique @map("member_kind")
+  maxLoans    Int               @map("max_loans")
+  loanDays    Int               @map("loan_days")
+  maxRenewals Int               @map("max_renewals")
+  finePerDay  BigInt            @map("fine_per_day")
+  fineCap     BigInt            @map("fine_cap")
+  feeHeadId   String?           @map("fee_head_id") @db.Uuid
+  feeHead     FeeHead?          @relation("LibraryPolicy_feeHead", fields: [feeHeadId], references: [id], onDelete: Restrict)
+  createdAt   DateTime          @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt   DateTime          @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(3)
+  createdBy   String?           @map("created_by") @db.Uuid
+  updatedBy   String?           @map("updated_by") @db.Uuid
+
+  @@map("library_policies")
+}
+
+model Loan {
+  id             String            @id @default(dbgenerated("uuidv7()")) @db.Uuid
+  copyId         String            @map("copy_id") @db.Uuid
+  copy           BookCopy          @relation("Loan_copy", fields: [copyId], references: [id], onDelete: Restrict)
+  borrowerId     String            @map("borrower_id") @db.Uuid
+  borrower       Person            @relation("Loan_borrower", fields: [borrowerId], references: [id], onDelete: Restrict)
+  memberKind     LibraryMemberKind @map("member_kind")
+  issuedOn       DateTime          @map("issued_on") @db.Date
+  dueOn          DateTime          @map("due_on") @db.Date
+  returnedOn     DateTime?         @map("returned_on") @db.Date
+  renewals       Int               @default(0)
+  fine           BigInt            @default(0)
+  overrideReason String?           @map("override_reason")
+  fineInvoiceId  String?           @unique @map("fine_invoice_id") @db.Uuid
+  fineInvoice    Invoice?          @relation("Loan_fineInvoice", fields: [fineInvoiceId], references: [id], onDelete: Restrict)
+  createdAt      DateTime          @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt      DateTime          @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(3)
+  createdBy      String?           @map("created_by") @db.Uuid
+  updatedBy      String?           @map("updated_by") @db.Uuid
+
+  @@index([borrowerId])
+  @@map("loans")
+}
+
+model Visitor {
+  visitVisitor Visit[]  @relation("Visit_visitor")
+  id           String   @id @default(dbgenerated("uuidv7()")) @db.Uuid
+  name         String
+  phone        String   @unique
+  blocked      Boolean  @default(false)
+  blockReason  String?  @map("block_reason")
+  createdAt    DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt    DateTime @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(3)
+  createdBy    String?  @map("created_by") @db.Uuid
+  updatedBy    String?  @map("updated_by") @db.Uuid
+
+  @@map("visitors")
+}
+
+enum VisitStatus {
+  PENDING_APPROVAL
+  APPROVED
+  DENIED
+  CHECKED_IN
+  CHECKED_OUT
+}
+
+model Visit {
+  id           String      @id @default(dbgenerated("uuidv7()")) @db.Uuid
+  visitorId    String      @map("visitor_id") @db.Uuid
+  visitor      Visitor     @relation("Visit_visitor", fields: [visitorId], references: [id], onDelete: Restrict)
+  hostId       String      @map("host_id") @db.Uuid
+  host         Employee    @relation("Visit_host", fields: [hostId], references: [id], onDelete: Restrict)
+  purpose      String
+  status       VisitStatus @default(PENDING_APPROVAL)
+  checkedInAt  DateTime?   @map("checked_in_at") @db.Timestamptz(3)
+  checkedOutAt DateTime?   @map("checked_out_at") @db.Timestamptz(3)
+  createdAt    DateTime    @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt    DateTime    @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(3)
+  createdBy    String?     @map("created_by") @db.Uuid
+  updatedBy    String?     @map("updated_by") @db.Uuid
+
+  @@index([status])
+  @@map("visits")
+}
+
+enum GatePassKind {
+  STUDENT_EARLY_EXIT
+  STAFF_EXIT
+}
+
+enum GatePassStatus {
+  REQUESTED
+  APPROVED
+  REJECTED
+  USED_OUT
+  RETURNED
+  CANCELLED
+}
+
+model GatePass {
+  id          String         @id @default(dbgenerated("uuidv7()")) @db.Uuid
+  passNo      String         @unique @map("pass_no")
+  kind        GatePassKind
+  studentId   String?        @map("student_id") @db.Uuid
+  student     Student?       @relation("GatePass_student", fields: [studentId], references: [id], onDelete: Restrict)
+  employeeId  String?        @map("employee_id") @db.Uuid
+  employee    Employee?      @relation("GatePass_employee", fields: [employeeId], references: [id], onDelete: Restrict)
+  escortId    String?        @map("escort_id") @db.Uuid
+  escort      Guardian?      @relation("GatePass_escort", fields: [escortId], references: [id], onDelete: Restrict)
+  reason      String
+  validFrom   DateTime       @map("valid_from") @db.Timestamptz(3)
+  validUntil  DateTime       @map("valid_until") @db.Timestamptz(3)
+  status      GatePassStatus @default(REQUESTED)
+  requestedBy String         @map("requested_by") @db.Uuid
+  approvedBy  String?        @map("approved_by") @db.Uuid
+  outAt       DateTime?      @map("out_at") @db.Timestamptz(3)
+  inAt        DateTime?      @map("in_at") @db.Timestamptz(3)
+  createdAt   DateTime       @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt   DateTime       @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(3)
+  createdBy   String?        @map("created_by") @db.Uuid
+  updatedBy   String?        @map("updated_by") @db.Uuid
+
+  @@index([status])
+  @@map("gate_passes")
+}
+
+enum IncidentSeverity {
+  LOW
+  MEDIUM
+  HIGH
+  CRITICAL
+}
+
+enum IncidentStatus {
+  OPEN
+  INVESTIGATING
+  RESOLVED
+  CLOSED
+}
+
+model SecurityIncident {
+  id          String           @id @default(dbgenerated("uuidv7()")) @db.Uuid
+  incidentNo  String           @unique @map("incident_no")
+  occurredAt  DateTime         @map("occurred_at") @db.Timestamptz(3)
+  location    String
+  severity    IncidentSeverity
+  description String
+  status      IncidentStatus   @default(OPEN)
+  createdAt   DateTime         @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt   DateTime         @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(3)
+  createdBy   String?          @map("created_by") @db.Uuid
+  updatedBy   String?          @map("updated_by") @db.Uuid
+
+  @@map("security_incidents")
+}
+
+model EmergencyBroadcast {
+  id          String   @id @default(dbgenerated("uuidv7()")) @db.Uuid
+  title       String
+  body        String
+  toStaff     Boolean  @map("to_staff")
+  toGuardians Boolean  @map("to_guardians")
+  createdAt   DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt   DateTime @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(3)
+  createdBy   String?  @map("created_by") @db.Uuid
+  updatedBy   String?  @map("updated_by") @db.Uuid
+
+  @@map("emergency_broadcasts")
+}
+
+model HealthProfile {
+  id               String   @id @default(dbgenerated("uuidv7()")) @db.Uuid
+  studentId        String   @unique @map("student_id") @db.Uuid
+  student          Student  @relation("HealthProfile_student", fields: [studentId], references: [id], onDelete: Restrict)
+  dataEncrypted    Bytes    @map("data_encrypted")
+  summaryEncrypted Bytes?   @map("summary_encrypted")
+  createdAt        DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt        DateTime @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(3)
+  createdBy        String?  @map("created_by") @db.Uuid
+  updatedBy        String?  @map("updated_by") @db.Uuid
+
+  @@map("health_profiles")
+}
+
+enum HealthOutcome {
+  RETURNED_TO_CLASS
+  SENT_HOME
+  REFERRED
+  OBSERVATION
+}
+
+model HealthVisit {
+  id               String        @id @default(dbgenerated("uuidv7()")) @db.Uuid
+  studentId        String        @map("student_id") @db.Uuid
+  student          Student       @relation("HealthVisit_student", fields: [studentId], references: [id], onDelete: Restrict)
+  visitedAt        DateTime      @map("visited_at") @db.Timestamptz(3)
+  detailsEncrypted Bytes         @map("details_encrypted")
+  outcome          HealthOutcome
+  createdAt        DateTime      @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt        DateTime      @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(3)
+  createdBy        String?       @map("created_by") @db.Uuid
+  updatedBy        String?       @map("updated_by") @db.Uuid
+
+  @@index([studentId])
+  @@map("health_visits")
+}
+
+enum ComplaintCategory {
+  ACADEMIC
+  FACILITIES
+  FEES
+  TRANSPORT
+  STAFF_CONDUCT
+  SAFETY
+  OTHER
+}
+
+enum ComplaintStatus {
+  OPEN
+  IN_PROGRESS
+  RESOLVED
+  CLOSED
+}
+
+model Complaint {
+  complaintMessageComplaint ComplaintMessage[] @relation("ComplaintMessage_complaint")
+  id                        String             @id @default(dbgenerated("uuidv7()")) @db.Uuid
+  ticketNo                  String             @unique @map("ticket_no")
+  category                  ComplaintCategory
+  subject                   String
+  description               String
+  confidential              Boolean
+  status                    ComplaintStatus    @default(OPEN)
+  dueAt                     DateTime           @map("due_at") @db.Timestamptz(3)
+  escalatedAt               DateTime?          @map("escalated_at") @db.Timestamptz(3)
+  raisedByPersonId          String             @map("raised_by_person_id") @db.Uuid
+  raisedByPerson            Person             @relation("Complaint_raisedByPerson", fields: [raisedByPersonId], references: [id], onDelete: Restrict)
+  createdAt                 DateTime           @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt                 DateTime           @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(3)
+  createdBy                 String?            @map("created_by") @db.Uuid
+  updatedBy                 String?            @map("updated_by") @db.Uuid
+
+  @@index([status])
+  @@map("complaints")
+}
+
+model ComplaintMessage {
+  id          String    @id @default(dbgenerated("uuidv7()")) @db.Uuid
+  complaintId String    @map("complaint_id") @db.Uuid
+  complaint   Complaint @relation("ComplaintMessage_complaint", fields: [complaintId], references: [id], onDelete: Restrict)
+  body        String
+  internal    Boolean   @default(false)
+  fromStaff   Boolean   @map("from_staff")
+  createdAt   DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt   DateTime  @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(3)
+  createdBy   String?   @map("created_by") @db.Uuid
+  updatedBy   String?   @map("updated_by") @db.Uuid
+
+  @@map("complaint_messages")
+}
+
+enum IdCardKind {
+  STUDENT
+  STAFF
+}
+
+enum IdCardStatus {
+  ACTIVE
+  LOST
+  REVOKED
+}
+
+model IdCard {
+  id         String       @id @default(dbgenerated("uuidv7()")) @db.Uuid
+  personId   String       @map("person_id") @db.Uuid
+  person     Person       @relation("IdCard_person", fields: [personId], references: [id], onDelete: Restrict)
+  kind       IdCardKind
+  cardNo     String       @unique @map("card_no")
+  validUntil DateTime     @map("valid_until") @db.Date
+  status     IdCardStatus @default(ACTIVE)
+  createdAt  DateTime     @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt  DateTime     @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(3)
+  createdBy  String?      @map("created_by") @db.Uuid
+  updatedBy  String?      @map("updated_by") @db.Uuid
+
+  @@map("id_cards")
+}

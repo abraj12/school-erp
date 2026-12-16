@@ -13,25 +13,26 @@ enum ScanStatus {
 }
 
 model File {
+  staffDocumentFile    StaffDocument[]       @relation("StaffDocument_file")
   applicationDocuments ApplicationDocument[]
-  id             String         @id @default(dbgenerated("uuidv7()")) @db.Uuid
-  bucket         String
-  objectKey      String         @unique @map("object_key")
-  originalName   String         @map("original_name")
-  mimeType       String         @map("mime_type")
-  sizeBytes      BigInt         @map("size_bytes")
-  sha256         String         @default("")
-  classification Classification
-  scanStatus     ScanStatus     @default(PENDING) @map("scan_status")
-  retentionClass String         @default("default") @map("retention_class")
-  ownerType      String?        @map("owner_type")
-  ownerId        String?        @map("owner_id") @db.Uuid
-  linkedAt       DateTime?      @map("linked_at") @db.Timestamptz(3)
-  deleteAfter    DateTime?      @map("delete_after") @db.Date
-  createdAt      DateTime       @default(now()) @map("created_at") @db.Timestamptz(3)
-  updatedAt      DateTime       @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(3)
-  createdBy      String?        @map("created_by") @db.Uuid
-  updatedBy      String?        @map("updated_by") @db.Uuid
+  id                   String                @id @default(dbgenerated("uuidv7()")) @db.Uuid
+  bucket               String
+  objectKey            String                @unique @map("object_key")
+  originalName         String                @map("original_name")
+  mimeType             String                @map("mime_type")
+  sizeBytes            BigInt                @map("size_bytes")
+  sha256               String                @default("")
+  classification       Classification
+  scanStatus           ScanStatus            @default(PENDING) @map("scan_status")
+  retentionClass       String                @default("default") @map("retention_class")
+  ownerType            String?               @map("owner_type")
+  ownerId              String?               @map("owner_id") @db.Uuid
+  linkedAt             DateTime?             @map("linked_at") @db.Timestamptz(3)
+  deleteAfter          DateTime?             @map("delete_after") @db.Date
+  createdAt            DateTime              @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt            DateTime              @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(3)
+  createdBy            String?               @map("created_by") @db.Uuid
+  updatedBy            String?               @map("updated_by") @db.Uuid
 
   profiles         SchoolProfile[]
   photos           Person[]
@@ -55,17 +56,17 @@ enum DocumentAppliesTo {
 
 model DocumentType {
   applicationDocuments ApplicationDocument[]
-  id             String            @id @default(dbgenerated("uuidv7()")) @db.Uuid
-  key            String            @unique
-  name           String
-  appliesTo      DocumentAppliesTo @map("applies_to")
-  required       Boolean           @default(false)
-  hasExpiry      Boolean           @default(false) @map("has_expiry")
-  classification Classification
-  createdAt      DateTime          @default(now()) @map("created_at") @db.Timestamptz(3)
-  updatedAt      DateTime          @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(3)
-  createdBy      String?           @map("created_by") @db.Uuid
-  updatedBy      String?           @map("updated_by") @db.Uuid
+  id                   String                @id @default(dbgenerated("uuidv7()")) @db.Uuid
+  key                  String                @unique
+  name                 String
+  appliesTo            DocumentAppliesTo     @map("applies_to")
+  required             Boolean               @default(false)
+  hasExpiry            Boolean               @default(false) @map("has_expiry")
+  classification       Classification
+  createdAt            DateTime              @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt            DateTime              @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(3)
+  createdBy            String?               @map("created_by") @db.Uuid
+  updatedBy            String?               @map("updated_by") @db.Uuid
 
   personDocuments PersonDocument[]
 

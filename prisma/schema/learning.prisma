@@ -104,17 +104,17 @@ enum CertificateStatus {
 }
 
 model ClassSubject {
-  id String @id @default(dbgenerated("uuidv7()")) @db.Uuid
+  id             String       @id @default(dbgenerated("uuidv7()")) @db.Uuid
   academicYearId String       @map("academic_year_id") @db.Uuid
   academicYear   AcademicYear @relation(fields: [academicYearId], references: [id], onDelete: Restrict)
   classId        String       @map("class_id") @db.Uuid
   class          SchoolClass  @relation(fields: [classId], references: [id], onDelete: Restrict)
   subjectId      String       @map("subject_id") @db.Uuid
   subject        Subject      @relation(fields: [subjectId], references: [id], onDelete: Restrict)
-  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
-  updatedAt DateTime @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(3)
-  createdBy String?  @map("created_by") @db.Uuid
-  updatedBy String?  @map("updated_by") @db.Uuid
+  createdAt      DateTime     @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt      DateTime     @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(3)
+  createdBy      String?      @map("created_by") @db.Uuid
+  updatedBy      String?      @map("updated_by") @db.Uuid
 
   papers ExamPaper[]
 
@@ -125,15 +125,15 @@ model ClassSubject {
 }
 
 model PeriodTemplate {
-  id String @id @default(dbgenerated("uuidv7()")) @db.Uuid
+  id             String       @id @default(dbgenerated("uuidv7()")) @db.Uuid
   academicYearId String       @map("academic_year_id") @db.Uuid
   academicYear   AcademicYear @relation(fields: [academicYearId], references: [id], onDelete: Restrict)
   name           String
   days           Int[]
-  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
-  updatedAt DateTime @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(3)
-  createdBy String?  @map("created_by") @db.Uuid
-  updatedBy String?  @map("updated_by") @db.Uuid
+  createdAt      DateTime     @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt      DateTime     @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(3)
+  createdBy      String?      @map("created_by") @db.Uuid
+  updatedBy      String?      @map("updated_by") @db.Uuid
 
   periods    Period[]
   timetables Timetable[]
@@ -143,7 +143,7 @@ model PeriodTemplate {
 }
 
 model Period {
-  id String @id @default(dbgenerated("uuidv7()")) @db.Uuid
+  id               String         @id @default(dbgenerated("uuidv7()")) @db.Uuid
   periodTemplateId String         @map("period_template_id") @db.Uuid
   periodTemplate   PeriodTemplate @relation(fields: [periodTemplateId], references: [id], onDelete: Cascade)
   sequence         Int
@@ -158,7 +158,7 @@ model Period {
 }
 
 model Timetable {
-  id String @id @default(dbgenerated("uuidv7()")) @db.Uuid
+  id               String          @id @default(dbgenerated("uuidv7()")) @db.Uuid
   academicYearId   String          @map("academic_year_id") @db.Uuid
   academicYear     AcademicYear    @relation(fields: [academicYearId], references: [id], onDelete: Restrict)
   sectionId        String          @map("section_id") @db.Uuid
@@ -168,10 +168,10 @@ model Timetable {
   effectiveFrom    DateTime        @map("effective_from") @db.Date
   effectiveTo      DateTime?       @map("effective_to") @db.Date
   status           TimetableStatus @default(DRAFT)
-  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
-  updatedAt DateTime @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(3)
-  createdBy String?  @map("created_by") @db.Uuid
-  updatedBy String?  @map("updated_by") @db.Uuid
+  createdAt        DateTime        @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt        DateTime        @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(3)
+  createdBy        String?         @map("created_by") @db.Uuid
+  updatedBy        String?         @map("updated_by") @db.Uuid
 
   slots TimetableSlot[]
 
@@ -182,7 +182,7 @@ model Timetable {
 }
 
 model TimetableSlot {
-  id String @id @default(dbgenerated("uuidv7()")) @db.Uuid
+  id          String    @id @default(dbgenerated("uuidv7()")) @db.Uuid
   timetableId String    @map("timetable_id") @db.Uuid
   timetable   Timetable @relation(fields: [timetableId], references: [id], onDelete: Cascade)
   weekday     Int
@@ -206,7 +206,7 @@ model TimetableSlot {
 }
 
 model Substitution {
-  id String @id @default(dbgenerated("uuidv7()")) @db.Uuid
+  id                   String             @id @default(dbgenerated("uuidv7()")) @db.Uuid
   date                 DateTime           @db.Date
   timetableSlotId      String             @map("timetable_slot_id") @db.Uuid
   timetableSlot        TimetableSlot      @relation(fields: [timetableSlotId], references: [id], onDelete: Restrict)
@@ -216,10 +216,10 @@ model Substitution {
   substituteEmployee   Employee?          @relation("covers", fields: [substituteEmployeeId], references: [id], onDelete: Restrict)
   status               SubstitutionStatus @default(OPEN)
   reason               String
-  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
-  updatedAt DateTime @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(3)
-  createdBy String?  @map("created_by") @db.Uuid
-  updatedBy String?  @map("updated_by") @db.Uuid
+  createdAt            DateTime           @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt            DateTime           @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(3)
+  createdBy            String?            @map("created_by") @db.Uuid
+  updatedBy            String?            @map("updated_by") @db.Uuid
 
   @@index([date])
   @@index([timetableSlotId])
@@ -229,32 +229,32 @@ model Substitution {
 }
 
 model GradingScheme {
-  id String @id @default(dbgenerated("uuidv7()")) @db.Uuid
-  name  String      @unique
-  bands Json
+  id             String          @id @default(dbgenerated("uuidv7()")) @db.Uuid
+  name           String          @unique
+  bands          Json
   sessionConfigs SessionConfig[]
-  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
-  updatedAt DateTime @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(3)
-  createdBy String?  @map("created_by") @db.Uuid
-  updatedBy String?  @map("updated_by") @db.Uuid
+  createdAt      DateTime        @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt      DateTime        @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(3)
+  createdBy      String?         @map("created_by") @db.Uuid
+  updatedBy      String?         @map("updated_by") @db.Uuid
 
   @@map("grading_schemes")
 }
 
 model Exam {
-  id String @id @default(dbgenerated("uuidv7()")) @db.Uuid
-  academicYearId  String       @map("academic_year_id") @db.Uuid
-  academicYear    AcademicYear @relation(fields: [academicYearId], references: [id], onDelete: Restrict)
-  termId          String       @map("term_id") @db.Uuid
-  term            Term         @relation(fields: [termId], references: [id], onDelete: Restrict)
-  name            String
-  kind            ExamKind
-  weightPct       Int          @map("weight_pct")
-  status          ExamStatus   @default(DRAFT)
-  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
-  updatedAt DateTime @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(3)
-  createdBy String?  @map("created_by") @db.Uuid
-  updatedBy String?  @map("updated_by") @db.Uuid
+  id             String       @id @default(dbgenerated("uuidv7()")) @db.Uuid
+  academicYearId String       @map("academic_year_id") @db.Uuid
+  academicYear   AcademicYear @relation(fields: [academicYearId], references: [id], onDelete: Restrict)
+  termId         String       @map("term_id") @db.Uuid
+  term           Term         @relation(fields: [termId], references: [id], onDelete: Restrict)
+  name           String
+  kind           ExamKind
+  weightPct      Int          @map("weight_pct")
+  status         ExamStatus   @default(DRAFT)
+  createdAt      DateTime     @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt      DateTime     @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(3)
+  createdBy      String?      @map("created_by") @db.Uuid
+  updatedBy      String?      @map("updated_by") @db.Uuid
 
   papers ExamPaper[]
 
@@ -264,7 +264,7 @@ model Exam {
 }
 
 model ExamPaper {
-  id String @id @default(dbgenerated("uuidv7()")) @db.Uuid
+  id             String       @id @default(dbgenerated("uuidv7()")) @db.Uuid
   examId         String       @map("exam_id") @db.Uuid
   exam           Exam         @relation(fields: [examId], references: [id], onDelete: Restrict)
   classSubjectId String       @map("class_subject_id") @db.Uuid
@@ -274,10 +274,10 @@ model ExamPaper {
   durationMin    Int          @map("duration_min")
   maxMarks       Int          @map("max_marks")
   passMarks      Int          @map("pass_marks")
-  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
-  updatedAt DateTime @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(3)
-  createdBy String?  @map("created_by") @db.Uuid
-  updatedBy String?  @map("updated_by") @db.Uuid
+  createdAt      DateTime     @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt      DateTime     @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(3)
+  createdBy      String?      @map("created_by") @db.Uuid
+  updatedBy      String?      @map("updated_by") @db.Uuid
 
   marks Mark[]
 
@@ -287,7 +287,7 @@ model ExamPaper {
 }
 
 model Mark {
-  id String @id @default(dbgenerated("uuidv7()")) @db.Uuid
+  id             String     @id @default(dbgenerated("uuidv7()")) @db.Uuid
   examPaperId    String     @map("exam_paper_id") @db.Uuid
   examPaper      ExamPaper  @relation(fields: [examPaperId], references: [id], onDelete: Restrict)
   enrollmentId   String     @map("enrollment_id") @db.Uuid
@@ -296,10 +296,10 @@ model Mark {
   status         MarkStatus
   moderationNote String?    @map("moderation_note")
   revision       Int        @default(1)
-  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
-  updatedAt DateTime @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(3)
-  createdBy String?  @map("created_by") @db.Uuid
-  updatedBy String?  @map("updated_by") @db.Uuid
+  createdAt      DateTime   @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt      DateTime   @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(3)
+  createdBy      String?    @map("created_by") @db.Uuid
+  updatedBy      String?    @map("updated_by") @db.Uuid
 
   @@unique([examPaperId, enrollmentId])
   @@index([enrollmentId])
@@ -307,7 +307,7 @@ model Mark {
 }
 
 model ReportCard {
-  id String @id @default(dbgenerated("uuidv7()")) @db.Uuid
+  id           String           @id @default(dbgenerated("uuidv7()")) @db.Uuid
   enrollmentId String           @map("enrollment_id") @db.Uuid
   enrollment   Enrollment       @relation(fields: [enrollmentId], references: [id], onDelete: Restrict)
   termId       String?          @map("term_id") @db.Uuid
@@ -319,10 +319,10 @@ model ReportCard {
   status       ReportCardStatus @default(DRAFT)
   publishedAt  DateTime?        @map("published_at") @db.Timestamptz(3)
   verifyHash   String?          @unique @map("verify_hash")
-  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
-  updatedAt DateTime @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(3)
-  createdBy String?  @map("created_by") @db.Uuid
-  updatedBy String?  @map("updated_by") @db.Uuid
+  createdAt    DateTime         @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt    DateTime         @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(3)
+  createdBy    String?          @map("created_by") @db.Uuid
+  updatedBy    String?          @map("updated_by") @db.Uuid
 
   @@index([enrollmentId])
   @@index([termId])
@@ -331,7 +331,7 @@ model ReportCard {
 }
 
 model Homework {
-  id String @id @default(dbgenerated("uuidv7()")) @db.Uuid
+  id           String         @id @default(dbgenerated("uuidv7()")) @db.Uuid
   sectionId    String         @map("section_id") @db.Uuid
   section      Section        @relation(fields: [sectionId], references: [id], onDelete: Restrict)
   subjectId    String         @map("subject_id") @db.Uuid
@@ -343,10 +343,10 @@ model Homework {
   allowLate    Boolean        @default(false) @map("allow_late")
   online       Boolean        @default(false)
   status       HomeworkStatus @default(DRAFT)
-  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
-  updatedAt DateTime @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(3)
-  createdBy String?  @map("created_by") @db.Uuid
-  updatedBy String?  @map("updated_by") @db.Uuid
+  createdAt    DateTime       @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt    DateTime       @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(3)
+  createdBy    String?        @map("created_by") @db.Uuid
+  updatedBy    String?        @map("updated_by") @db.Uuid
 
   submissions HomeworkSubmission[]
 
@@ -356,7 +356,7 @@ model Homework {
 }
 
 model HomeworkSubmission {
-  id String @id @default(dbgenerated("uuidv7()")) @db.Uuid
+  id           String           @id @default(dbgenerated("uuidv7()")) @db.Uuid
   homeworkId   String           @map("homework_id") @db.Uuid
   homework     Homework         @relation(fields: [homeworkId], references: [id], onDelete: Restrict)
   enrollmentId String           @map("enrollment_id") @db.Uuid
@@ -378,7 +378,7 @@ model HomeworkSubmission {
 }
 
 model StudyMaterial {
-  id String @id @default(dbgenerated("uuidv7()")) @db.Uuid
+  id        String       @id @default(dbgenerated("uuidv7()")) @db.Uuid
   classId   String       @map("class_id") @db.Uuid
   class     SchoolClass  @relation(fields: [classId], references: [id], onDelete: Restrict)
   sectionId String?      @map("section_id") @db.Uuid
@@ -389,10 +389,10 @@ model StudyMaterial {
   title     String
   url       String
   published Boolean      @default(false)
-  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
-  updatedAt DateTime @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(3)
-  createdBy String?  @map("created_by") @db.Uuid
-  updatedBy String?  @map("updated_by") @db.Uuid
+  createdAt DateTime     @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt DateTime     @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(3)
+  createdBy String?      @map("created_by") @db.Uuid
+  updatedBy String?      @map("updated_by") @db.Uuid
 
   @@index([classId, published])
   @@index([sectionId])
@@ -401,16 +401,16 @@ model StudyMaterial {
 }
 
 model PromotionRun {
-  id String @id @default(dbgenerated("uuidv7()")) @db.Uuid
+  id         String          @id @default(dbgenerated("uuidv7()")) @db.Uuid
   fromYearId String          @map("from_year_id") @db.Uuid
   fromYear   AcademicYear    @relation("promotionFrom", fields: [fromYearId], references: [id], onDelete: Restrict)
   toYearId   String          @map("to_year_id") @db.Uuid
   toYear     AcademicYear    @relation("promotionTo", fields: [toYearId], references: [id], onDelete: Restrict)
   status     PromotionStatus @default(DRAFT)
-  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
-  updatedAt DateTime @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(3)
-  createdBy String?  @map("created_by") @db.Uuid
-  updatedBy String?  @map("updated_by") @db.Uuid
+  createdAt  DateTime        @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt  DateTime        @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(3)
+  createdBy  String?         @map("created_by") @db.Uuid
+  updatedBy  String?         @map("updated_by") @db.Uuid
 
   items PromotionItem[]
 
@@ -420,7 +420,7 @@ model PromotionRun {
 }
 
 model PromotionItem {
-  id String @id @default(dbgenerated("uuidv7()")) @db.Uuid
+  id              String           @id @default(dbgenerated("uuidv7()")) @db.Uuid
   promotionRunId  String           @map("promotion_run_id") @db.Uuid
   promotionRun    PromotionRun     @relation(fields: [promotionRunId], references: [id], onDelete: Cascade)
   enrollmentId    String           @map("enrollment_id") @db.Uuid
@@ -439,7 +439,7 @@ model PromotionItem {
 }
 
 model Certificate {
-  id String @id @default(dbgenerated("uuidv7()")) @db.Uuid
+  id            String            @id @default(dbgenerated("uuidv7()")) @db.Uuid
   certificateNo String            @unique @map("certificate_no")
   kind          CertificateKind
   studentId     String            @map("student_id") @db.Uuid
@@ -449,10 +449,10 @@ model Certificate {
   status        CertificateStatus @default(REQUESTED)
   verifyHash    String?           @unique @map("verify_hash")
   issuedOn      DateTime?         @map("issued_on") @db.Date
-  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
-  updatedAt DateTime @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(3)
-  createdBy String?  @map("created_by") @db.Uuid
-  updatedBy String?  @map("updated_by") @db.Uuid
+  createdAt     DateTime          @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt     DateTime          @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(3)
+  createdBy     String?           @map("created_by") @db.Uuid
+  updatedBy     String?           @map("updated_by") @db.Uuid
 
   @@index([studentId])
   @@index([status])
@@ -460,7 +460,7 @@ model Certificate {
 }
 
 model CalendarFeedToken {
-  id String @id @default(dbgenerated("uuidv7()")) @db.Uuid
+  id        String    @id @default(dbgenerated("uuidv7()")) @db.Uuid
   userId    String    @map("user_id") @db.Uuid
   tokenHash String    @unique @map("token_hash")
   revokedAt DateTime? @map("revoked_at") @db.Timestamptz(3)

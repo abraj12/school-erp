@@ -6,7 +6,7 @@ enum AnnouncementStatus {
 }
 
 model Announcement {
-  id String @id @default(dbgenerated("uuidv7()")) @db.Uuid
+  id          String             @id @default(dbgenerated("uuidv7()")) @db.Uuid
   title       String
   body        String
   audience    Json
@@ -14,10 +14,10 @@ model Announcement {
   publishAt   DateTime?          @map("publish_at") @db.Timestamptz(3)
   requiresAck Boolean            @default(false) @map("requires_ack")
   urgent      Boolean            @default(false)
-  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
-  updatedAt DateTime @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(3)
-  createdBy String?  @map("created_by") @db.Uuid
-  updatedBy String?  @map("updated_by") @db.Uuid
+  createdAt   DateTime           @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt   DateTime           @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(3)
+  createdBy   String?            @map("created_by") @db.Uuid
+  updatedBy   String?            @map("updated_by") @db.Uuid
 
   @@index([status])
   @@map("announcements")

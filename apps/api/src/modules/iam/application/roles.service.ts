@@ -8,18 +8,10 @@ import type { Scope } from '../../../generated/prisma/client.js';
 import { audit } from '../../audit/index.js';
 import { AccessService, today } from './access.service.js';
 import { assertAnotherAdminRemains } from './last-admin.js';
-import { SYSTEM_ROLES } from './roles.seed.js';
+import { needsMfa } from './roles.seed.js';
 
 type Grants = { permission: string; scope: Scope }[];
 
-/** What a person can already do with a password alone: the grants of the built-in roles without two-step sign-in. */
-const WITHOUT_MFA = new Set(
-  SYSTEM_ROLES.filter((r) => !r.mfa).flatMap((r) => [
-    ...(r.grants ?? []).map((k) => `${k}:ALL`),
-    ...(r.assigned ?? []).map((k) => `${k}:ASSIGNED`),
-  ]),
-);
-const needsMfa = (grants: Grants) => grants.some((g) => !WITHOUT_MFA.has(`${g.permission}:${g.scope}`));
 /** Holding any of these lets a person give themselves or others more access, so a second person approves the grant. */
 const NEEDS_SECOND_PERSON: ReadonlySet<string> = new Set(['roles.manage', 'roles.assign', 'users.manage']);
 
@@ -99,12 +91,15 @@ export class RolesService {
       if (role.key === 'SCHOOL_ADMIN') throw errors.forbidden();
       await this.assertHolds(actor, role.permissions.map((p) => p.permission.key));
     }
+    // An administrator may appoint a built-in role directly, or a new school could never get its second approver.
+    const canGrantAccess = role.permissions.some((p) => NEEDS_SECOND_PERSON.has(p.permission.key));
+    const needsApproval = role.key === 'SCHOOL_ADMIN' || (canGrantAccess && !(role.isSystem && actorAccess.roles.includes('SCHOOL_ADMIN')));
     const validFrom = today(this.clock);
     const validUntil = input.validUntil ? new Date(`${input.validUntil}T00:00:00Z`) : null;
     if (validUntil && validUntil < validFrom) throw errors.rule('INVALID_DATE', 'The end date cannot be in the past.');
     return this.db.$transaction(async (tx) => {
       const grant = await tx.userRole.create({
-        data: { userId, roleId: role.id, validFrom, validUntil, status: role.key === 'SCHOOL_ADMIN' || (!role.isSystem && role.permissions.some((p) => NEEDS_SECOND_PERSON.has(p.permission.key))) ? 'PENDING' : 'ACTIVE', createdBy: actor.userId },
+        data: { userId, roleId: role.id, validFrom, validUntil, status: needsApproval ? 'PENDING' : 'ACTIVE', createdBy: actor.userId },
         select: { id: true, status: true },
       });
       await audit(tx, actor, { action: 'role.granted', entityType: 'user', entityId: userId, after: { role: role.key, status: grant.status } });

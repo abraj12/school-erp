@@ -27,28 +27,28 @@ model CalendarEvent {
   affectsAttendance Boolean             @default(false) @map("affects_attendance")
   publishOnWebsite  Boolean             @default(false) @map("publish_on_website")
   status            CalendarEventStatus @default(DRAFT)
-  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
-  updatedAt DateTime @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(3)
-  createdBy String?  @map("created_by") @db.Uuid
-  updatedBy String?  @map("updated_by") @db.Uuid
+  createdAt         DateTime            @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt         DateTime            @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(3)
+  createdBy         String?             @map("created_by") @db.Uuid
+  updatedBy         String?             @map("updated_by") @db.Uuid
 
   @@index([academicYearId, kind, status])
   @@map("calendar_events")
 }
 
 model Term {
-  exams       Exam[]
-  reportCards ReportCard[]
+  exams          Exam[]
+  reportCards    ReportCard[]
   id             String       @id @default(dbgenerated("uuidv7()")) @db.Uuid
   academicYearId String       @map("academic_year_id") @db.Uuid
   academicYear   AcademicYear @relation(fields: [academicYearId], references: [id], onDelete: Restrict)
   name           String
   startsOn       DateTime     @map("starts_on") @db.Date
   endsOn         DateTime     @map("ends_on") @db.Date
-  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
-  updatedAt DateTime @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(3)
-  createdBy String?  @map("created_by") @db.Uuid
-  updatedBy String?  @map("updated_by") @db.Uuid
+  createdAt      DateTime     @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt      DateTime     @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(3)
+  createdBy      String?      @map("created_by") @db.Uuid
+  updatedBy      String?      @map("updated_by") @db.Uuid
 
   @@index([academicYearId])
   @@map("terms")

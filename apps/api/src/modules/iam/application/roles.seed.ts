@@ -17,19 +17,21 @@ const NOT_FOR_ADMIN: ReadonlySet<PermissionKey> = new Set([
   'cash_closings.verify', 'refunds.manage', 'ledger.read', 'ledger.manage', 'expenses.manage',
   // Marks belong to teachers and the examination office, and results to the Principal.
   'marks.enter', 'marks.moderate', 'report_cards.remarks', 'report_cards.publish', 'certificates.revoke',
+  // Salaries are between HR, the Accountant and the Principal.
+  'payroll.read', 'payroll.prepare', 'payroll.verify', 'payroll.post',
 ]);
 const staff: PermissionKey[] = ['expenses.submit', 'timetables.read', 'exams.read', 'school_documents.read', 'school.read', 'files.upload', 'academic_years.read', 'sections.read', 'departments.read', 'subjects.read', 'rooms.read', 'facility_bookings.request'];
 
 export const SYSTEM_ROLES: SystemRole[] = [
   { key: 'SCHOOL_ADMIN', name: 'School Administrator', mfa: true, grants: ALL_KEYS.filter((k) => !NOT_FOR_ADMIN.has(k) && k !== 'students.exit.override' && k !== 'applications.approve' && k !== 'applications.seats.override' && k !== 'attendance.mark' && k !== 'attendance.correct') },
-  { key: 'PRINCIPAL', name: 'Principal', mfa: true, grants: [...staff, 'users.read', 'roles.read', 'roles.assign', 'audit.read', 'academic_years.manage', 'students.read', 'guardians.read', 'students.status.change', 'students.exit.override', 'report_cards.read', 'report_cards.publish', 'homework.read', 'analytics.academic.read', 'academic_years.rollover', 'events.manage', 'certificates.read', 'certificates.revoke', 'fees.read', 'scholarships.read', 'scholarships.revoke', 'invoices.read', 'payments.read', 'cash_closings.verify', 'ledger.read', 'announcements.manage', 'notification_deliveries.read', 'session_config.manage', 'holidays.manage', 'enquiries.read', 'applications.read', 'applications.approve', 'applications.seats.override', 'admission_cycles.manage', 'employees.read', 'teaching_assignments.read', 'attendance.read', 'student_leave.read', 'settings.read', 'system.health.read'] },
-  { key: 'VICE_PRINCIPAL', name: 'Vice Principal', mfa: true, grants: [...staff, 'users.read', 'sections.manage', 'subjects.manage', 'timetables.manage', 'substitutions.manage', 'exams.manage', 'marks.moderate', 'report_cards.read', 'report_cards.manage', 'homework.read', 'analytics.academic.read', 'promotion.manage', 'events.manage', 'certificates.read', 'certificates.prepare', 'school_documents.manage', 'fees.read', 'scholarships.read', 'rooms.manage', 'facility_bookings.decide', 'announcements.manage', 'notification_deliveries.read', 'session_config.manage', 'holidays.manage', 'enquiries.read', 'applications.read', 'applications.approve', 'employees.read', 'teaching_assignments.read', 'teaching_assignments.manage', 'attendance.read', 'attendance.mark', 'attendance.correct', 'student_leave.read', 'student_leave.manage', 'students.read', 'guardians.read', 'enrollments.create', 'enrollments.section_change'] },
-  { key: 'ACCOUNTANT', name: 'Accountant', mfa: true, grants: [...staff, 'students.read', 'guardians.read', 'fees.read', 'fees.manage', 'scholarships.read', 'scholarships.propose', 'invoices.read', 'invoices.manage', 'payments.read', 'payments.collect', 'refunds.manage', 'ledger.read', 'ledger.manage', 'expenses.manage', 'reminders.manage'] },
+  { key: 'PRINCIPAL', name: 'Principal', mfa: true, grants: [...staff, 'users.read', 'roles.read', 'roles.assign', 'audit.read', 'academic_years.manage', 'students.read', 'guardians.read', 'students.status.change', 'students.exit.override', 'report_cards.read', 'report_cards.publish', 'homework.read', 'analytics.academic.read', 'academic_years.rollover', 'payroll.read', 'events.manage', 'certificates.read', 'certificates.revoke', 'fees.read', 'scholarships.read', 'scholarships.revoke', 'invoices.read', 'payments.read', 'cash_closings.verify', 'ledger.read', 'announcements.manage', 'notification_deliveries.read', 'session_config.manage', 'holidays.manage', 'enquiries.read', 'applications.read', 'applications.approve', 'applications.seats.override', 'admission_cycles.manage', 'employees.read', 'teaching_assignments.read', 'attendance.read', 'student_leave.read', 'settings.read', 'system.health.read'] },
+  { key: 'VICE_PRINCIPAL', name: 'Vice Principal', mfa: true, grants: [...staff, 'users.read', 'sections.manage', 'subjects.manage', 'timetables.manage', 'substitutions.manage', 'duties.manage', 'exams.manage', 'marks.moderate', 'report_cards.read', 'report_cards.manage', 'homework.read', 'analytics.academic.read', 'promotion.manage', 'events.manage', 'certificates.read', 'certificates.prepare', 'school_documents.manage', 'fees.read', 'scholarships.read', 'rooms.manage', 'facility_bookings.decide', 'announcements.manage', 'notification_deliveries.read', 'session_config.manage', 'holidays.manage', 'enquiries.read', 'applications.read', 'applications.approve', 'employees.read', 'teaching_assignments.read', 'teaching_assignments.manage', 'attendance.read', 'attendance.mark', 'attendance.correct', 'student_leave.read', 'student_leave.manage', 'students.read', 'guardians.read', 'enrollments.create', 'enrollments.section_change'] },
+  { key: 'ACCOUNTANT', name: 'Accountant', mfa: true, grants: [...staff, 'students.read', 'guardians.read', 'fees.read', 'fees.manage', 'scholarships.read', 'scholarships.propose', 'invoices.read', 'invoices.manage', 'payments.read', 'payments.collect', 'refunds.manage', 'ledger.read', 'ledger.manage', 'expenses.manage', 'reminders.manage', 'employees.read', 'payroll.read', 'payroll.verify', 'payroll.post'] },
   { key: 'ADMISSION_OFFICER', name: 'Admission Officer', mfa: true, grants: [...staff, 'students.read', 'students.create', 'students.update', 'certificates.read', 'certificates.prepare', 'fees.read', 'enquiries.read', 'enquiries.create', 'enquiries.manage', 'applications.read', 'applications.manage', 'applications.register', 'guardians.read', 'guardians.manage', 'enrollments.create', 'enrollments.section_change'] },
   { key: 'TEACHER', name: 'Teacher', grants: staff, assigned: ['attendance.read', 'attendance.mark', 'student_leave.read', 'student_leave.manage', 'marks.enter', 'report_cards.read', 'report_cards.remarks', 'homework.read', 'homework.manage', 'materials.manage', 'analytics.academic.read'] },
   { key: 'STUDENT', name: 'Student', grants: ['school.read'] },
   { key: 'PARENT', name: 'Parent / Guardian', grants: ['school.read'] },
-  { key: 'HR_MANAGER', name: 'HR Manager', mfa: true, grants: [...staff, 'departments.manage', 'employees.read', 'employees.manage'] },
+  { key: 'HR_MANAGER', name: 'HR Manager', mfa: true, grants: [...staff, 'departments.manage', 'employees.read', 'employees.manage', 'staff_attendance.manage', 'staff_leave.manage', 'duties.manage', 'recruitment.manage', 'staff_documents.manage', 'payroll.read', 'payroll.prepare'] },
   { key: 'LIBRARIAN', name: 'Librarian', grants: staff },
   { key: 'TRANSPORT_MANAGER', name: 'Transport Manager', grants: staff },
   { key: 'HOSTEL_WARDEN', name: 'Hostel Warden', grants: staff },
@@ -46,7 +48,16 @@ export const SYSTEM_ROLES: SystemRole[] = [
   { key: 'EXAM_COORDINATOR', name: 'Examination Coordinator', mfa: true, grants: [...staff, 'exams.manage', 'marks.moderate', 'report_cards.read', 'report_cards.manage'] },
 ];
 
-/** Idempotent. System roles always match the code; custom roles are never touched. */
+/** What a person can already do with a password alone: the grants of the built-in roles without two-step sign-in. */
+const WITHOUT_MFA = new Set(
+  SYSTEM_ROLES.filter((r) => !r.mfa).flatMap((r) => [
+    ...(r.grants ?? []).map((k) => `${k}:ALL`),
+    ...(r.assigned ?? []).map((k) => `${k}:ASSIGNED`),
+  ]),
+);
+export const needsMfa = (grants: { permission: string; scope: string }[]) => grants.some((g) => !WITHOUT_MFA.has(`${g.permission}:${g.scope}`));
+
+/** Idempotent. System roles always match the code; of a custom role, only whether it needs two-step sign-in is derived. */
 export async function syncSystemRoles(db: Db): Promise<void> {
   await db.$transaction(async (tx) => {
     for (const [key, description] of Object.entries(PERMISSIONS)) {
@@ -64,5 +75,12 @@ export async function syncSystemRoles(db: Db): Promise<void> {
         ],
       });
     }
+    // Only ever switched on here: roles made before the rule existed must not stay below it.
+    const custom = await tx.role.findMany({
+      where: { isSystem: false, mfaRequired: false },
+      select: { id: true, permissions: { select: { scope: true, permission: { select: { key: true } } } } },
+    });
+    const below = custom.filter((r) => needsMfa(r.permissions.map((p) => ({ permission: p.permission.key, scope: p.scope })))).map((r) => r.id);
+    if (below.length) await tx.role.updateMany({ where: { id: { in: below } }, data: { mfaRequired: true } });
   });
 }

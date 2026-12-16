@@ -26,25 +26,25 @@ enum AttendanceStatus {
 }
 
 model SessionConfig {
-  id String @id @default(dbgenerated("uuidv7()")) @db.Uuid
-  academicYearId String         @unique @map("academic_year_id") @db.Uuid
-  academicYear   AcademicYear   @relation(fields: [academicYearId], references: [id], onDelete: Restrict)
-  weeklyOff      Int[]          @default([0]) @map("weekly_off")
-  attendanceMode AttendanceMode @default(DAILY) @map("attendance_mode")
+  id              String         @id @default(dbgenerated("uuidv7()")) @db.Uuid
+  academicYearId  String         @unique @map("academic_year_id") @db.Uuid
+  academicYear    AcademicYear   @relation(fields: [academicYearId], references: [id], onDelete: Restrict)
+  weeklyOff       Int[]          @default([0]) @map("weekly_off")
+  attendanceMode  AttendanceMode @default(DAILY) @map("attendance_mode")
   /// How ON_LEAVE and EXCUSED days count towards the attendance percentage.
-  leaveTreatment LeaveTreatment @default(EXCLUDED) @map("leave_treatment")
+  leaveTreatment  LeaveTreatment @default(EXCLUDED) @map("leave_treatment")
   gradingSchemeId String?        @map("grading_scheme_id") @db.Uuid
   gradingScheme   GradingScheme? @relation(fields: [gradingSchemeId], references: [id], onDelete: Restrict)
-  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
-  updatedAt DateTime @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(3)
-  createdBy String?  @map("created_by") @db.Uuid
-  updatedBy String?  @map("updated_by") @db.Uuid
+  createdAt       DateTime       @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt       DateTime       @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(3)
+  createdBy       String?        @map("created_by") @db.Uuid
+  updatedBy       String?        @map("updated_by") @db.Uuid
 
   @@map("session_configs")
 }
 
 model AttendanceRegister {
-  id String @id @default(dbgenerated("uuidv7()")) @db.Uuid
+  id          String         @id @default(dbgenerated("uuidv7()")) @db.Uuid
   sectionId   String         @map("section_id") @db.Uuid
   section     Section        @relation(fields: [sectionId], references: [id], onDelete: Restrict)
   date        DateTime       @db.Date
@@ -52,10 +52,10 @@ model AttendanceRegister {
   submittedAt DateTime?      @map("submitted_at") @db.Timestamptz(3)
   /// Set when a holiday is declared over a date that already had a register.
   voidedAt    DateTime?      @map("voided_at") @db.Timestamptz(3)
-  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
-  updatedAt DateTime @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(3)
-  createdBy String?  @map("created_by") @db.Uuid
-  updatedBy String?  @map("updated_by") @db.Uuid
+  createdAt   DateTime       @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt   DateTime       @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(3)
+  createdBy   String?        @map("created_by") @db.Uuid
+  updatedBy   String?        @map("updated_by") @db.Uuid
 
   records AttendanceRecord[]
 
@@ -64,16 +64,16 @@ model AttendanceRegister {
 }
 
 model AttendanceRecord {
-  id String @id @default(dbgenerated("uuidv7()")) @db.Uuid
+  id           String             @id @default(dbgenerated("uuidv7()")) @db.Uuid
   registerId   String             @map("register_id") @db.Uuid
   register     AttendanceRegister @relation(fields: [registerId], references: [id], onDelete: Restrict)
   enrollmentId String             @map("enrollment_id") @db.Uuid
   enrollment   Enrollment         @relation(fields: [enrollmentId], references: [id], onDelete: Restrict)
   status       AttendanceStatus
-  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
-  updatedAt DateTime @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(3)
-  createdBy String?  @map("created_by") @db.Uuid
-  updatedBy String?  @map("updated_by") @db.Uuid
+  createdAt    DateTime           @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt    DateTime           @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(3)
+  createdBy    String?            @map("created_by") @db.Uuid
+  updatedBy    String?            @map("updated_by") @db.Uuid
 
   @@unique([registerId, enrollmentId])
   @@index([enrollmentId])
@@ -96,10 +96,10 @@ model StudentLeaveRequest {
   reason    String
   status    StudentLeaveStatus @default(PENDING)
   decidedBy String?            @map("decided_by") @db.Uuid
-  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
-  updatedAt DateTime @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(3)
-  createdBy String?  @map("created_by") @db.Uuid
-  updatedBy String?  @map("updated_by") @db.Uuid
+  createdAt DateTime           @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt DateTime           @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(3)
+  createdBy String?            @map("created_by") @db.Uuid
+  updatedBy String?            @map("updated_by") @db.Uuid
 
   @@index([studentId, status])
   @@map("student_leave_requests")

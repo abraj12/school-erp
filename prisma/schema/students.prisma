@@ -24,27 +24,30 @@ enum GuardianRelation {
 }
 
 model Student {
-  certificates Certificate[]
-  awards   ScholarshipAward[]
-  invoices Invoice[]
-  payments Payment[]
-  advances AdvanceMovement[]
-  feeOverrides FeeOverride[]
-  applications Application[]
-  id          String        @id @default(dbgenerated("uuidv7()")) @db.Uuid
-  personId    String        @unique @map("person_id") @db.Uuid
-  person      Person        @relation(fields: [personId], references: [id], onDelete: Restrict)
-  admissionNo String        @unique @map("admission_no")
-  admittedOn  DateTime      @map("admitted_on") @db.Date
-  status      StudentStatus @default(ACTIVE)
-  createdAt   DateTime      @default(now()) @map("created_at") @db.Timestamptz(3)
-  updatedAt   DateTime      @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(3)
-  createdBy   String?       @map("created_by") @db.Uuid
-  updatedBy   String?       @map("updated_by") @db.Uuid
+  gatePassStudent      GatePass[]         @relation("GatePass_student")
+  healthProfileStudent HealthProfile?     @relation("HealthProfile_student")
+  healthVisitStudent   HealthVisit[]      @relation("HealthVisit_student")
+  certificates         Certificate[]
+  awards               ScholarshipAward[]
+  invoices             Invoice[]
+  payments             Payment[]
+  advances             AdvanceMovement[]
+  feeOverrides         FeeOverride[]
+  applications         Application[]
+  id                   String             @id @default(dbgenerated("uuidv7()")) @db.Uuid
+  personId             String             @unique @map("person_id") @db.Uuid
+  person               Person             @relation(fields: [personId], references: [id], onDelete: Restrict)
+  admissionNo          String             @unique @map("admission_no")
+  admittedOn           DateTime           @map("admitted_on") @db.Date
+  status               StudentStatus      @default(ACTIVE)
+  createdAt            DateTime           @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt            DateTime           @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(3)
+  createdBy            String?            @map("created_by") @db.Uuid
+  updatedBy            String?            @map("updated_by") @db.Uuid
 
-  enrollments  Enrollment[]
-  statusEvents StudentStatusEvent[]
-  guardians    StudentGuardian[]
+  enrollments   Enrollment[]
+  statusEvents  StudentStatusEvent[]
+  guardians     StudentGuardian[]
   leaveRequests StudentLeaveRequest[]
 
   @@map("students")
@@ -55,21 +58,21 @@ model Enrollment {
   reportCards    ReportCard[]
   submissions    HomeworkSubmission[]
   promotionItems PromotionItem[]
-  id             String           @id @default(dbgenerated("uuidv7()")) @db.Uuid
-  studentId      String           @map("student_id") @db.Uuid
-  student        Student          @relation(fields: [studentId], references: [id], onDelete: Restrict)
-  academicYearId String           @map("academic_year_id") @db.Uuid
-  academicYear   AcademicYear     @relation(fields: [academicYearId], references: [id], onDelete: Restrict)
-  sectionId      String           @map("section_id") @db.Uuid
-  section        Section          @relation(fields: [sectionId], references: [id], onDelete: Restrict)
-  rollNo         Int?             @map("roll_no")
-  status         EnrollmentStatus @default(ACTIVE)
-  joinedOn       DateTime         @map("joined_on") @db.Date
-  leftOn         DateTime?        @map("left_on") @db.Date
-  createdAt      DateTime         @default(now()) @map("created_at") @db.Timestamptz(3)
-  updatedAt      DateTime         @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(3)
-  createdBy      String?          @map("created_by") @db.Uuid
-  updatedBy      String?          @map("updated_by") @db.Uuid
+  id             String               @id @default(dbgenerated("uuidv7()")) @db.Uuid
+  studentId      String               @map("student_id") @db.Uuid
+  student        Student              @relation(fields: [studentId], references: [id], onDelete: Restrict)
+  academicYearId String               @map("academic_year_id") @db.Uuid
+  academicYear   AcademicYear         @relation(fields: [academicYearId], references: [id], onDelete: Restrict)
+  sectionId      String               @map("section_id") @db.Uuid
+  section        Section              @relation(fields: [sectionId], references: [id], onDelete: Restrict)
+  rollNo         Int?                 @map("roll_no")
+  status         EnrollmentStatus     @default(ACTIVE)
+  joinedOn       DateTime             @map("joined_on") @db.Date
+  leftOn         DateTime?            @map("left_on") @db.Date
+  createdAt      DateTime             @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt      DateTime             @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(3)
+  createdBy      String?              @map("created_by") @db.Uuid
+  updatedBy      String?              @map("updated_by") @db.Uuid
 
   attendance AttendanceRecord[]
 
@@ -97,16 +100,17 @@ model StudentStatusEvent {
 }
 
 model Guardian {
-  payments Payment[]
-  consents Consent[]
-  id         String   @id @default(dbgenerated("uuidv7()")) @db.Uuid
-  personId   String   @unique @map("person_id") @db.Uuid
-  person     Person   @relation(fields: [personId], references: [id], onDelete: Restrict)
-  occupation String?
-  createdAt  DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
-  updatedAt  DateTime @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(3)
-  createdBy  String?  @map("created_by") @db.Uuid
-  updatedBy  String?  @map("updated_by") @db.Uuid
+  gatePassEscort GatePass[] @relation("GatePass_escort")
+  payments       Payment[]
+  consents       Consent[]
+  id             String     @id @default(dbgenerated("uuidv7()")) @db.Uuid
+  personId       String     @unique @map("person_id") @db.Uuid
+  person         Person     @relation(fields: [personId], references: [id], onDelete: Restrict)
+  occupation     String?
+  createdAt      DateTime   @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt      DateTime   @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(3)
+  createdBy      String?    @map("created_by") @db.Uuid
+  updatedBy      String?    @map("updated_by") @db.Uuid
 
   students StudentGuardian[]
 

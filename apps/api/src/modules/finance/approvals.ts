@@ -36,6 +36,8 @@ const CHAINS: Record<string, { role: string; upTo?: number }[]> = {
   PROMOTION: [{ role: 'PRINCIPAL' }],
   CERTIFICATE: [{ role: 'PRINCIPAL' }],
   SCHOOL_DOCUMENT: [{ role: 'PRINCIPAL' }],
+  JOB_OFFER: [{ role: 'PRINCIPAL' }],
+  PAYROLL: [{ role: 'PRINCIPAL' }],
   SCHOLARSHIP_AWARD: [{ role: 'PRINCIPAL' }, { role: 'VICE_PRINCIPAL' }],
   INVOICE_CANCEL: [{ role: 'PRINCIPAL' }],
   PAYMENT_REVERSAL: [{ role: 'PRINCIPAL' }],

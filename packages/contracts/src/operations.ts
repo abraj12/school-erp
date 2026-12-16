@@ -1,0 +1,170 @@
+import { z } from 'zod';
+
+const name = z.string().trim().min(1).max(150);
+const text = z.string().trim().min(3).max(2000);
+const date = z.iso.date();
+const month = z.string().regex(/^\d{4}-(0[1-9]|1[0-2])$/, 'Use a month such as 2027-06');
+const paise = z.int().min(0).max(1_000_000_000_00);
+const instant = z.iso.datetime({ offset: true });
+
+export const staffAttendanceStatuses = ['PRESENT', 'ABSENT', 'LATE', 'HALF_DAY', 'ON_LEAVE', 'ON_DUTY'] as const;
+const staffStatus = z.enum(staffAttendanceStatuses);
+export const staffAttendanceSchema = z.object({
+  date,
+  records: z.array(z.object({ employeeId: z.uuid(), status: staffStatus })).min(1).max(1000),
+});
+export const dateQuerySchema = z.object({ date });
+export const monthQuerySchema = z.object({ month });
+export const monthLockSchema = z.object({ month });
+export const regularisationSchema = z.object({ date, requested: staffStatus, reason: text });
+export const approveSchema = z.object({ approve: z.boolean() });
+
+export interface StaffAttendanceRow {
+  employeeId: string;
+  name: string;
+  status: (typeof staffAttendanceStatuses)[number] | null;
+}
+export interface RegularisationView {
+  id: string;
+  employee: string;
+  date: string;
+  requested: (typeof staffAttendanceStatuses)[number];
+  reason: string;
+}
+
+export const leaveTypeSchema = z.object({ code: z.string().trim().min(1).max(20), name, paid: z.boolean(), annualQuota: z.int().min(0).max(366) });
+export const staffLeaveSchema = z
+  .object({ leaveTypeId: z.uuid(), fromDate: date, toDate: date, halfDay: z.boolean().default(false), reason: text })
+  .refine((v) => v.toDate >= v.fromDate, { path: ['toDate'], message: 'The last day cannot be before the first.' })
+  .refine((v) => !v.halfDay || v.fromDate === v.toDate, { path: ['halfDay'], message: 'Half a day has to start and end on the same date.' })
+  .refine((v) => v.fromDate.slice(0, 4) === v.toDate.slice(0, 4), { path: ['toDate'], message: 'Ask separately for the days in each calendar year.' });
+
+export interface LeaveTypeView {
+  id: string;
+  code: string;
+  name: string;
+  paid: boolean;
+  annualQuota: number;
+}
+export interface StaffLeaveView {
+  id: string;
+  employee: string;
+  type: string;
+  fromDate: string;
+  toDate: string;
+  days: number;
+  reason: string;
+  status: 'PENDING' | 'APPROVED' | 'REJECTED' | 'CANCELLED';
+}
+export interface MyLeave {
+  balances: { id: string; code: string; name: string; remaining: number }[];
+  requests: StaffLeaveView[];
+}
+
+export const dutyKinds = ['GATE', 'BUS', 'EXAM', 'HOSTEL', 'CORRIDOR', 'EVENT', 'OTHER'] as const;
+export const dutySchema = z
+  .object({ employeeId: z.uuid(), duty: z.enum(dutyKinds), startsAt: instant, endsAt: instant, location: name.optional() })
+  .refine((v) => Date.parse(v.endsAt) > Date.parse(v.startsAt), { path: ['endsAt'], message: 'The duty must end after it starts.' });
+export interface DutyView {
+  id: string;
+  employee: string;
+  duty: (typeof dutyKinds)[number];
+  startsAt: string;
+  endsAt: string;
+  location: string | null;
+}
+
+export const jobOpeningSchema = z.object({ title: name, departmentId: z.uuid(), positions: z.int().min(1).max(500), description: text });
+export const jobApplicationSchema = z.object({ openingId: z.uuid(), firstName: name, lastName: name.optional(), email: z.email().optional(), phone: z.string().trim().min(6).max(20).optional() });
+/** OFFER_PENDING and OFFERED are reached through the offer endpoint and the Principal's decision, HIRED through hiring. */
+export const jobTransitionSchema = z.object({ to: z.enum(['SHORTLISTED', 'INTERVIEW', 'DEMO', 'ACCEPTED', 'REJECTED', 'WITHDRAWN']) });
+export const jobChecksSchema = z.object({ policeVerified: z.boolean(), qualificationsVerified: z.boolean() });
+export const hireSchema = z.object({
+  designation: name,
+  category: z.enum(['TEACHING', 'NON_TEACHING', 'SUPPORT']),
+  employment: z.enum(['PERMANENT', 'PROBATION', 'CONTRACT', 'PART_TIME']),
+  joinedOn: date,
+});
+export interface JobOpeningView {
+  id: string;
+  title: string;
+  department: string;
+  positions: number;
+  status: 'OPEN' | 'ON_HOLD' | 'FILLED' | 'CLOSED';
+}
+export interface JobApplicationView {
+  id: string;
+  opening: string;
+  departmentId: string;
+  name: string;
+  status: 'RECEIVED' | 'SHORTLISTED' | 'INTERVIEW' | 'DEMO' | 'OFFER_PENDING' | 'OFFERED' | 'ACCEPTED' | 'HIRED' | 'REJECTED' | 'WITHDRAWN';
+  policeVerified: boolean;
+  qualificationsVerified: boolean;
+}
+
+export const staffDocumentSchema = z.object({ kind: name, reference: name.optional(), expiresOn: date.optional() });
+export const verifySchema = z.object({ verified: z.boolean() });
+export interface StaffDocumentView {
+  id: string;
+  employee: string;
+  kind: string;
+  reference: string | null;
+  expiresOn: string | null;
+  status: 'PENDING' | 'VERIFIED' | 'REJECTED';
+}
+
+export const salaryComponentKinds = ['EARNING', 'DEDUCTION', 'EMPLOYER_CONTRIBUTION'] as const;
+export const salaryComponentSchema = z.object({ code: z.string().trim().min(1).max(30), name, kind: z.enum(salaryComponentKinds), prorated: z.boolean().default(true) });
+export const salaryStructureSchema = z.object({
+  effectiveFrom: date,
+  components: z
+    .array(z.object({ componentId: z.uuid(), amount: paise }))
+    .min(1)
+    .max(50)
+    .refine((c) => new Set(c.map((x) => x.componentId)).size === c.length, 'A component is listed twice.'),
+});
+export const bankAccountSchema = z.object({
+  holder: name,
+  accountNumber: z.string().trim().regex(/^\d{6,20}$/, 'An account number is 6 to 20 digits.'),
+  ifsc: z.string().trim().toUpperCase().regex(/^[A-Z]{4}0[A-Z0-9]{6}$/, 'Check the IFSC code. It looks like HDFC0001234.'),
+});
+export const payrollAdjustmentSchema = z.object({ employeeId: z.uuid(), componentId: z.uuid(), month, amount: paise.min(1), note: text });
+export const payrollRunSchema = z.object({ month });
+
+export interface SalaryComponentView {
+  id: string;
+  code: string;
+  name: string;
+  kind: (typeof salaryComponentKinds)[number];
+  prorated: boolean;
+}
+export interface SalaryStructureView {
+  effectiveFrom: string;
+  components: { componentId: string; amount: number }[];
+}
+export interface BankAccountView {
+  last4: string;
+  verified: boolean;
+}
+export type PayrollStatus = 'DRAFT' | 'PREPARED' | 'VERIFIED' | 'APPROVED' | 'POSTED' | 'PAID' | 'CANCELLED';
+export interface PayrollRunListItem {
+  id: string;
+  month: string;
+  status: PayrollStatus;
+}
+export interface PayslipView {
+  id: string;
+  employee: string;
+  month: string;
+  gross: number;
+  deductions: number;
+  employerCost: number;
+  net: number;
+  lopDays: number;
+  lines: { name: string; kind: (typeof salaryComponentKinds)[number]; amount: number }[];
+}
+export interface PayrollRunView extends PayrollRunListItem {
+  returnComment: string | null;
+  payslips: PayslipView[];
+  notInBankFile: string[];
+}
