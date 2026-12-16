@@ -4,10 +4,10 @@ Living record of what is actually built and verified. Update after every milesto
 
 ## Resume here
 
-- **Current phase:** Phases 1 to 7 have a working, tested first version. None is complete against its full spec (see Modules and Known gaps by phase). **The mobile app (M043) has not been written.** Phase 8 is next. The owner has asked for all phases to be built through before gap-filling starts.
-- **Last full run (17 Dec 2026, end of Phase 4):** lint clean, typecheck clean, unit 1/1, integration 979/979 (34 suites; two test-side fixes re-run on their own), e2e 59/59, `pnpm audit --prod --audit-level high` clean. The integration suite takes about 40 minutes on the development laptop; run single files while working.
+- **Current phase:** All phases (0 to 8) have been built through once. Each has a working, tested first version and **none is complete against its full spec**. **The mobile app (M043) has not been written.** Next is gap-filling: see Known gaps by phase, and [LAUNCH_STATUS.md](LAUNCH_STATUS.md) for what stands between this and real use.
+- **Last full run (17 Dec 2026, on the final code of all phases):** lint clean, typecheck clean, build clean, unit 1/1, integration 1,098/1,098 (37 suites), e2e 66/66, `pnpm audit --prod --audit-level high` clean. The integration suite takes about 45 minutes on the development laptop; run single files while working.
 - **Next tasks, in order:**
-  1. Phases 5 to 8 in doc 28 order, then the gaps.
+  1. Gap-filling. Before real student data: data import and student/guardian edit screens. Before real money: Razorpay test keys and the accountant's review.
   2. Before real student data is loaded: move student search off the query string (see Security issues), build data import (M001), and add student and guardian edit screens.
   3. Before real money is taken: the school accountant's review (doc 17, section 10) and a run against Razorpay test keys.
 - **How work is done here:** integration tests first in `apps/api/test/integration`, watch them fail, then schema + migration `phaseN_*`, contracts, module, screens, e2e in `apps/web/e2e`. Rebuild `@erp/contracts` after changing it. New tables with `created_by` end their migration with `SELECT add_actor_foreign_keys();`.
@@ -93,7 +93,7 @@ Notes:
 | 5 Transport and residential | First slice built and tested (47 integration tests, 3 end-to-end); gaps under Known gaps by phase |
 | 6 Learning and engagement | First slice built and tested (49 integration tests, 3 end-to-end); gaps under Known gaps by phase |
 | 7 Devices and AI | First slice built and tested against simulated devices (22 integration tests, 1 end-to-end). No real hardware, no AI provider |
-| 8 Hardening | Not started |
+| 8 Hardening | Done locally: backup-and-restore drill, secret scan, student search moved out of URLs. The rest of the checklist needs the school, hosting or an outside firm: see [LAUNCH_STATUS.md](LAUNCH_STATUS.md) |
 
 ## Modules
 
@@ -271,8 +271,8 @@ All under `/api/v1` except health.
 | Suite | Passing | Failing | Last run |
 |---|---|---|---|
 | API unit | 1 | 0 | 16 Dec 2026 |
-| API integration (PostgreSQL 18 + Valkey 8 + S3) | 979 | 0 | 17 Dec 2026 |
-| End-to-end (Playwright, real API + web + PostgreSQL; axe on the main screens of Phases 0-4) | 59 | 0 | 17 Dec 2026 |
+| API integration (PostgreSQL 18 + Valkey 8 + S3) | 1,098 | 0 | 17 Dec 2026 |
+| End-to-end (Playwright, real API + web + PostgreSQL; axe on the main screens of all phases) | 66 | 0 | 17 Dec 2026 |
 
 Run: `pnpm --filter @erp/api test`, `pnpm --filter @erp/api test:integration`, then `pnpm build` and `pnpm --filter @erp/web test:e2e`. Integration and e2e need Docker. Locally e2e uses the installed Microsoft Edge; CI uses Chromium.
 
@@ -294,7 +294,7 @@ Run: `pnpm --filter @erp/api test`, `pnpm --filter @erp/api test:integration`, t
 
 Open:
 
-- Student search is `GET /students?q=`, so a searched guardian phone number is in the request URL. Access logs on staging must redact the query string, or search should move to `POST` before real data is loaded.
+- Student search from the screens is now sent in the request body (`POST /students/search`). `GET /students?q=` still exists for API clients; access logs on staging should still redact query strings.
 - The public enquiry form is protected by a per-address rate limit and a honeypot field only. Add a CAPTCHA or equivalent before it is linked from the public website.
 
 Fixed during development:
@@ -330,9 +330,9 @@ Fixed during development:
 
 ## Remaining blockers
 
-- Two Phase 0 exit criteria need an AWS account: "an admin signs in with MFA **on staging**" and "a restore drill has passed once". They can be prepared locally but not marked passed.
+- "An admin signs in with MFA **on staging**" needs an AWS account. The restore drill has passed locally (see [runbooks/backup-and-restore.md](runbooks/backup-and-restore.md)); it has not been run against hosted infrastructure.
 - The mobile app needs test devices, a Firebase project and Apple Developer and Google Play accounts (OD-19).
-- The project folder is not a Git repository and has no GitHub remote, so GitHub Actions workflows can be written but not run.
+- The code is in Git with a remote at github.com/abraj12/school-erp (public).
 
 ## Documentation changes made during implementation
 
