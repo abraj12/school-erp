@@ -177,6 +177,8 @@ describe('roles', () => {
       grants: [{ permission: 'roles.read', scope: 'ALL' }],
     });
     expect(role.status).toBe(201);
+    // This test is about timing. That such a role requires two-step sign-in is covered in auth-hardening.test.ts.
+    await t.db.role.update({ where: { key: 'ROLE_VIEWER' }, data: { mfaRequired: false } });
     const grant = await admin.post(`/users/${teacherId}/roles`).send({ roleKey: 'ROLE_VIEWER' });
     expect(grant.status).toBe(201);
     expect((await teacher.get('/roles')).status).toBe(200);

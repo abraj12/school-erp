@@ -37,7 +37,7 @@ export function buildMessenger(config: Config): Messenger {
     if (!resend) throw new Error('Production needs RESEND_API_KEY and EMAIL_FROM to send email.');
     return resend;
   }
-  const capture = new CaptureMessenger(config.NODE_ENV !== 'test');
+  const capture = new CaptureMessenger(config.NODE_ENV === 'development');
   if (!resend) return capture;
   const allowed = new Set(config.EMAIL_ALLOWLIST.split(',').map((a) => a.trim().toLowerCase()).filter(Boolean));
   return {

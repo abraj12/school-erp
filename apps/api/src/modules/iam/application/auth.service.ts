@@ -146,6 +146,8 @@ export class AuthService {
     const row = await this.db.authToken.findUniqueOrThrow({ where: { tokenHash }, include: { user: true } });
     const u = row.user;
     if (u.status !== 'ACTIVE' || (u.lockedUntil && u.lockedUntil > this.clock.now())) throw errors.invalidCredentials();
+    // Per person, not per challenge: whoever knows the password can mint new challenges at will.
+    await this.limiter.hit(`mfa:${u.id}`, 10, WINDOW_MIN);
     const ok = factor.code
       ? await this.mfa.useTotp(u.id, factor.code)
       : await this.mfa.useRecoveryCode(u.id, factor.recoveryCode ?? '');
@@ -158,6 +160,7 @@ export class AuthService {
       data: { consumedAt: this.clock.now() },
     });
     if (consumed.count === 0) throw errors.invalidCredentials();
+    await this.limiter.clear(`mfa:${u.id}`);
     await this.record('SUCCESS', u.loginIdentifier, origin, u.id);
     return this.startSession(u.id, client, origin, true);
   }

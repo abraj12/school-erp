@@ -8,8 +8,20 @@ import type { Scope } from '../../../generated/prisma/client.js';
 import { audit } from '../../audit/index.js';
 import { AccessService, today } from './access.service.js';
 import { assertAnotherAdminRemains } from './last-admin.js';
+import { SYSTEM_ROLES } from './roles.seed.js';
 
 type Grants = { permission: string; scope: Scope }[];
+
+/** What a person can already do with a password alone: the grants of the built-in roles without two-step sign-in. */
+const WITHOUT_MFA = new Set(
+  SYSTEM_ROLES.filter((r) => !r.mfa).flatMap((r) => [
+    ...(r.grants ?? []).map((k) => `${k}:ALL`),
+    ...(r.assigned ?? []).map((k) => `${k}:ASSIGNED`),
+  ]),
+);
+const needsMfa = (grants: Grants) => grants.some((g) => !WITHOUT_MFA.has(`${g.permission}:${g.scope}`));
+/** Holding any of these lets a person give themselves or others more access, so a second person approves the grant. */
+const NEEDS_SECOND_PERSON: ReadonlySet<string> = new Set(['roles.manage', 'roles.assign', 'users.manage']);
 
 const view = {
   id: true,
@@ -58,7 +70,7 @@ export class RolesService {
     await this.assertHolds(actor, input.grants.map((g) => g.permission));
     return this.db.$transaction(async (tx) => {
       if (await tx.role.count({ where: { key: input.key } })) throw errors.conflict('ROLE_EXISTS', 'A role with this key already exists.');
-      const role = await tx.role.create({ data: { key: input.key, name: input.name, description: input.description, createdBy: actor.userId } });
+      const role = await tx.role.create({ data: { key: input.key, name: input.name, description: input.description, mfaRequired: needsMfa(input.grants), createdBy: actor.userId } });
       await this.writeGrants(tx, role.id, input.grants);
       await audit(tx, actor, { action: 'role.created', entityType: 'role', entityId: role.id, after: input });
       return tx.role.findUniqueOrThrow({ where: { id: role.id }, select: view });
@@ -71,7 +83,7 @@ export class RolesService {
       if (!before) throw errors.notFound();
       if (before.isSystem) throw errors.rule('SYSTEM_ROLE', 'Built-in roles cannot be edited. Create a custom role instead.');
       await this.assertHolds(actor, [...input.grants.map((g) => g.permission), ...before.permissions.map((p) => p.permission.key)]);
-      await tx.role.update({ where: { id }, data: { name: input.name, description: input.description, updatedBy: actor.userId } });
+      await tx.role.update({ where: { id }, data: { name: input.name, description: input.description, mfaRequired: needsMfa(input.grants), updatedBy: actor.userId } });
       await this.writeGrants(tx, id, input.grants);
       await audit(tx, actor, { action: 'role.updated', entityType: 'role', entityId: id, before, after: input });
       return tx.role.findUniqueOrThrow({ where: { id }, select: view });
@@ -92,7 +104,7 @@ export class RolesService {
     if (validUntil && validUntil < validFrom) throw errors.rule('INVALID_DATE', 'The end date cannot be in the past.');
     return this.db.$transaction(async (tx) => {
       const grant = await tx.userRole.create({
-        data: { userId, roleId: role.id, validFrom, validUntil, status: role.key === 'SCHOOL_ADMIN' ? 'PENDING' : 'ACTIVE', createdBy: actor.userId },
+        data: { userId, roleId: role.id, validFrom, validUntil, status: role.key === 'SCHOOL_ADMIN' || (!role.isSystem && role.permissions.some((p) => NEEDS_SECOND_PERSON.has(p.permission.key))) ? 'PENDING' : 'ACTIVE', createdBy: actor.userId },
         select: { id: true, status: true },
       });
       await audit(tx, actor, { action: 'role.granted', entityType: 'user', entityId: userId, after: { role: role.key, status: grant.status } });
