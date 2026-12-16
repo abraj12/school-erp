@@ -272,10 +272,10 @@ export interface WorkOrderView {
   assignee: string | null;
 }
 
-export const libraryPolicySchema = z
-  .object({ memberKind: z.enum(['STUDENT', 'EMPLOYEE']), maxLoans: z.int().min(1).max(100), loanDays: z.int().min(1).max(365), maxRenewals: z.int().min(0).max(20), finePerDay: paise, fineCap: paise, feeHeadId: z.uuid().optional() })
-  .refine((v) => v.memberKind === 'EMPLOYEE' || v.finePerDay === 0 || v.feeHeadId !== undefined, { path: ['feeHeadId'], message: 'Choose the fee head that late fines are invoiced under.' })
-  .refine((v) => v.memberKind === 'STUDENT' || v.finePerDay === 0, { path: ['finePerDay'], message: 'Fines are invoiced to students only. Leave this at 0 for staff.' });
+/** How many books and for how long. What a late book costs is set separately, by the Accountant. */
+export const libraryPolicySchema = z.object({ memberKind: z.enum(['STUDENT', 'EMPLOYEE']), maxLoans: z.int().min(1).max(100), loanDays: z.int().min(1).max(365), maxRenewals: z.int().min(0).max(20) });
+/** Late fines for students, in paise. The ceilings (Rs 100 a day, Rs 5,000 a book) exist to stop a mistyped figure reaching parents. */
+export const libraryFinesSchema = z.object({ finePerDay: z.int().min(0).max(10_000), fineCap: z.int().min(0).max(500_000), feeHeadId: z.uuid() });
 export interface LibraryPolicyView {
   memberKind: 'STUDENT' | 'EMPLOYEE';
   maxLoans: number;
@@ -306,4 +306,116 @@ export interface LoanView {
   borrower: string;
   dueOn: string;
   overdue: boolean;
+}
+
+export const visitSchema = z.object({ name, phone: z.string().trim().min(6).max(20), hostEmployeeId: z.uuid(), purpose: text });
+export const blockVisitorSchema = z.object({ blocked: z.boolean(), reason: text.optional() }).refine((v) => !v.blocked || v.reason, { path: ['reason'], message: 'Say why this person is being blocked.' });
+export interface VisitView {
+  id: string;
+  visitorId: string;
+  visitor: string;
+  host: string;
+  purpose: string;
+  status: 'PENDING_APPROVAL' | 'APPROVED' | 'DENIED' | 'CHECKED_IN' | 'CHECKED_OUT';
+}
+export interface PersonOption {
+  id: string;
+  name: string;
+}
+
+export const gatePassSchema = z
+  .object({ kind: z.enum(['STUDENT_EARLY_EXIT', 'STAFF_EXIT']), studentId: z.uuid().optional(), employeeId: z.uuid().optional(), escortId: z.uuid().optional(), reason: text, validFrom: instant, validUntil: instant })
+  .refine((v) => (v.kind === 'STUDENT_EARLY_EXIT') === (v.studentId !== undefined), { path: ['studentId'], message: 'Choose the student.' })
+  .refine((v) => (v.kind === 'STAFF_EXIT') === (v.employeeId !== undefined), { path: ['employeeId'], message: 'Choose the staff member.' })
+  .refine((v) => (v.kind === 'STUDENT_EARLY_EXIT') === (v.escortId !== undefined), { path: ['escortId'], message: 'Choose the guardian the child will leave with.' })
+  .refine((v) => Date.parse(v.validUntil) > Date.parse(v.validFrom), { path: ['validUntil'], message: 'The pass must end after it starts.' });
+export interface GatePassView {
+  id: string;
+  passNo: string;
+  kind: 'STUDENT_EARLY_EXIT' | 'STAFF_EXIT';
+  person: string;
+  escort: string | null;
+  reason: string;
+  validFrom: string;
+  validUntil: string;
+  status: 'REQUESTED' | 'APPROVED' | 'REJECTED' | 'USED_OUT' | 'RETURNED' | 'CANCELLED';
+}
+export interface GatePassOptions {
+  students: { id: string; name: string; guardians: PersonOption[] }[];
+  staff: PersonOption[];
+}
+
+export const incidentSchema = z.object({ occurredAt: instant, location: name, severity: z.enum(['LOW', 'MEDIUM', 'HIGH', 'CRITICAL']), description: text });
+export const incidentStatusSchema = z.object({ to: z.enum(['INVESTIGATING', 'RESOLVED', 'CLOSED']) });
+export interface IncidentView {
+  id: string;
+  incidentNo: string;
+  occurredAt: string;
+  location: string;
+  severity: 'LOW' | 'MEDIUM' | 'HIGH' | 'CRITICAL';
+  description: string;
+  status: 'OPEN' | 'INVESTIGATING' | 'RESOLVED' | 'CLOSED';
+}
+
+export const emergencyBroadcastSchema = z
+  .object({ title: name, body: text, toStaff: z.boolean(), toGuardians: z.boolean() })
+  .refine((v) => v.toStaff || v.toGuardians, { path: ['toStaff'], message: 'Choose who the alert goes to.' });
+export interface EmergencyBroadcastView {
+  id: string;
+  title: string;
+  body: string;
+  sentAt: string;
+  toStaff: boolean;
+  toGuardians: boolean;
+}
+
+const medical = z.string().trim().max(2000);
+export const healthProfileSchema = z.object({ bloodGroup: z.string().trim().max(10), allergies: medical, conditions: medical, medications: medical, emergencySummary: z.string().trim().max(500) });
+export type HealthProfileData = z.infer<typeof healthProfileSchema>;
+export const healthVisitSchema = z.object({ complaint: text, treatment: text, outcome: z.enum(['RETURNED_TO_CLASS', 'SENT_HOME', 'REFERRED', 'OBSERVATION']) });
+export const searchQuerySchema = z.object({ q: z.string().trim().min(2).max(100) });
+export interface HealthVisitView {
+  id: string;
+  visitedAt: string;
+  complaint: string;
+  treatment: string;
+  outcome: 'RETURNED_TO_CLASS' | 'SENT_HOME' | 'REFERRED' | 'OBSERVATION';
+}
+export interface HealthStudentOption {
+  id: string;
+  name: string;
+  admissionNo: string;
+}
+
+export const complaintCategories = ['ACADEMIC', 'FACILITIES', 'FEES', 'TRANSPORT', 'STAFF_CONDUCT', 'SAFETY', 'OTHER'] as const;
+export const complaintSchema = z.object({ category: z.enum(complaintCategories), subject: name, description: text, confidential: z.boolean().default(false) });
+export const complaintMessageSchema = z.object({ body: text, internal: z.boolean().default(false) });
+export const complaintReplySchema = z.object({ body: text });
+export const complaintStatusSchema = z.object({ to: z.enum(['IN_PROGRESS', 'RESOLVED', 'CLOSED']) });
+export interface ComplaintListItem {
+  id: string;
+  ticketNo: string;
+  category: (typeof complaintCategories)[number];
+  subject: string;
+  status: 'OPEN' | 'IN_PROGRESS' | 'RESOLVED' | 'CLOSED';
+  confidential: boolean;
+  overdue: boolean;
+}
+export interface ComplaintView extends ComplaintListItem {
+  description: string;
+  messages: { id: string; body: string; internal: boolean; fromStaff: boolean; at: string }[];
+}
+
+export const issueIdCardsSchema = z
+  .object({ kind: z.enum(['STUDENT', 'STAFF']), sectionId: z.uuid().optional(), validUntil: date })
+  .refine((v) => (v.kind === 'STUDENT') === (v.sectionId !== undefined), { path: ['sectionId'], message: 'Choose a class for student cards.' });
+export const idCardStatusSchema = z.object({ to: z.enum(['LOST', 'REVOKED']) });
+export const idCardPrintQuerySchema = z.object({ kind: z.enum(['STUDENT', 'STAFF']) });
+export interface IdCardView {
+  id: string;
+  cardNo: string;
+  kind: 'STUDENT' | 'STAFF';
+  name: string;
+  validUntil: string;
+  status: 'ACTIVE' | 'LOST' | 'REVOKED';
 }

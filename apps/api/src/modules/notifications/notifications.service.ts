@@ -259,6 +259,34 @@ export class NotificationsService {
     }
   }
 
+  /** Tells a child's guardians that the child has left school on an early-exit pass. */
+  async gatePassUsed(gatePassId: string): Promise<void> {
+    const g = await this.db.gatePass.findFirst({
+      where: { id: gatePassId, status: 'USED_OUT', studentId: { not: null } },
+      include: { student: { include: { person: true, guardians: { where: { OR: [{ isPrimary: true }, { portalAccess: true }] }, include: { guardian: true } } } }, escort: { include: { person: true } } },
+    });
+    if (!g?.student) return;
+    const name = g.student.person.firstName;
+    const at = new Intl.DateTimeFormat('en-IN', { timeStyle: 'short', timeZone: 'Asia/Kolkata' }).format(g.outAt ?? new Date());
+    for (const link of g.student.guardians) {
+      const personId = link.guardian.personId;
+      await this.notify({
+        eventKey: 'gate_pass.used', personId, dedupeKey: `gate_pass.used:${g.id}:${personId}`, studentId: g.student.id, channels: ['EMAIL', 'SMS'],
+        title: `${name} has left school`,
+        body: `${name} left school at ${at}${g.escort ? ` with ${g.escort.person.firstName}` : ''}, on pass ${g.passNo}. If you did not expect this, call the school now.`,
+      });
+    }
+  }
+
+  async emergencyBroadcast(id: string): Promise<void> {
+    const b = await this.db.emergencyBroadcast.findUnique({ where: { id } });
+    if (!b) return;
+    const audience = { ...(b.toStaff ? { staff: true } : {}), ...(b.toGuardians ? { guardians: { all: true } } : {}) };
+    for (const personId of await resolveAudience(this.db, audience as unknown as Audience)) {
+      await this.notify({ eventKey: 'emergency', personId, dedupeKey: `emergency:${id}:${personId}`, title: b.title, body: b.body, channels: ['EMAIL', 'SMS'] });
+    }
+  }
+
   async announcementPublished(id: string): Promise<void> {
     const a = await this.db.announcement.findFirst({ where: { id, status: 'PUBLISHED' } });
     if (!a) return;

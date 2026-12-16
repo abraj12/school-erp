@@ -1,6 +1,6 @@
 import { Body, Controller, Get, HttpCode, Inject, Injectable, Param, ParseUUIDPipe, Post, Put } from '@nestjs/common';
 import {
-  bookCopySchema, bookTitleSchema, issueBookSchema, libraryPolicySchema, returnBookSchema,
+  bookCopySchema, bookTitleSchema, issueBookSchema, libraryFinesSchema, libraryPolicySchema, returnBookSchema,
   type BookTitleView, type LibraryPolicyView, type LoanView,
 } from '@erp/contracts';
 import type { z } from 'zod';
@@ -38,12 +38,22 @@ export class Library {
   }
 
   async setPolicy(input: In<typeof libraryPolicySchema>, actor: Actor) {
-    if (input.feeHeadId && !(await this.db.feeHead.count({ where: { id: input.feeHeadId, archivedAt: null } }))) throw errors.notFound();
-    const data = { ...input, feeHeadId: input.feeHeadId ?? null };
     return this.db.$transaction(async (tx) => {
-      await tx.libraryPolicy.upsert({ where: { memberKind: input.memberKind }, create: { ...data, createdBy: actor.userId }, update: { ...data, updatedBy: actor.userId } });
-      await audit(tx, actor, { action: 'library_policy.set', entityType: 'library_policy', entityId: actor.userId!, after: input });
+      const before = await tx.libraryPolicy.findUnique({ where: { memberKind: input.memberKind }, select: { maxLoans: true, loanDays: true, maxRenewals: true } });
+      const p = await tx.libraryPolicy.upsert({ where: { memberKind: input.memberKind }, create: { ...input, finePerDay: 0, fineCap: 0, createdBy: actor.userId }, update: { ...input, updatedBy: actor.userId } });
+      await audit(tx, actor, { action: 'library_policy.set', entityType: 'library_policy', entityId: p.id, ...(before ? { before } : {}), after: input });
       return { memberKind: input.memberKind };
+    });
+  }
+
+  async setFines(input: In<typeof libraryFinesSchema>, actor: Actor) {
+    if (!(await this.db.feeHead.count({ where: { id: input.feeHeadId, archivedAt: null } }))) throw errors.notFound();
+    return this.db.$transaction(async (tx) => {
+      const before = await tx.libraryPolicy.findUnique({ where: { memberKind: 'STUDENT' } });
+      if (!before) throw errors.rule('POLICY_MISSING', 'Ask the librarian to set how many books students may borrow first.');
+      await tx.libraryPolicy.update({ where: { id: before.id }, data: { ...input, updatedBy: actor.userId } });
+      await audit(tx, actor, { action: 'library_fines.set', entityType: 'library_policy', entityId: before.id, before: { finePerDay: Number(before.finePerDay), fineCap: Number(before.fineCap), feeHeadId: before.feeHeadId }, after: input });
+      return { memberKind: 'STUDENT' as const };
     });
   }
 
@@ -130,6 +140,7 @@ export class Library {
           studentId: enrollment.studentId, academicYearId: enrollment.academicYearId, periodKey: 'library-fine', dueDate: addDays(today, 14),
           lines: [{ feeHeadId: policy.feeHeadId, amount: fine, description: `Library fine: ${copy.title.title}, ${daysLate} ${daysLate === 1 ? 'day' : 'days'} late`, kind: 'CHARGE', sourceKey: `loan:${loan.id}` }],
         }, actor)).id;
+        await audit(tx, actor, { action: 'loan.fine_invoiced', entityType: 'loan', entityId: loan.id, after: { invoiceId, fine, daysLate } });
       }
       await tx.loan.update({ where: { id: loan.id }, data: { returnedOn: new Date(today), fine, fineInvoiceId: invoiceId, updatedBy: actor.userId } });
       await tx.bookCopy.update({ where: { id: copy.id }, data: { status: input.condition === 'OK' ? 'AVAILABLE' : input.condition, updatedBy: actor.userId } });
@@ -186,6 +197,12 @@ export class LibraryController {
   @Put('library/policies')
   setPolicy(@Body(new Valid(libraryPolicySchema)) b: In<typeof libraryPolicySchema>, @CurrentActor() actor: Actor) {
     return this.library.setPolicy(b, actor);
+  }
+
+  @RequirePermission('fees.manage')
+  @Put('library/fines')
+  setFines(@Body(new Valid(libraryFinesSchema)) b: In<typeof libraryFinesSchema>, @CurrentActor() actor: Actor) {
+    return this.library.setFines(b, actor);
   }
 
   @RequirePermission('library.manage')

@@ -4,6 +4,7 @@ import { buildSchool, day, ok, today, type School } from '../support/school.js';
 let t: Ctx;
 let s: School;
 let lib: Client;
+let accountant: Client;
 let admissionNo: string;
 let feeHeadId: string;
 let titleId: string;
@@ -16,11 +17,14 @@ beforeEach(async () => {
   s = await buildSchool(t);
   await t.createUser('library@school.test', ['LIBRARIAN']);
   lib = await signIn(t, 'library@school.test');
+  await t.createUser('accounts@school.test', ['ACCOUNTANT']);
+  accountant = await signIn(t, 'accounts@school.test');
   admissionNo = (await t.db.student.findUniqueOrThrow({ where: { id: s.kiran } })).admissionNo;
   const account = await t.db.ledgerAccount.create({ data: { code: 'LIBRARY_FINES', name: 'Library fines', type: 'INCOME' } });
   feeHeadId = (await t.db.feeHead.create({ data: { code: 'LIB_FINE', name: 'Library fine', kind: 'OTHER', ledgerAccountId: account.id } })).id;
-  ok(await lib.put('/library/policies').send({ memberKind: 'STUDENT', maxLoans: 2, loanDays: 14, maxRenewals: 1, finePerDay: 200, fineCap: 5_000, feeHeadId }));
-  ok(await lib.put('/library/policies').send({ memberKind: 'EMPLOYEE', maxLoans: 5, loanDays: 30, maxRenewals: 2, finePerDay: 0, fineCap: 0 }));
+  ok(await lib.put('/library/policies').send({ memberKind: 'STUDENT', maxLoans: 2, loanDays: 14, maxRenewals: 1 }));
+  ok(await accountant.put('/library/fines').send({ finePerDay: 200, fineCap: 5_000, feeHeadId }));
+  ok(await lib.put('/library/policies').send({ memberKind: 'EMPLOYEE', maxLoans: 5, loanDays: 30, maxRenewals: 2 }));
   titleId = ok(await lib.post('/library/titles').send({ title: 'Malgudi Days', authors: 'R. K. Narayan', category: 'Fiction' })).id;
   for (const accessionNo of ['B001', 'B002', 'B003']) ok(await lib.post(`/library/titles/${titleId}/copies`).send({ accessionNo }));
 });
@@ -131,6 +135,35 @@ describe('getting it back', () => {
     await t.db.enrollment.deleteMany({ where: { studentId: s.kiran } });
     expect((await giveBack()).status).toBe(422);
     expect(await t.db.loan.count({ where: { returnedOn: null } })).toBe(1);
+  });
+});
+
+describe('who decides what a late book costs', () => {
+  const set = (c: Client, over: object = {}) => c.put('/library/fines').send({ finePerDay: 500, fineCap: 10_000, feeHeadId, ...over });
+
+  test('the Accountant does', async () => {
+    expect((await set(accountant)).status).toBe(200);
+  });
+
+  test('the librarian does not', async () => {
+    expect((await set(lib)).status).toBe(403);
+  });
+
+  test('nor can the librarian slip an amount in with the lending rules', async () => {
+    ok(await lib.put('/library/policies').send({ memberKind: 'STUDENT', maxLoans: 2, loanDays: 14, maxRenewals: 1, finePerDay: 9_999_999, fineCap: 9_999_999 }));
+    expect((await t.db.libraryPolicy.findUniqueOrThrow({ where: { memberKind: 'STUDENT' } })).finePerDay).toBe(200n);
+  });
+
+  test('an implausible amount is refused even from the Accountant', async () => {
+    expect((await set(accountant, { finePerDay: 1_000_000 })).status).toBe(400);
+    expect((await set(accountant, { fineCap: 100_000_000 })).status).toBe(400);
+  });
+
+  test('every fine that is invoiced is in the audit log', async () => {
+    ok(await issue());
+    await overdueBy(7);
+    ok(await giveBack());
+    expect(await t.db.auditEvent.count({ where: { action: 'loan.fine_invoiced' } })).toBe(1);
   });
 });
 
