@@ -49,6 +49,19 @@ describe('staff attendance', () => {
     expect((await hr.post('/staff-month-locks').send({ month: day(0).slice(0, 7) })).body.error.code).toBe('MONTH_NOT_OVER');
   });
 
+  test('HR cannot record their own attendance, which decides their own pay', async () => {
+    const user = await t.db.user.findFirstOrThrow({ where: { loginIdentifier: 'hr@school.test' } });
+    const dept = await t.db.department.findFirstOrThrow();
+    const own = await t.db.employee.create({ data: { personId: user.personId, employeeCode: 'EMP-HR', departmentId: dept.id, designation: 'HR', category: 'NON_TEACHING', employment: 'PERMANENT', joinedOn: new Date(day(-500)) } });
+    const res = await hr.put('/staff-attendance').send({ date: on(10), records: [{ employeeId: own.id, status: 'PRESENT' }] });
+    expect(res.body.error.code).toBe('SELF_APPROVAL');
+  });
+
+  test('a day of approved leave is not overwritten from the register', async () => {
+    await t.db.staffAttendance.create({ data: { employeeId: s.meeraId, date: new Date(on(10)), status: 'ON_LEAVE', source: 'LEAVE' } });
+    expect((await mark('PRESENT')).body.error.code).toBe('ON_APPROVED_LEAVE');
+  });
+
   describe('asking for a correction', () => {
     const ask = () => s.meera.post('/me/regularisations').send({ date: on(10), requested: 'ON_DUTY', reason: 'I was at the district science fair' });
     beforeEach(async () => {

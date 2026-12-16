@@ -168,3 +168,106 @@ export interface PayrollRunView extends PayrollRunListItem {
   payslips: PayslipView[];
   notInBankFile: string[];
 }
+
+export const vendorSchema = z.object({ code: z.string().trim().min(1).max(30), name, gstin: z.string().trim().max(20).optional(), phone: z.string().trim().max(20).optional(), email: z.email().optional() });
+export const vendorStatusSchema = z.object({ blocked: z.boolean(), reason: text.optional() }).refine((v) => !v.blocked || v.reason, { path: ['reason'], message: 'Say why the vendor is being blocked.' });
+export interface VendorView {
+  id: string;
+  code: string;
+  name: string;
+  status: 'ACTIVE' | 'BLOCKED';
+  bankLast4: string | null;
+  bankConfirmed: boolean;
+}
+
+export const inventoryItemSchema = z.object({ sku: z.string().trim().min(1).max(50), name, unit: z.string().trim().min(1).max(30), kind: z.enum(['CONSUMABLE', 'ASSET']), reorderLevel: z.int().min(0).default(0) });
+export interface InventoryItemView {
+  id: string;
+  sku: string;
+  name: string;
+  unit: string;
+  kind: 'CONSUMABLE' | 'ASSET';
+  reorderLevel: number;
+  onHand: number;
+  low: boolean;
+}
+
+export const requisitionSchema = z.object({
+  items: z.array(z.object({ description: name, quantity: z.int().min(1).max(1_000_000) })).min(1).max(100),
+  justification: text,
+});
+export interface RequisitionView {
+  id: string;
+  reqNo: string;
+  items: { description: string; quantity: number }[];
+  justification: string;
+  status: 'SUBMITTED' | 'APPROVED' | 'REJECTED' | 'ORDERED' | 'CANCELLED';
+}
+
+export const purchaseOrderSchema = z.object({
+  vendorId: z.uuid(),
+  requisitionId: z.uuid().optional(),
+  lines: z.array(z.object({ itemId: z.uuid(), quantity: z.int().min(1).max(1_000_000), unitPrice: paise })).min(1).max(100),
+});
+export const goodsReceiptSchema = z.object({
+  receivedOn: date,
+  lines: z
+    .array(z.object({ orderLineId: z.uuid(), accepted: z.int().min(0), rejected: z.int().min(0).default(0) }))
+    .min(1)
+    .max(100)
+    .refine((ls) => new Set(ls.map((l) => l.orderLineId)).size === ls.length, 'An order line is listed twice.')
+    .refine((ls) => ls.some((l) => l.accepted + l.rejected > 0), 'Enter how many arrived.'),
+});
+export const closeOrderSchema = z.object({ reason: text });
+export const vendorBillSchema = z.object({ billNo: name, amount: paise.min(1), billedOn: date, kind: z.enum(['SUPPLIES', 'ASSETS']) });
+export type PurchaseOrderStatus = 'PENDING_APPROVAL' | 'DRAFT' | 'APPROVED' | 'PARTIALLY_RECEIVED' | 'RECEIVED' | 'CLOSED' | 'CANCELLED';
+export interface PurchaseOrderListItem {
+  id: string;
+  poNo: string;
+  vendor: string;
+  total: number;
+  status: PurchaseOrderStatus;
+}
+export interface PurchaseOrderView extends PurchaseOrderListItem {
+  lines: { id: string; item: string; unit: string; quantity: number; received: number; unitPrice: number }[];
+}
+export interface VendorBillView {
+  id: string;
+  billNo: string;
+  vendor: string;
+  poNo: string;
+  amount: number;
+  status: 'MATCHED' | 'HELD' | 'REJECTED' | 'PAID';
+}
+
+export const itemRequestSchema = z.object({ itemId: z.uuid(), quantity: z.int().min(1).max(1_000_000), purpose: text });
+export interface ItemRequestView {
+  id: string;
+  item: string;
+  unit: string;
+  quantity: number;
+  purpose: string;
+}
+
+export const assignAssetSchema = z
+  .object({ employeeId: z.uuid().optional(), roomId: z.uuid().optional() })
+  .refine((v) => (v.employeeId === undefined) !== (v.roomId === undefined), 'Choose either a person or a room.');
+export interface AssetView {
+  id: string;
+  assetTag: string;
+  item: string;
+  status: 'IN_STORE' | 'ASSIGNED' | 'IN_REPAIR' | 'LOST' | 'DISPOSED';
+  holder: string | null;
+}
+
+export const workOrderSchema = z.object({ description: text, priority: z.enum(['LOW', 'NORMAL', 'HIGH', 'EMERGENCY']).default('NORMAL'), roomId: z.uuid().optional(), assetId: z.uuid().optional() });
+export const assignWorkSchema = z.object({ employeeId: z.uuid() });
+export const workProgressSchema = z.object({ to: z.enum(['IN_PROGRESS', 'WAITING', 'DONE']), note: text });
+export interface WorkOrderView {
+  id: string;
+  woNo: string;
+  description: string;
+  priority: 'LOW' | 'NORMAL' | 'HIGH' | 'EMERGENCY';
+  status: 'OPEN' | 'ASSIGNED' | 'IN_PROGRESS' | 'WAITING' | 'DONE' | 'VERIFIED' | 'CANCELLED';
+  assignee: string | null;
+}

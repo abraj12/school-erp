@@ -93,6 +93,14 @@ export class StaffService {
       const e = await tx.employee.findUnique({ where: { id }, include: { person: { include: { user: true } } } });
       if (!e) throw errors.notFound();
       if (e.status === 'EXITED') throw errors.rule('INVALID_TRANSITION', 'This employee has already left.');
+      const [held, loans] = [
+        await tx.assetAssignment.findMany({ where: { employeeId: id, returnedOn: null }, include: { asset: { include: { item: true } } }, take: 10 }),
+        await tx.loan.findMany({ where: { borrowerId: e.personId, returnedOn: null }, include: { copy: { include: { title: true } } }, take: 10 }),
+      ];
+      if (held.length || loans.length) {
+        const things = [...held.map((h) => `${h.asset.item.name} (${h.asset.assetTag})`), ...loans.map((l) => `${l.copy.title.title} (library)`)];
+        throw errors.rule('EXIT_BLOCKED', `This person still has school property: ${things.join(', ')}. Record its return first.`);
+      }
       const user = e.person.user;
       const now = this.clock.now();
       if (user) {

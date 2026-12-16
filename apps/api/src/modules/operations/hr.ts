@@ -54,13 +54,16 @@ export class StaffTime {
     return rows.map((e) => ({ employeeId: e.id, name: fullName(e.person), status: e.staffAttendanceEmployee[0]?.status ?? null }));
   }
 
-  async record(input: In<typeof staffAttendanceSchema>, actor: Actor) {
+  async record(input: In<typeof staffAttendanceSchema>, auth: AuthContext, actor: Actor) {
     if (input.date > this.today()) throw errors.rule('DATE_IN_FUTURE', 'Attendance cannot be recorded for a day that has not happened yet.');
     return this.db.$transaction(async (tx) => {
       await assertMonthOpen(tx, input.date);
       const date = new Date(input.date);
       for (const r of input.records) {
-        if (!(await tx.employee.count({ where: { id: r.employeeId } }))) throw errors.notFound();
+        const employee = await tx.employee.findUnique({ where: { id: r.employeeId }, select: { personId: true } });
+        if (!employee) throw errors.notFound();
+        if (employee.personId === auth.personId) throw errors.rule('SELF_APPROVAL', 'Somebody else has to record your own attendance, because it decides your pay.');
+        if (await tx.staffAttendance.count({ where: { employeeId: r.employeeId, date, source: 'LEAVE' } })) throw errors.rule('ON_APPROVED_LEAVE', 'This person has approved leave on this day. If they came to work, ask them to send a correction.');
         await tx.staffAttendance.upsert({
           where: { employeeId_date: { employeeId: r.employeeId, date } },
           create: { employeeId: r.employeeId, date, status: r.status, createdBy: actor.userId },
@@ -255,8 +258,8 @@ export class StaffTimeController {
 
   @RequirePermission('staff_attendance.manage')
   @Put('staff-attendance')
-  record(@Body(new Valid(staffAttendanceSchema)) b: In<typeof staffAttendanceSchema>, @CurrentActor() actor: Actor) {
-    return this.time.record(b, actor);
+  record(@Body(new Valid(staffAttendanceSchema)) b: In<typeof staffAttendanceSchema>, @Auth() ctx: AuthContext, @CurrentActor() actor: Actor) {
+    return this.time.record(b, ctx, actor);
   }
 
   @RequirePermission('staff_attendance.manage')
