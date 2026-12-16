@@ -18,6 +18,7 @@ export const PERMISSIONS = {
   'files.upload': 'Upload files',
   'storage.read': 'See storage usage',
   'timetables.read': 'See bell schedules and timetables',
+  'library.manage': 'Run the library: catalogue, lending, returns and lending rules',
   'requisitions.create': 'Ask for things to be bought or handed out from the store',
   'purchases.read': 'See vendors, purchase requests, orders and vendor bills',
   'purchases.manage': 'Raise purchase orders, record vendor bills and pay them',

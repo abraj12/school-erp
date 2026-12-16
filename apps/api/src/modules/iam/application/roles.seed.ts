@@ -33,7 +33,7 @@ export const SYSTEM_ROLES: SystemRole[] = [
   { key: 'STUDENT', name: 'Student', grants: ['school.read'] },
   { key: 'PARENT', name: 'Parent / Guardian', grants: ['school.read'] },
   { key: 'HR_MANAGER', name: 'HR Manager', mfa: true, grants: [...staff, 'departments.manage', 'employees.read', 'employees.manage', 'staff_attendance.manage', 'staff_leave.manage', 'duties.manage', 'recruitment.manage', 'staff_documents.manage', 'payroll.read', 'payroll.prepare'] },
-  { key: 'LIBRARIAN', name: 'Librarian', grants: staff },
+  { key: 'LIBRARIAN', name: 'Librarian', grants: [...staff, 'library.manage', 'fees.read'] },
   { key: 'TRANSPORT_MANAGER', name: 'Transport Manager', grants: staff },
   { key: 'HOSTEL_WARDEN', name: 'Hostel Warden', grants: staff },
   { key: 'RECEPTIONIST', name: 'Receptionist', grants: [...staff, 'enquiries.read', 'enquiries.create'] },

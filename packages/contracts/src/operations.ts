@@ -271,3 +271,39 @@ export interface WorkOrderView {
   status: 'OPEN' | 'ASSIGNED' | 'IN_PROGRESS' | 'WAITING' | 'DONE' | 'VERIFIED' | 'CANCELLED';
   assignee: string | null;
 }
+
+export const libraryPolicySchema = z
+  .object({ memberKind: z.enum(['STUDENT', 'EMPLOYEE']), maxLoans: z.int().min(1).max(100), loanDays: z.int().min(1).max(365), maxRenewals: z.int().min(0).max(20), finePerDay: paise, fineCap: paise, feeHeadId: z.uuid().optional() })
+  .refine((v) => v.memberKind === 'EMPLOYEE' || v.finePerDay === 0 || v.feeHeadId !== undefined, { path: ['feeHeadId'], message: 'Choose the fee head that late fines are invoiced under.' })
+  .refine((v) => v.memberKind === 'STUDENT' || v.finePerDay === 0, { path: ['finePerDay'], message: 'Fines are invoiced to students only. Leave this at 0 for staff.' });
+export interface LibraryPolicyView {
+  memberKind: 'STUDENT' | 'EMPLOYEE';
+  maxLoans: number;
+  loanDays: number;
+  maxRenewals: number;
+  finePerDay: number;
+  fineCap: number;
+  feeHeadId: string | null;
+}
+export const bookTitleSchema = z.object({ title: name, authors: name, category: name, isbn: z.string().trim().max(20).optional() });
+export const bookCopySchema = z.object({ accessionNo: z.string().trim().min(1).max(50), shelf: name.optional() });
+export interface BookTitleView {
+  id: string;
+  title: string;
+  authors: string;
+  category: string;
+  copies: number;
+  available: number;
+}
+export const issueBookSchema = z
+  .object({ accessionNo: z.string().trim().min(1), admissionNo: z.string().trim().min(1).optional(), employeeCode: z.string().trim().min(1).optional(), overrideReason: text.optional() })
+  .refine((v) => (v.admissionNo === undefined) !== (v.employeeCode === undefined), 'Enter an admission number or a staff code, one of the two.');
+export const returnBookSchema = z.object({ accessionNo: z.string().trim().min(1), condition: z.enum(['OK', 'DAMAGED', 'LOST']) });
+export interface LoanView {
+  id: string;
+  accessionNo: string;
+  title: string;
+  borrower: string;
+  dueOn: string;
+  overdue: boolean;
+}

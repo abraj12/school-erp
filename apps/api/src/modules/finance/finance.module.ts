@@ -17,6 +17,6 @@ import { Payments, PaymentsController } from './payments.js';
   imports: [IamModule, AttendanceModule, NotificationsModule],
   controllers: [ApprovalsController, FeeConfigController, InvoicesController, PaymentsController, BooksController, OnlinePaymentsController, RemindersController, ReportsController, ReceiptPdfController, ReconciliationController],
   providers: [Approvals, FeeConfig, Invoices, Payments, Books, Razorpay, OnlinePayments, Reminders, Reports, ReceiptPdfs, Reconciliation],
-  exports: [Approvals, Payments, Reminders, OnlinePayments],
+  exports: [Approvals, Invoices, Payments, Reminders, OnlinePayments],
 })
 export class FinanceModule {}
