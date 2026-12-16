@@ -48,6 +48,7 @@ model AcademicYear {
 }
 
 model SchoolClass {
+  courseClass    Course[]        @relation("Course_class")
   classSubjects  ClassSubject[]
   studyMaterials StudyMaterial[]
   feeStructures  FeeStructure[]
@@ -70,21 +71,23 @@ model SchoolClass {
 }
 
 model Section {
-  timetables     Timetable[]
-  homework       Homework[]
-  studyMaterials StudyMaterial[]
-  promotionItems PromotionItem[]
-  id             String          @id @default(dbgenerated("uuidv7()")) @db.Uuid
-  academicYearId String          @map("academic_year_id") @db.Uuid
-  academicYear   AcademicYear    @relation(fields: [academicYearId], references: [id], onDelete: Restrict)
-  classId        String          @map("class_id") @db.Uuid
-  class          SchoolClass     @relation(fields: [classId], references: [id], onDelete: Restrict)
-  name           String
-  capacity       Int
-  createdAt      DateTime        @default(now()) @map("created_at") @db.Timestamptz(3)
-  updatedAt      DateTime        @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(3)
-  createdBy      String?         @map("created_by") @db.Uuid
-  updatedBy      String?         @map("updated_by") @db.Uuid
+  onlineClassSection OnlineClass[]   @relation("OnlineClass_section")
+  assessmentSection  Assessment[]    @relation("Assessment_section")
+  timetables         Timetable[]
+  homework           Homework[]
+  studyMaterials     StudyMaterial[]
+  promotionItems     PromotionItem[]
+  id                 String          @id @default(dbgenerated("uuidv7()")) @db.Uuid
+  academicYearId     String          @map("academic_year_id") @db.Uuid
+  academicYear       AcademicYear    @relation(fields: [academicYearId], references: [id], onDelete: Restrict)
+  classId            String          @map("class_id") @db.Uuid
+  class              SchoolClass     @relation(fields: [classId], references: [id], onDelete: Restrict)
+  name               String
+  capacity           Int
+  createdAt          DateTime        @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt          DateTime        @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(3)
+  createdBy          String?         @map("created_by") @db.Uuid
+  updatedBy          String?         @map("updated_by") @db.Uuid
 
   enrollments Enrollment[]
   assignments TeachingAssignment[]

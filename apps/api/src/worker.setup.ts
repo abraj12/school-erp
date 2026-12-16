@@ -1,3 +1,4 @@
+import type { ScheduledReports } from './modules/engagement/reports.js';
 import { Logger } from '@nestjs/common';
 import { Queue, Worker } from 'bullmq';
 import type { Db } from './common/db.js';
@@ -22,7 +23,7 @@ function connectionFrom(redisUrl: string) {
 }
 
 export async function startWorker(
-  deps: { db: Db; redisUrl: string; files: FilesService; notifications: NotificationsService; alerts: AbsenceAlerts; reminders?: Reminders; online?: OnlinePayments },
+  deps: { db: Db; redisUrl: string; files: FilesService; notifications: NotificationsService; alerts: AbsenceAlerts; reminders?: Reminders; online?: OnlinePayments; reports?: ScheduledReports },
   options: { pollMs: number } = { pollMs: 1000 },
 ) {
   const log = new Logger('Worker');
@@ -102,6 +103,7 @@ export async function startWorker(
     const hour = Number(new Intl.DateTimeFormat('en-GB', { hour: '2-digit', hour12: false, timeZone: 'Asia/Kolkata' }).format(new Date()));
     if (hour < 9 || hour >= 19) return;
     deps.reminders?.run().catch((e: unknown) => log.error(`reminders failed: ${String(e)}`));
+    deps.reports?.runDue().catch((e: unknown) => log.error(`scheduled reports failed: ${String(e)}`));
   };
   const reminderTimer = setInterval(remind, 30 * 60 * 1000);
   const sweepTimer = setInterval(() => {

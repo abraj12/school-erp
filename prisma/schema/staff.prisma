@@ -47,6 +47,9 @@ model Department {
 }
 
 model Employee {
+  conversationEmployee        Conversation[]        @relation("Conversation_employee")
+  staffReviewEmployee         StaffReview[]         @relation("StaffReview_employee")
+  staffReviewReviewer         StaffReview[]         @relation("StaffReview_reviewer")
   tripTemplateDriver          TripTemplate[]        @relation("TripTemplate_driver")
   tripTemplateAttendant       TripTemplate[]        @relation("TripTemplate_attendant")
   tripDriver                  Trip[]                @relation("Trip_driver")
@@ -94,19 +97,23 @@ model Employee {
 }
 
 model Subject {
-  classSubjects  ClassSubject[]
-  slots          TimetableSlot[]
-  homework       Homework[]
-  studyMaterials StudyMaterial[]
-  id             String          @id @default(dbgenerated("uuidv7()")) @db.Uuid
-  code           String          @unique
-  name           String
-  kind           SubjectKind
-  archivedAt     DateTime?       @map("archived_at") @db.Timestamptz(3)
-  createdAt      DateTime        @default(now()) @map("created_at") @db.Timestamptz(3)
-  updatedAt      DateTime        @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(3)
-  createdBy      String?         @map("created_by") @db.Uuid
-  updatedBy      String?         @map("updated_by") @db.Uuid
+  courseSubject      Course[]        @relation("Course_subject")
+  onlineClassSubject OnlineClass[]   @relation("OnlineClass_subject")
+  questionSubject    Question[]      @relation("Question_subject")
+  assessmentSubject  Assessment[]    @relation("Assessment_subject")
+  classSubjects      ClassSubject[]
+  slots              TimetableSlot[]
+  homework           Homework[]
+  studyMaterials     StudyMaterial[]
+  id                 String          @id @default(dbgenerated("uuidv7()")) @db.Uuid
+  code               String          @unique
+  name               String
+  kind               SubjectKind
+  archivedAt         DateTime?       @map("archived_at") @db.Timestamptz(3)
+  createdAt          DateTime        @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt          DateTime        @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(3)
+  createdBy          String?         @map("created_by") @db.Uuid
+  updatedBy          String?         @map("updated_by") @db.Uuid
 
   assignments TeachingAssignment[]
 

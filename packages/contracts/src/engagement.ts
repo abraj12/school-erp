@@ -1,0 +1,171 @@
+import { z } from 'zod';
+
+const name = z.string().trim().min(1).max(200);
+const text = z.string().trim().min(1).max(5000);
+const instant = z.iso.datetime({ offset: true });
+
+export const startConversationSchema = z.object({ studentId: z.uuid(), employeeId: z.uuid(), body: text });
+export const messageSchema = z.object({ body: text });
+export const moderationReasonSchema = z.object({ reason: z.string().trim().min(3).max(500) });
+export interface TeacherOption {
+  id: string;
+  name: string;
+  subjects: string[];
+}
+export interface ConversationListItem {
+  id: string;
+  student: string;
+  with: string;
+}
+export interface ConversationView extends ConversationListItem {
+  messages: { id: string; body: string; fromStaff: boolean; at: string }[];
+}
+
+export const courseSchema = z.object({ classId: z.uuid(), subjectId: z.uuid(), title: name });
+export const lessonSchema = z.object({ title: name, body: z.string().trim().min(1).max(50_000) });
+export const publishedSchema = z.object({ published: z.boolean() });
+export interface CourseView {
+  id: string;
+  title: string;
+  class: string;
+  subject: string;
+  published: boolean;
+  lessons: number;
+}
+export interface ChildCourse {
+  id: string;
+  title: string;
+  subject: string;
+  lessons: { id: string; title: string; body: string; done: boolean }[];
+}
+
+export const onlineClassSchema = z.object({ sectionId: z.uuid(), subjectId: z.uuid(), title: name, startsAt: instant, link: z.url({ protocol: /^https$/ }).max(2000) });
+export interface OnlineClassView {
+  id: string;
+  title: string;
+  subject: string;
+  class: string;
+  startsAt: string;
+  link: string;
+}
+
+export const questionSchema = z
+  .object({ subjectId: z.uuid(), text, options: z.array(name).min(2).max(8), correct: z.int().min(0) })
+  .refine((v) => v.correct < v.options.length, { path: ['correct'], message: 'The right answer has to be one of the options.' });
+export interface QuestionView {
+  id: string;
+  subject: string;
+  text: string;
+  options: string[];
+  correct: number;
+  approved: boolean;
+}
+export const assessmentSchema = z.object({ sectionId: z.uuid(), subjectId: z.uuid(), title: name, durationMin: z.int().min(1).max(300), questionIds: z.array(z.uuid()).min(1).max(200) });
+export const submitAttemptSchema = z.object({ answers: z.array(z.int().min(-1).max(20)).max(200) });
+export interface AssessmentView {
+  id: string;
+  title: string;
+  class: string;
+  subject: string;
+  status: 'DRAFT' | 'OPEN' | 'RELEASED';
+  questions: number;
+  submitted: number;
+}
+export interface ChildAssessment {
+  id: string;
+  title: string;
+  subject: string;
+  durationMin: number;
+  questions: number;
+  state: 'NOT_STARTED' | 'IN_PROGRESS' | 'SUBMITTED';
+  score: number | null;
+  outOf: number;
+}
+export interface AttemptView {
+  id: string;
+  endsAt: string;
+  questions: { id: string; text: string; options: string[] }[];
+}
+
+export const labSchema = z.object({ name });
+export const labBookingSchema = z
+  .object({ labId: z.uuid(), startsAt: instant, endsAt: instant, purpose: name })
+  .refine((v) => Date.parse(v.endsAt) > Date.parse(v.startsAt), { path: ['endsAt'], message: 'The booking must end after it starts.' });
+export interface LabView {
+  id: string;
+  name: string;
+}
+export interface LabBookingView {
+  id: string;
+  lab: string;
+  startsAt: string;
+  endsAt: string;
+  purpose: string;
+}
+
+export const staffReviewSchema = z.object({ employeeId: z.uuid(), reviewerEmployeeId: z.uuid(), period: z.string().trim().min(4).max(30) });
+export const reviewTextSchema = z.object({ text });
+export interface StaffReviewView {
+  id: string;
+  employee: string;
+  reviewer: string;
+  period: string;
+  status: 'SELF_DUE' | 'REVIEW_DUE' | 'DONE' | 'SHARED';
+  selfText: string | null;
+  reviewText: string | null;
+  role: 'SUBJECT' | 'REVIEWER' | 'HR';
+}
+
+export const websitePageSchema = z.object({ slug: z.string().trim().regex(/^[a-z0-9]+(-[a-z0-9]+)*$/, 'Use small letters, numbers and dashes, such as about-us'), title: name, body: z.string().trim().min(1).max(100_000) });
+export interface WebsitePageView {
+  id: string;
+  slug: string;
+  title: string;
+  body: string;
+  published: boolean;
+}
+export interface PublicPage {
+  slug: string;
+  title: string;
+  body: string;
+}
+
+export const albumSchema = z.object({ title: name });
+export const photoSchema = z.object({ data: z.string().min(8).max(900_000) });
+export const publishAlbumSchema = z.object({ consentConfirmed: z.boolean() });
+export interface AlbumView {
+  id: string;
+  title: string;
+  published: boolean;
+  photos: string[];
+}
+
+export const achievementSchema = z.object({ studentId: z.uuid(), title: name });
+export interface AchievementView {
+  id: string;
+  student: string;
+  title: string;
+  approved: boolean;
+}
+export interface ChildAchievement {
+  id: string;
+  title: string;
+}
+
+export const alumniSchema = z.object({ studentId: z.uuid(), consentNote: z.string().trim().min(3).max(500) });
+export interface AlumniView {
+  id: string;
+  name: string;
+  admissionNo: string;
+  consentNote: string;
+}
+
+export const whatsappSchema = z.object({ optedIn: z.boolean() });
+
+export const reportKinds = ['FEES_OUTSTANDING', 'ATTENDANCE_TODAY'] as const;
+export const reportScheduleSchema = z.object({ report: z.enum(reportKinds), weekday: z.int().min(0).max(6) });
+export interface ReportScheduleView {
+  id: string;
+  report: (typeof reportKinds)[number];
+  weekday: number;
+}

@@ -6,26 +6,28 @@ enum Gender {
 }
 
 model Person {
-  loanBorrower            Loan[]      @relation("Loan_borrower")
-  complaintRaisedByPerson Complaint[] @relation("Complaint_raisedByPerson")
-  idCardPerson            IdCard[]    @relation("IdCard_person")
-  consents                Consent[]
-  id                      String      @id @default(dbgenerated("uuidv7()")) @db.Uuid
-  firstName               String      @map("first_name")
-  middleName              String?     @map("middle_name")
-  lastName                String?     @map("last_name")
-  dateOfBirth             DateTime?   @map("date_of_birth") @db.Date
-  gender                  Gender      @default(UNDISCLOSED)
-  photoFileId             String?     @map("photo_file_id") @db.Uuid
-  photoFile               File?       @relation(fields: [photoFileId], references: [id], onDelete: Restrict)
-  primaryPhone            String?     @map("primary_phone")
-  email                   String?     @db.Citext
-  address                 Json?
-  bloodGroup              String?     @map("blood_group")
-  createdAt               DateTime    @default(now()) @map("created_at") @db.Timestamptz(3)
-  updatedAt               DateTime    @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(3)
-  createdBy               String?     @map("created_by") @db.Uuid
-  updatedBy               String?     @map("updated_by") @db.Uuid
+  conversationGuardianPerson Conversation[] @relation("Conversation_guardianPerson")
+  whatsAppOptInPerson        WhatsAppOptIn? @relation("WhatsAppOptIn_person")
+  loanBorrower               Loan[]         @relation("Loan_borrower")
+  complaintRaisedByPerson    Complaint[]    @relation("Complaint_raisedByPerson")
+  idCardPerson               IdCard[]       @relation("IdCard_person")
+  consents                   Consent[]
+  id                         String         @id @default(dbgenerated("uuidv7()")) @db.Uuid
+  firstName                  String         @map("first_name")
+  middleName                 String?        @map("middle_name")
+  lastName                   String?        @map("last_name")
+  dateOfBirth                DateTime?      @map("date_of_birth") @db.Date
+  gender                     Gender         @default(UNDISCLOSED)
+  photoFileId                String?        @map("photo_file_id") @db.Uuid
+  photoFile                  File?          @relation(fields: [photoFileId], references: [id], onDelete: Restrict)
+  primaryPhone               String?        @map("primary_phone")
+  email                      String?        @db.Citext
+  address                    Json?
+  bloodGroup                 String?        @map("blood_group")
+  createdAt                  DateTime       @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt                  DateTime       @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(3)
+  createdBy                  String?        @map("created_by") @db.Uuid
+  updatedBy                  String?        @map("updated_by") @db.Uuid
 
   user          User?
   documents     PersonDocument[]

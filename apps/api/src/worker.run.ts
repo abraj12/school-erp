@@ -1,3 +1,4 @@
+import { ScheduledReports } from './modules/engagement/reports.js';
 import type { INestApplicationContext } from '@nestjs/common';
 import type { Config } from './common/config.js';
 import type { Db } from './common/db.js';
@@ -16,7 +17,7 @@ export function startWorkerFor(app: INestApplicationContext) {
     files: app.get(FilesService),
     notifications: app.get(NotificationsService),
     alerts: app.get(AbsenceAlerts),
-    reminders: app.get(Reminders),
+    reminders: app.get(Reminders), reports: app.get(ScheduledReports),
     online: app.get(OnlinePayments),
   });
 }

@@ -24,6 +24,11 @@ enum GuardianRelation {
 }
 
 model Student {
+  conversationStudent        Conversation[]        @relation("Conversation_student")
+  lessonProgressStudent      LessonProgress[]      @relation("LessonProgress_student")
+  assessmentAttemptStudent   AssessmentAttempt[]   @relation("AssessmentAttempt_student")
+  achievementStudent         Achievement[]         @relation("Achievement_student")
+  alumniRecordStudent        AlumniRecord?         @relation("AlumniRecord_student")
   transportAllocationStudent TransportAllocation[] @relation("TransportAllocation_student")
   boardingEventStudent       BoardingEvent[]       @relation("BoardingEvent_student")
   hostelAdmissionStudent     HostelAdmission[]     @relation("HostelAdmission_student")
