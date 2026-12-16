@@ -279,6 +279,12 @@ describe('guardians', () => {
     expect(await t.db.guardian.count()).toBe(1);
   });
 
+  test('a guardian phone number can be searched for without it appearing in the address', async () => {
+    const res = await admin.post('/students/search').send({ q: 'zz-no-such-person' });
+    expect(res.status).toBe(200);
+    expect(res.body.items).toEqual([]);
+  });
+
   test('a role that reads students but not guardians gets no guardian contact details', async () => {
     const { id } = await add();
     await admin.post(`/students/${id}/guardians`).send(father);

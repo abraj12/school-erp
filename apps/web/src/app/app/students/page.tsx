@@ -21,11 +21,8 @@ export default function StudentsPage() {
     queryKey: ['students', q],
     initialPageParam: null as string | null,
     queryFn: ({ pageParam }) => {
-      // Searches can contain a guardian's phone number, so they stay out of the page URL.
-      const params = new URLSearchParams();
-      if (q) params.set('q', q);
-      if (pageParam) params.set('cursor', pageParam);
-      return api<Page<StudentListItem>>(`/students?${params}`);
+      // Searches can contain a guardian's phone number, so they are sent in the body and never in a URL.
+      return api<Page<StudentListItem>>('/students/search', { method: 'POST', body: { ...(q ? { q } : {}), ...(pageParam ? { cursor: pageParam } : {}) } });
     },
     getNextPageParam: (last) => last.nextCursor,
   });

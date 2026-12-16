@@ -15,6 +15,14 @@ type In<S extends z.ZodType> = z.output<S>;
 export class StudentsController {
   constructor(private readonly students: StudentsService) {}
 
+  // Search text can be a guardian's phone number, so the screens send it in a body, where access logs do not see it.
+  @RequirePermission('students.read')
+  @Post('students/search')
+  @HttpCode(200)
+  search(@Body(new Valid(studentQuerySchema)) q: In<typeof studentQuerySchema>, @Auth() ctx: AuthContext) {
+    return this.students.list(q, ctx.permissions);
+  }
+
   @RequirePermission('students.read')
   @Get('students')
   list(@Query(new Valid(studentQuerySchema)) q: In<typeof studentQuerySchema>, @Auth() ctx: AuthContext) {
