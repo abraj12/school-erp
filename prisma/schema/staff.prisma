@@ -47,6 +47,11 @@ model Department {
 }
 
 model Employee {
+  tripTemplateDriver          TripTemplate[]        @relation("TripTemplate_driver")
+  tripTemplateAttendant       TripTemplate[]        @relation("TripTemplate_attendant")
+  tripDriver                  Trip[]                @relation("Trip_driver")
+  tripAttendant               Trip[]                @relation("Trip_attendant")
+  hostelWardenEmployee        HostelWarden[]        @relation("HostelWarden_employee")
   staffAttendanceEmployee     StaffAttendance[]     @relation("StaffAttendance_employee")
   staffRegularisationEmployee StaffRegularisation[] @relation("StaffRegularisation_employee")
   staffLeaveRequestEmployee   StaffLeaveRequest[]   @relation("StaffLeaveRequest_employee")

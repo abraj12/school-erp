@@ -24,26 +24,31 @@ enum GuardianRelation {
 }
 
 model Student {
-  gatePassStudent      GatePass[]         @relation("GatePass_student")
-  healthProfileStudent HealthProfile?     @relation("HealthProfile_student")
-  healthVisitStudent   HealthVisit[]      @relation("HealthVisit_student")
-  certificates         Certificate[]
-  awards               ScholarshipAward[]
-  invoices             Invoice[]
-  payments             Payment[]
-  advances             AdvanceMovement[]
-  feeOverrides         FeeOverride[]
-  applications         Application[]
-  id                   String             @id @default(dbgenerated("uuidv7()")) @db.Uuid
-  personId             String             @unique @map("person_id") @db.Uuid
-  person               Person             @relation(fields: [personId], references: [id], onDelete: Restrict)
-  admissionNo          String             @unique @map("admission_no")
-  admittedOn           DateTime           @map("admitted_on") @db.Date
-  status               StudentStatus      @default(ACTIVE)
-  createdAt            DateTime           @default(now()) @map("created_at") @db.Timestamptz(3)
-  updatedAt            DateTime           @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(3)
-  createdBy            String?            @map("created_by") @db.Uuid
-  updatedBy            String?            @map("updated_by") @db.Uuid
+  transportAllocationStudent TransportAllocation[] @relation("TransportAllocation_student")
+  boardingEventStudent       BoardingEvent[]       @relation("BoardingEvent_student")
+  hostelAdmissionStudent     HostelAdmission[]     @relation("HostelAdmission_student")
+  mealSubscriptionStudent    MealSubscription[]    @relation("MealSubscription_student")
+  mealAttendanceStudent      MealAttendance[]      @relation("MealAttendance_student")
+  gatePassStudent            GatePass[]            @relation("GatePass_student")
+  healthProfileStudent       HealthProfile?        @relation("HealthProfile_student")
+  healthVisitStudent         HealthVisit[]         @relation("HealthVisit_student")
+  certificates               Certificate[]
+  awards                     ScholarshipAward[]
+  invoices                   Invoice[]
+  payments                   Payment[]
+  advances                   AdvanceMovement[]
+  feeOverrides               FeeOverride[]
+  applications               Application[]
+  id                         String                @id @default(dbgenerated("uuidv7()")) @db.Uuid
+  personId                   String                @unique @map("person_id") @db.Uuid
+  person                     Person                @relation(fields: [personId], references: [id], onDelete: Restrict)
+  admissionNo                String                @unique @map("admission_no")
+  admittedOn                 DateTime              @map("admitted_on") @db.Date
+  status                     StudentStatus         @default(ACTIVE)
+  createdAt                  DateTime              @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt                  DateTime              @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(3)
+  createdBy                  String?               @map("created_by") @db.Uuid
+  updatedBy                  String?               @map("updated_by") @db.Uuid
 
   enrollments   Enrollment[]
   statusEvents  StudentStatusEvent[]

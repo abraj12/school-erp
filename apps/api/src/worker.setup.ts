@@ -42,6 +42,8 @@ export async function startWorker(
     'report_card.published': (id) => deps.notifications.reportCardPublished(id),
     'event.changed': (id) => deps.notifications.eventChanged(id),
     'gate_pass.used': (id) => deps.notifications.gatePassUsed(id),
+    'boarding.recorded': (id) => deps.notifications.boardingRecorded(id),
+    'hostel.residents_missing': (id) => deps.notifications.residentsMissing(id),
     'emergency.broadcast': (id) => deps.notifications.emergencyBroadcast(id),
     'announcement.retracted': (id) => deps.notifications.announcementRetracted(id),
     'attendance.changed': async (id, jobId) => {

@@ -287,6 +287,43 @@ export class NotificationsService {
     }
   }
 
+  async boardingRecorded(eventId: string): Promise<void> {
+    const e = await this.db.boardingEvent.findUnique({
+      where: { id: eventId },
+      include: { student: { include: { person: true, guardians: { where: { OR: [{ isPrimary: true }, { portalAccess: true }] }, include: { guardian: true } } } } },
+    });
+    // News that is half an hour old is worse than none: it sends a parent running to an empty stop.
+    if (!e || Date.now() - e.occurredAt.getTime() > 30 * 60_000) return;
+    const name = e.student.person.firstName;
+    const what = { BOARDED: 'got on the school bus', ALIGHTED: 'got off the school bus', NO_SHOW: 'was not at the school bus' }[e.kind];
+    for (const link of e.student.guardians) {
+      const personId = link.guardian.personId;
+      await this.notify({
+        eventKey: 'boarding.recorded', personId, dedupeKey: `boarding:${e.id}:${e.kind}:${personId}`, studentId: e.studentId,
+        channels: e.kind === 'NO_SHOW' ? ['SMS'] : [],
+        title: `${name} ${what}`, body: `Recorded at ${new Intl.DateTimeFormat('en-IN', { timeStyle: 'short', timeZone: 'Asia/Kolkata' }).format(e.occurredAt)}.`,
+      });
+    }
+  }
+
+  /** A child not found at roll call: every warden of the house and every Principal, at once. */
+  async residentsMissing(rollCallId: string): Promise<void> {
+    const rc = await this.db.rollCall.findUnique({
+      where: { id: rollCallId },
+      include: { hostel: { include: { hostelWardenHostel: { include: { employee: true } } } }, rollCallRecordRollCall: { where: { status: 'MISSING' }, include: { admission: { include: { student: { include: { person: true } } } } } } },
+    });
+    if (!rc || rc.rollCallRecordRollCall.length === 0) return;
+    const names = rc.rollCallRecordRollCall.map((r) => r.admission.student.person.firstName).join(', ');
+    const principals = await this.db.user.findMany({ where: { status: 'ACTIVE', roles: { some: { status: 'ACTIVE', role: { key: 'PRINCIPAL' } } } }, select: { personId: true } });
+    const people = new Set([...principals.map((p) => p.personId), ...rc.hostel.hostelWardenHostel.map((w) => w.employee.personId)]);
+    for (const personId of people) {
+      await this.notify({
+        eventKey: 'hostel.resident_missing', personId, dedupeKey: `hostel.missing:${rc.id}:${personId}`, channels: ['EMAIL', 'SMS'],
+        title: 'Child not found at hostel roll call', body: `${names} could not be found at ${rc.hostel.name}. Call the warden now.`,
+      });
+    }
+  }
+
   async announcementPublished(id: string): Promise<void> {
     const a = await this.db.announcement.findFirst({ where: { id, status: 'PUBLISHED' } });
     if (!a) return;

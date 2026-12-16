@@ -13,10 +13,11 @@ import { PortalModule } from './modules/portal/portal.module.js';
 import { FinanceModule } from './modules/finance/finance.module.js';
 import { LearningModule } from './modules/learning/learning.module.js';
 import { OperationsModule } from './modules/operations/operations.module.js';
+import { ResidentialModule } from './modules/residential/residential.module.js';
 import { AuditModule } from './modules/audit/audit.module.js';
 import { FilesModule } from './modules/files/files.module.js';
 import { IamModule } from './modules/iam/iam.module.js';
 import { PlatformModule } from './modules/platform/platform.module.js';
 
-@Module({ imports: [CoreModule, IamModule, AuditModule, FilesModule, PlatformModule, AcademicsModule, StudentsModule, StaffModule, AttendanceModule, CalendarModule, NotificationsModule, AdmissionsModule, FacilitiesModule, AnnouncementsModule, PortalModule, FinanceModule, LearningModule, OperationsModule] })
+@Module({ imports: [CoreModule, IamModule, AuditModule, FilesModule, PlatformModule, AcademicsModule, StudentsModule, StaffModule, AttendanceModule, CalendarModule, NotificationsModule, AdmissionsModule, FacilitiesModule, AnnouncementsModule, PortalModule, FinanceModule, LearningModule, OperationsModule, ResidentialModule] })
 export class AppModule {}

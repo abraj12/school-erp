@@ -14,28 +14,29 @@ enum ClassStage {
 }
 
 model AcademicYear {
-  classSubjects   ClassSubject[]
-  periodTemplates PeriodTemplate[]
-  timetables      Timetable[]
-  exams           Exam[]
-  promotionsFrom  PromotionRun[]     @relation("promotionFrom")
-  promotionsTo    PromotionRun[]     @relation("promotionTo")
-  feeStructures   FeeStructure[]
-  awards          ScholarshipAward[]
-  invoiceRuns     InvoiceRun[]
-  feeOverrides    FeeOverride[]
-  invoices        Invoice[]
-  enquiries       Enquiry[]
-  admissionCycles AdmissionCycle[]
-  id              String             @id @default(dbgenerated("uuidv7()")) @db.Uuid
-  name            String             @unique
-  startsOn        DateTime           @map("starts_on") @db.Date
-  endsOn          DateTime           @map("ends_on") @db.Date
-  status          AcademicYearStatus @default(PLANNED)
-  createdAt       DateTime           @default(now()) @map("created_at") @db.Timestamptz(3)
-  updatedAt       DateTime           @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(3)
-  createdBy       String?            @map("created_by") @db.Uuid
-  updatedBy       String?            @map("updated_by") @db.Uuid
+  hostelAdmissionAcademicYear HostelAdmission[]  @relation("HostelAdmission_academicYear")
+  classSubjects               ClassSubject[]
+  periodTemplates             PeriodTemplate[]
+  timetables                  Timetable[]
+  exams                       Exam[]
+  promotionsFrom              PromotionRun[]     @relation("promotionFrom")
+  promotionsTo                PromotionRun[]     @relation("promotionTo")
+  feeStructures               FeeStructure[]
+  awards                      ScholarshipAward[]
+  invoiceRuns                 InvoiceRun[]
+  feeOverrides                FeeOverride[]
+  invoices                    Invoice[]
+  enquiries                   Enquiry[]
+  admissionCycles             AdmissionCycle[]
+  id                          String             @id @default(dbgenerated("uuidv7()")) @db.Uuid
+  name                        String             @unique
+  startsOn                    DateTime           @map("starts_on") @db.Date
+  endsOn                      DateTime           @map("ends_on") @db.Date
+  status                      AcademicYearStatus @default(PLANNED)
+  createdAt                   DateTime           @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt                   DateTime           @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(3)
+  createdBy                   String?            @map("created_by") @db.Uuid
+  updatedBy                   String?            @map("updated_by") @db.Uuid
 
   sections      Section[]
   enrollments   Enrollment[]

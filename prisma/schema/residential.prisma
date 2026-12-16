@@ -1,0 +1,425 @@
+enum VehicleStatus {
+  ACTIVE
+  IN_REPAIR
+  RETIRED
+}
+
+model Vehicle {
+  tripTemplateVehicle TripTemplate[] @relation("TripTemplate_vehicle")
+  tripVehicle         Trip[]         @relation("Trip_vehicle")
+  id                  String         @id @default(dbgenerated("uuidv7()")) @db.Uuid
+  registrationNo      String         @unique @map("registration_no")
+  capacity            Int
+  insuranceUntil      DateTime       @map("insurance_until") @db.Date
+  fitnessUntil        DateTime       @map("fitness_until") @db.Date
+  status              VehicleStatus  @default(ACTIVE)
+  createdAt           DateTime       @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt           DateTime       @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(3)
+  createdBy           String?        @map("created_by") @db.Uuid
+  updatedBy           String?        @map("updated_by") @db.Uuid
+
+  @@map("vehicles")
+}
+
+model TransportRoute {
+  routeStopRoute    RouteStop[]    @relation("RouteStop_route")
+  tripTemplateRoute TripTemplate[] @relation("TripTemplate_route")
+  id                String         @id @default(dbgenerated("uuidv7()")) @db.Uuid
+  code              String         @unique
+  name              String
+  createdAt         DateTime       @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt         DateTime       @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(3)
+  createdBy         String?        @map("created_by") @db.Uuid
+  updatedBy         String?        @map("updated_by") @db.Uuid
+
+  @@map("routes")
+}
+
+model RouteStop {
+  transportAllocationStop TransportAllocation[] @relation("TransportAllocation_stop")
+  id                      String                @id @default(dbgenerated("uuidv7()")) @db.Uuid
+  routeId                 String                @map("route_id") @db.Uuid
+  route                   TransportRoute        @relation("RouteStop_route", fields: [routeId], references: [id], onDelete: Restrict)
+  sequence                Int
+  name                    String
+  createdAt               DateTime              @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt               DateTime              @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(3)
+  createdBy               String?               @map("created_by") @db.Uuid
+  updatedBy               String?               @map("updated_by") @db.Uuid
+
+  @@unique([routeId, sequence])
+  @@map("route_stops")
+}
+
+enum TripDirection {
+  PICKUP
+  DROP
+}
+
+model TripTemplate {
+  transportAllocationTripTemplate TransportAllocation[] @relation("TransportAllocation_tripTemplate")
+  tripTripTemplate                Trip[]                @relation("Trip_tripTemplate")
+  id                              String                @id @default(dbgenerated("uuidv7()")) @db.Uuid
+  routeId                         String                @map("route_id") @db.Uuid
+  route                           TransportRoute        @relation("TripTemplate_route", fields: [routeId], references: [id], onDelete: Restrict)
+  direction                       TripDirection
+  vehicleId                       String                @map("vehicle_id") @db.Uuid
+  vehicle                         Vehicle               @relation("TripTemplate_vehicle", fields: [vehicleId], references: [id], onDelete: Restrict)
+  driverId                        String                @map("driver_id") @db.Uuid
+  driver                          Employee              @relation("TripTemplate_driver", fields: [driverId], references: [id], onDelete: Restrict)
+  attendantId                     String?               @map("attendant_id") @db.Uuid
+  attendant                       Employee?             @relation("TripTemplate_attendant", fields: [attendantId], references: [id], onDelete: Restrict)
+  startsAt                        String                @map("starts_at")
+  createdAt                       DateTime              @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt                       DateTime              @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(3)
+  createdBy                       String?               @map("created_by") @db.Uuid
+  updatedBy                       String?               @map("updated_by") @db.Uuid
+
+  @@map("trip_templates")
+}
+
+model TransportAllocation {
+  id             String       @id @default(dbgenerated("uuidv7()")) @db.Uuid
+  studentId      String       @map("student_id") @db.Uuid
+  student        Student      @relation("TransportAllocation_student", fields: [studentId], references: [id], onDelete: Restrict)
+  stopId         String       @map("stop_id") @db.Uuid
+  stop           RouteStop    @relation("TransportAllocation_stop", fields: [stopId], references: [id], onDelete: Restrict)
+  tripTemplateId String       @map("trip_template_id") @db.Uuid
+  tripTemplate   TripTemplate @relation("TransportAllocation_tripTemplate", fields: [tripTemplateId], references: [id], onDelete: Restrict)
+  validFrom      DateTime     @map("valid_from") @db.Date
+  validUntil     DateTime?    @map("valid_until") @db.Date
+  createdAt      DateTime     @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt      DateTime     @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(3)
+  createdBy      String?      @map("created_by") @db.Uuid
+  updatedBy      String?      @map("updated_by") @db.Uuid
+
+  @@index([tripTemplateId])
+  @@map("transport_allocations")
+}
+
+enum TripStatus {
+  SCHEDULED
+  LIVE
+  COMPLETED
+  CANCELLED
+}
+
+model Trip {
+  boardingEventTrip BoardingEvent[] @relation("BoardingEvent_trip")
+  id                String          @id @default(dbgenerated("uuidv7()")) @db.Uuid
+  tripTemplateId    String          @map("trip_template_id") @db.Uuid
+  tripTemplate      TripTemplate    @relation("Trip_tripTemplate", fields: [tripTemplateId], references: [id], onDelete: Restrict)
+  date              DateTime        @db.Date
+  vehicleId         String          @map("vehicle_id") @db.Uuid
+  vehicle           Vehicle         @relation("Trip_vehicle", fields: [vehicleId], references: [id], onDelete: Restrict)
+  driverId          String          @map("driver_id") @db.Uuid
+  driver            Employee        @relation("Trip_driver", fields: [driverId], references: [id], onDelete: Restrict)
+  attendantId       String?         @map("attendant_id") @db.Uuid
+  attendant         Employee?       @relation("Trip_attendant", fields: [attendantId], references: [id], onDelete: Restrict)
+  status            TripStatus      @default(SCHEDULED)
+  startedAt         DateTime?       @map("started_at") @db.Timestamptz(3)
+  endedAt           DateTime?       @map("ended_at") @db.Timestamptz(3)
+  lat               Float?
+  lng               Float?
+  locatedAt         DateTime?       @map("located_at") @db.Timestamptz(3)
+  createdAt         DateTime        @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt         DateTime        @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(3)
+  createdBy         String?         @map("created_by") @db.Uuid
+  updatedBy         String?         @map("updated_by") @db.Uuid
+
+  @@unique([tripTemplateId, date])
+  @@map("trips")
+}
+
+enum BoardingKind {
+  BOARDED
+  ALIGHTED
+  NO_SHOW
+}
+
+model BoardingEvent {
+  id         String       @id @default(dbgenerated("uuidv7()")) @db.Uuid
+  tripId     String       @map("trip_id") @db.Uuid
+  trip       Trip         @relation("BoardingEvent_trip", fields: [tripId], references: [id], onDelete: Restrict)
+  studentId  String       @map("student_id") @db.Uuid
+  student    Student      @relation("BoardingEvent_student", fields: [studentId], references: [id], onDelete: Restrict)
+  kind       BoardingKind
+  occurredAt DateTime     @map("occurred_at") @db.Timestamptz(3)
+  createdAt  DateTime     @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt  DateTime     @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(3)
+  createdBy  String?      @map("created_by") @db.Uuid
+  updatedBy  String?      @map("updated_by") @db.Uuid
+
+  @@unique([tripId, studentId])
+  @@map("trip_boarding_events")
+}
+
+model Hostel {
+  hostelWardenHostel    HostelWarden[]    @relation("HostelWarden_hostel")
+  bedHostel             Bed[]             @relation("Bed_hostel")
+  hostelAdmissionHostel HostelAdmission[] @relation("HostelAdmission_hostel")
+  rollCallHostel        RollCall[]        @relation("RollCall_hostel")
+  id                    String            @id @default(dbgenerated("uuidv7()")) @db.Uuid
+  name                  String            @unique
+  createdAt             DateTime          @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt             DateTime          @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(3)
+  createdBy             String?           @map("created_by") @db.Uuid
+  updatedBy             String?           @map("updated_by") @db.Uuid
+
+  @@map("hostels")
+}
+
+model HostelWarden {
+  id         String   @id @default(dbgenerated("uuidv7()")) @db.Uuid
+  hostelId   String   @map("hostel_id") @db.Uuid
+  hostel     Hostel   @relation("HostelWarden_hostel", fields: [hostelId], references: [id], onDelete: Restrict)
+  employeeId String   @map("employee_id") @db.Uuid
+  employee   Employee @relation("HostelWarden_employee", fields: [employeeId], references: [id], onDelete: Restrict)
+  createdAt  DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt  DateTime @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(3)
+  createdBy  String?  @map("created_by") @db.Uuid
+  updatedBy  String?  @map("updated_by") @db.Uuid
+
+  @@unique([hostelId, employeeId])
+  @@map("hostel_wardens")
+}
+
+model Bed {
+  bedAllocationBed BedAllocation[] @relation("BedAllocation_bed")
+  id               String          @id @default(dbgenerated("uuidv7()")) @db.Uuid
+  hostelId         String          @map("hostel_id") @db.Uuid
+  hostel           Hostel          @relation("Bed_hostel", fields: [hostelId], references: [id], onDelete: Restrict)
+  room             String
+  code             String
+  inService        Boolean         @default(true) @map("in_service")
+  createdAt        DateTime        @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt        DateTime        @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(3)
+  createdBy        String?         @map("created_by") @db.Uuid
+  updatedBy        String?         @map("updated_by") @db.Uuid
+
+  @@unique([hostelId, room, code])
+  @@map("beds")
+}
+
+enum HostelAdmissionStatus {
+  APPLIED
+  APPROVED
+  REJECTED
+  ACTIVE
+  CHECKED_OUT
+}
+
+model HostelAdmission {
+  bedAllocationAdmission      BedAllocation[]       @relation("BedAllocation_admission")
+  rollCallRecordAdmission     RollCallRecord[]      @relation("RollCallRecord_admission")
+  hostelVisitorAllowAdmission HostelVisitorAllow[]  @relation("HostelVisitorAllow_admission")
+  id                          String                @id @default(dbgenerated("uuidv7()")) @db.Uuid
+  hostelId                    String                @map("hostel_id") @db.Uuid
+  hostel                      Hostel                @relation("HostelAdmission_hostel", fields: [hostelId], references: [id], onDelete: Restrict)
+  studentId                   String                @map("student_id") @db.Uuid
+  student                     Student               @relation("HostelAdmission_student", fields: [studentId], references: [id], onDelete: Restrict)
+  academicYearId              String                @map("academic_year_id") @db.Uuid
+  academicYear                AcademicYear          @relation("HostelAdmission_academicYear", fields: [academicYearId], references: [id], onDelete: Restrict)
+  status                      HostelAdmissionStatus @default(APPLIED)
+  consentAt                   DateTime?             @map("consent_at") @db.Timestamptz(3)
+  consentBy                   String?               @map("consent_by") @db.Uuid
+  checkedInOn                 DateTime?             @map("checked_in_on") @db.Date
+  checkedOutOn                DateTime?             @map("checked_out_on") @db.Date
+  createdAt                   DateTime              @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt                   DateTime              @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(3)
+  createdBy                   String?               @map("created_by") @db.Uuid
+  updatedBy                   String?               @map("updated_by") @db.Uuid
+
+  @@index([hostelId])
+  @@map("hostel_admissions")
+}
+
+model BedAllocation {
+  id          String          @id @default(dbgenerated("uuidv7()")) @db.Uuid
+  admissionId String          @map("admission_id") @db.Uuid
+  admission   HostelAdmission @relation("BedAllocation_admission", fields: [admissionId], references: [id], onDelete: Restrict)
+  bedId       String          @map("bed_id") @db.Uuid
+  bed         Bed             @relation("BedAllocation_bed", fields: [bedId], references: [id], onDelete: Restrict)
+  fromDate    DateTime        @map("from_date") @db.Date
+  untilDate   DateTime?       @map("until_date") @db.Date
+  createdAt   DateTime        @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt   DateTime        @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(3)
+  createdBy   String?         @map("created_by") @db.Uuid
+  updatedBy   String?         @map("updated_by") @db.Uuid
+
+  @@map("bed_allocations")
+}
+
+enum RollCallSlot {
+  MORNING
+  EVENING
+  NIGHT
+}
+
+enum RollCallStatus {
+  OPEN
+  SUBMITTED
+}
+
+model RollCall {
+  rollCallRecordRollCall RollCallRecord[] @relation("RollCallRecord_rollCall")
+  id                     String           @id @default(dbgenerated("uuidv7()")) @db.Uuid
+  hostelId               String           @map("hostel_id") @db.Uuid
+  hostel                 Hostel           @relation("RollCall_hostel", fields: [hostelId], references: [id], onDelete: Restrict)
+  date                   DateTime         @db.Date
+  slot                   RollCallSlot
+  status                 RollCallStatus   @default(OPEN)
+  createdAt              DateTime         @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt              DateTime         @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(3)
+  createdBy              String?          @map("created_by") @db.Uuid
+  updatedBy              String?          @map("updated_by") @db.Uuid
+
+  @@unique([hostelId, date, slot])
+  @@map("hostel_roll_calls")
+}
+
+enum RollCallMark {
+  PRESENT
+  ON_LEAVE
+  OUTING
+  SICK_BAY
+  MISSING
+}
+
+model RollCallRecord {
+  id          String          @id @default(dbgenerated("uuidv7()")) @db.Uuid
+  rollCallId  String          @map("roll_call_id") @db.Uuid
+  rollCall    RollCall        @relation("RollCallRecord_rollCall", fields: [rollCallId], references: [id], onDelete: Restrict)
+  admissionId String          @map("admission_id") @db.Uuid
+  admission   HostelAdmission @relation("RollCallRecord_admission", fields: [admissionId], references: [id], onDelete: Restrict)
+  status      RollCallMark
+  createdAt   DateTime        @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt   DateTime        @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(3)
+  createdBy   String?         @map("created_by") @db.Uuid
+  updatedBy   String?         @map("updated_by") @db.Uuid
+
+  @@unique([rollCallId, admissionId])
+  @@map("hostel_roll_call_records")
+}
+
+model HostelVisitorAllow {
+  id          String          @id @default(dbgenerated("uuidv7()")) @db.Uuid
+  admissionId String          @map("admission_id") @db.Uuid
+  admission   HostelAdmission @relation("HostelVisitorAllow_admission", fields: [admissionId], references: [id], onDelete: Restrict)
+  name        String
+  relation    String
+  phone       String
+  createdAt   DateTime        @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt   DateTime        @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(3)
+  createdBy   String?         @map("created_by") @db.Uuid
+  updatedBy   String?         @map("updated_by") @db.Uuid
+
+  @@map("hostel_visitor_allowlist")
+}
+
+model MealVenue {
+  menuVenue             Menu[]             @relation("Menu_venue")
+  mealSubscriptionVenue MealSubscription[] @relation("MealSubscription_venue")
+  mealAttendanceVenue   MealAttendance[]   @relation("MealAttendance_venue")
+  canteenItemVenue      CanteenItem[]      @relation("CanteenItem_venue")
+  canteenSaleVenue      CanteenSale[]      @relation("CanteenSale_venue")
+  id                    String             @id @default(dbgenerated("uuidv7()")) @db.Uuid
+  name                  String             @unique
+  createdAt             DateTime           @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt             DateTime           @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(3)
+  createdBy             String?            @map("created_by") @db.Uuid
+  updatedBy             String?            @map("updated_by") @db.Uuid
+
+  @@map("meal_venues")
+}
+
+enum Meal {
+  BREAKFAST
+  LUNCH
+  SNACKS
+  DINNER
+}
+
+model Menu {
+  id        String    @id @default(dbgenerated("uuidv7()")) @db.Uuid
+  venueId   String    @map("venue_id") @db.Uuid
+  venue     MealVenue @relation("Menu_venue", fields: [venueId], references: [id], onDelete: Restrict)
+  date      DateTime  @db.Date
+  meal      Meal
+  items     String
+  createdAt DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt DateTime  @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(3)
+  createdBy String?   @map("created_by") @db.Uuid
+  updatedBy String?   @map("updated_by") @db.Uuid
+
+  @@unique([venueId, date, meal])
+  @@map("menus")
+}
+
+model MealSubscription {
+  id         String    @id @default(dbgenerated("uuidv7()")) @db.Uuid
+  venueId    String    @map("venue_id") @db.Uuid
+  venue      MealVenue @relation("MealSubscription_venue", fields: [venueId], references: [id], onDelete: Restrict)
+  studentId  String    @map("student_id") @db.Uuid
+  student    Student   @relation("MealSubscription_student", fields: [studentId], references: [id], onDelete: Restrict)
+  validFrom  DateTime  @map("valid_from") @db.Date
+  validUntil DateTime? @map("valid_until") @db.Date
+  createdAt  DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt  DateTime  @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(3)
+  createdBy  String?   @map("created_by") @db.Uuid
+  updatedBy  String?   @map("updated_by") @db.Uuid
+
+  @@map("meal_subscriptions")
+}
+
+model MealAttendance {
+  id        String    @id @default(dbgenerated("uuidv7()")) @db.Uuid
+  venueId   String    @map("venue_id") @db.Uuid
+  venue     MealVenue @relation("MealAttendance_venue", fields: [venueId], references: [id], onDelete: Restrict)
+  studentId String    @map("student_id") @db.Uuid
+  student   Student   @relation("MealAttendance_student", fields: [studentId], references: [id], onDelete: Restrict)
+  date      DateTime  @db.Date
+  meal      Meal
+  createdAt DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt DateTime  @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(3)
+  createdBy String?   @map("created_by") @db.Uuid
+  updatedBy String?   @map("updated_by") @db.Uuid
+
+  @@unique([studentId, date, meal])
+  @@map("meal_attendance")
+}
+
+model CanteenItem {
+  id         String    @id @default(dbgenerated("uuidv7()")) @db.Uuid
+  venueId    String    @map("venue_id") @db.Uuid
+  venue      MealVenue @relation("CanteenItem_venue", fields: [venueId], references: [id], onDelete: Restrict)
+  name       String
+  price      BigInt
+  archivedAt DateTime? @map("archived_at") @db.Timestamptz(3)
+  createdAt  DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt  DateTime  @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(3)
+  createdBy  String?   @map("created_by") @db.Uuid
+  updatedBy  String?   @map("updated_by") @db.Uuid
+
+  @@map("menu_items")
+}
+
+enum CanteenMethod {
+  CASH
+  UPI
+}
+
+model CanteenSale {
+  id        String        @id @default(dbgenerated("uuidv7()")) @db.Uuid
+  venueId   String        @map("venue_id") @db.Uuid
+  venue     MealVenue     @relation("CanteenSale_venue", fields: [venueId], references: [id], onDelete: Restrict)
+  method    CanteenMethod
+  total     BigInt
+  lines     Json
+  createdAt DateTime      @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt DateTime      @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(3)
+  createdBy String?       @map("created_by") @db.Uuid
+  updatedBy String?       @map("updated_by") @db.Uuid
+
+  @@map("canteen_sales")
+}

@@ -14,3 +14,4 @@ export * from './school-life.js';
 export * from './finance.js';
 export * from './learning.js';
 export * from './operations.js';
+export * from './residential.js';
