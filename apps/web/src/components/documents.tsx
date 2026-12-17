@@ -16,7 +16,7 @@ interface Item {
 }
 
 /** Sends the bytes straight to storage with a short-lived link, and returns the id to attach to a record. */
-async function upload(file: File, classification: 'CONFIDENTIAL' | 'RESTRICTED', failed: string): Promise<string> {
+export async function upload(file: File, classification: 'CONFIDENTIAL' | 'RESTRICTED', failed: string): Promise<string> {
   const intent = await api<{ id: string; uploadUrl: string; headers: Record<string, string> }>('/files/upload-intents', {
     method: 'POST',
     body: { name: file.name, mimeType: file.type, sizeBytes: file.size, classification },

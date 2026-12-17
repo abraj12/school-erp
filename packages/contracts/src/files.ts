@@ -16,6 +16,14 @@ export interface AttachedFileView {
   scan: 'PENDING' | 'CLEAN' | 'INFECTED' | 'ERROR';
 }
 
+export const setPhotoSchema = z.object({ fileId: z.uuid() });
+export interface StudentPhotoView {
+  /** The photo on show: the newest one that has passed its virus check. */
+  fileId: string | null;
+  /** Set when a newer upload is still being checked, or was turned away. */
+  pending: 'PENDING' | 'INFECTED' | 'ERROR' | null;
+}
+
 export const studentDocumentKinds = ['BIRTH_CERTIFICATE', 'TRANSFER_CERTIFICATE', 'MARKSHEET', 'ADDRESS_PROOF', 'MEDICAL', 'OTHER'] as const;
 export const addStudentDocumentSchema = z.object({ kind: z.enum(studentDocumentKinds), fileId: z.uuid() });
 export const documentDecisionSchema = z.object({ verified: z.boolean() });

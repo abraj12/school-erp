@@ -82,6 +82,31 @@ export class FilesService {
     if (r.count !== 1) throw errors.rule('FILE_NOT_USABLE', 'This file cannot be attached. Upload it again.');
   }
 
+  /** A checked image, cropped to the given size, as a JPEG. */
+  async jpeg(id: string, width: number, height: number): Promise<Buffer> {
+    const file = await this.db.file.findUnique({ where: { id } });
+    if (!file || file.scanStatus !== 'CLEAN') throw errors.notFound();
+    const bytes = await this.store.get(file.bucket, file.objectKey);
+    return sharp(bytes, { limitInputPixels: 40_000_000 }).resize(width, height, { fit: 'cover', position: 'top' }).flatten({ background: '#ffffff' }).jpeg({ quality: 82 }).toBuffer();
+  }
+
+  /**
+   * Takes every file away from a record and deletes the stored bytes. The rows stay for the access log, with no
+   * owner type anybody can read. A file still waiting for its scan is closed, so the scan cannot bring it back.
+   */
+  async discard(owner: { type: string; id: string }, within: (tx: Tx) => Promise<void>): Promise<void> {
+    const gone = await this.db.$transaction(async (tx) => {
+      const where = { ownerType: owner.type, ownerId: owner.id };
+      const rows = await tx.file.findMany({ where, select: { id: true, bucket: true, objectKey: true } });
+      const ids = rows.map((f) => f.id);
+      await tx.file.updateMany({ where: { id: { in: ids }, scanStatus: 'PENDING' }, data: { scanStatus: 'ERROR' } });
+      await tx.file.updateMany({ where: { id: { in: ids } }, data: { ownerType: `${owner.type}:removed` } });
+      await within(tx);
+      return rows;
+    });
+    for (const f of gone) await this.store.delete(f.bucket, f.objectKey);
+  }
+
   async complete(id: string, auth: AuthContext): Promise<void> {
     const file = await this.db.file.findUnique({ where: { id } });
     if (!file || file.createdBy !== auth.userId) throw errors.notFound();

@@ -1949,3 +1949,22 @@ test('a staff document is uploaded from the HR page', async () => {
   const doc = page.getByRole('listitem').filter({ hasText: 'police.pdf' });
   await expect(doc.getByRole('button', { name: 'Verify Police verification' })).toBeVisible({ timeout: 45_000 });
 });
+
+test("a student's photo is uploaded, shows on their profile, and can be removed", async () => {
+  const png = await page.screenshot();
+  await openStudent('Kiaan Rao');
+  await expect(page.getByText('No photo yet.')).toBeVisible();
+  await page.getByRole('button', { name: 'Add photo' }).click();
+  await dialog(page).getByLabel('Photo').setInputFiles({ name: 'kiaan.png', mimeType: 'image/png', buffer: png });
+  await dialog(page).getByRole('button', { name: 'Upload' }).click();
+
+  const photo = page.getByRole('img', { name: 'Photo of Kiaan Rao' });
+  await expect(photo).toBeVisible({ timeout: 45_000 });
+  await expect.poll(() => photo.evaluate((img: HTMLImageElement) => img.naturalWidth)).toBe(320);
+  await axe(page);
+
+  await page.getByRole('button', { name: 'Remove photo' }).click();
+  await dialog(page).getByRole('button', { name: 'Remove photo' }).click();
+  await expect(page.getByText('No photo yet.')).toBeVisible();
+  await expect(photo).toHaveCount(0);
+});

@@ -11,6 +11,8 @@ import { DB } from '../../common/tokens.js';
 import { Valid } from '../../common/zod.js';
 import type { IdCardKind } from '../../generated/prisma/client.js';
 import { audit } from '../audit/index.js';
+import { FilesService } from '../files/application/files.service.js';
+import { STUDENT_PHOTO } from '../students/student-photos.js';
 import { istDate } from '../calendar/working-days.js';
 import { RequirePermission } from '../iam/http/decorators.js';
 import { fullName, isoDay, list, nextNumber } from './shared.js';
@@ -22,7 +24,21 @@ export class IdCards {
   constructor(
     @Inject(DB) private readonly db: Db,
     @Inject(CLOCK) private readonly clock: Clock,
+    private readonly files: FilesService,
   ) {}
+
+  /** The photo to print for each person: the newest one that has passed its virus check. */
+  private async photosOf(personIds: string[]): Promise<Map<string, string>> {
+    const students = await this.db.student.findMany({ where: { personId: { in: personIds } }, select: { id: true, personId: true } });
+    const files = await this.db.file.findMany({
+      where: { ownerType: STUDENT_PHOTO, ownerId: { in: students.map((s) => s.id) }, scanStatus: 'CLEAN' },
+      orderBy: [{ linkedAt: 'asc' }, { id: 'asc' }],
+      select: { id: true, ownerId: true },
+    });
+    const person = new Map(students.map((s) => [s.id, s.personId]));
+    // Oldest first, so the newest photo of each student is the one left in the map.
+    return new Map(files.map((f) => [person.get(f.ownerId!)!, f.id]));
+  }
 
   async all(): Promise<IdCardView[]> {
     const rows = await this.db.idCard.findMany({ orderBy: { id: 'desc' }, take: 1000, include: { person: true } });
@@ -66,6 +82,7 @@ export class IdCards {
     const cards = await this.db.idCard.findMany({ where: { kind, status: 'ACTIVE' }, orderBy: { cardNo: 'asc' }, take: 500, include: { person: true } });
     if (cards.length === 0) throw errors.rule('NO_CARDS', 'There are no current cards to print. Issue them first.');
     const school = (await this.db.schoolProfile.findFirst({ select: { name: true } }))?.name ?? 'School';
+    const photos = kind === 'STUDENT' ? await this.photosOf(cards.map((c) => c.personId)) : new Map<string, string>();
     const doc = new PDFDocument({ size: 'A4', margin: 36 });
     const chunks: Buffer[] = [];
     doc.on('data', (x: Buffer) => chunks.push(x));
@@ -81,9 +98,19 @@ export class IdCards {
       const [x, y] = [36 + (slot % 2) * (w + gap), 48 + Math.floor(slot / 2) * (h + gap)];
       doc.roundedRect(x, y, w, h, 8).stroke();
       doc.font('Helvetica-Bold').fontSize(10).text(school, x + 12, y + 14, { width: w - 24 });
-      doc.fontSize(12).text(fullName(c.person), x + 12, y + 50, { width: w - 100 });
-      doc.font('Helvetica').fontSize(8).text(kind === 'STUDENT' ? 'Student' : 'Staff', x + 12, y + 86).text(c.cardNo, x + 12, y + 100).text(`Valid until ${isoDay(c.validUntil)}`, x + 12, y + 114);
-      doc.image(await QRCode.toBuffer(c.cardNo, { margin: 1, width: 160 }), x + w - 86, y + 56, { width: 74 });
+      const qr = await QRCode.toBuffer(c.cardNo, { margin: 1, width: 160 });
+      const photo = photos.get(c.personId);
+      if (photo) {
+        // Photo on the left; the text moves beside it and the code shrinks into the corner.
+        doc.image(await this.files.jpeg(photo, 256, 320), x + 12, y + 38, { width: 64, height: 80 });
+        doc.fontSize(11).text(fullName(c.person), x + 84, y + 38, { width: w - 96, height: 28, ellipsis: true });
+        doc.font('Helvetica').fontSize(8).text('Student', x + 84, y + 70).text(c.cardNo, x + 84, y + 82).text(`Valid until ${isoDay(c.validUntil)}`, x + 84, y + 94);
+        doc.image(qr, x + w - 50, y + h - 46, { width: 40 });
+      } else {
+        doc.fontSize(12).text(fullName(c.person), x + 12, y + 50, { width: w - 100 });
+        doc.font('Helvetica').fontSize(8).text(kind === 'STUDENT' ? 'Student' : 'Staff', x + 12, y + 86).text(c.cardNo, x + 12, y + 100).text(`Valid until ${isoDay(c.validUntil)}`, x + 12, y + 114);
+        doc.image(qr, x + w - 86, y + 56, { width: 74 });
+      }
     }
     doc.end();
     return new StreamableFile(await done, { type: 'application/pdf', disposition: 'attachment; filename="id-cards.pdf"' });

@@ -101,7 +101,7 @@ Notes:
 
 | Module | Works (backend + screens, tested) | Still missing |
 |---|---|---|
-| M001 Student Management | Register, search, allocate, section change, status lifecycle, profile with class history and attendance | Photo, documents, house, category, roll numbers, export, merge, edit screen, exit-clearance checks |
+| M001 Student Management | Register, search, allocate, section change, status lifecycle, profile with class history and attendance | House, category, roll numbers, export, merge, edit screen, exit-clearance checks |
 | M002 Admission Management | Cycles, seats with concurrency-safe offers, applications, review and approval split by role, required-document checklist, registration with consent | Public application form and tracking link, document uploads, admission-fee payment (Phase 2), offer letters, assessment screen (API exists), funnel report |
 | M003 Parent Management | Guardians on the student profile, siblings, portal invitation by email | Guardian list and edit |
 | M004 Academic Year Management | Create, lifecycle, single active year, closed years read-only, promotion lists with Principal approval and retryable execution, year changeover | Clone, close checklist |
@@ -166,7 +166,7 @@ Phases 0-3 are listed per module in the table above. From Phase 4 on, gaps are l
 - Gate passes: no QR scanning or photo at the gate; the guard picks the pass from a list. No material passes.
 - Complaints: overdue tickets are flagged on screen; no automatic escalation job.
 - Medical: teachers' emergency summary has an API and no screen.
-- ID cards: fixed layout, no photo.
+- ID cards: fixed layout; student cards carry the photo, staff cards have none.
 
 **Phase 5 (M031, M032, M034, M059-M068, M085)**
 
@@ -371,3 +371,11 @@ Stops can have their own fare (Fee set-up, "Bus fares by stop"): a Transport fee
 To deploy: run the migration `20261217100000_transport_fares`. **Behaviour change:** a Transport or Hostel line in an existing fee structure used to be charged to the whole class.
 
 Known gaps: ending a seat or a stay after the month was invoiced does not credit the invoice (the accountant cancels and reissues); one hostel fare for all hostels; mess fees are not linked to meal plans; no caution deposits; the fee-structure simulator still counts the whole class for these lines.
+
+## Student photos
+
+A photo can be uploaded on the student's profile (`students.update`) and is seen by anyone with `students.read`. It goes through the same virus check as documents; a replacement is shown only once it has passed. It is served by the API as a 320x400 JPEG and printed on the student's ID card. Removing it deletes the stored files.
+
+To deploy: nothing beyond what document uploads already need (S3 and ClamAV). No migration.
+
+Known gaps: one student at a time (no bulk upload for a class); parents and teachers do not see the photo; no staff photos; no cropping on screen (the crop keeps the top of the picture).

@@ -2220,5 +2220,23 @@
     "ADDRESS_PROOF": "Address proof",
     "MEDICAL": "Medical record",
     "OTHER": "Other"
+  },
+  "photo": {
+    "title": "Photo",
+    "none": "No photo yet.",
+    "of": "Photo of {name}",
+    "add": "Add photo",
+    "change": "Change photo",
+    "remove": "Remove photo",
+    "file": "Photo",
+    "upload": "Upload",
+    "uploading": "Uploading…",
+    "help": "JPEG, PNG or WebP, up to 15 MB. A passport-style photo works best. It is checked for viruses before it appears, and it is printed on the ID card.",
+    "removeHelp": "This deletes every photo of {name}. It cannot be undone.",
+    "wrongType": "Choose a JPEG, PNG or WebP photo. Photos from an iPhone may need to be saved as JPEG first.",
+    "uploadFailed": "The photo did not upload. Check your connection and try again.",
+    "PENDING": "Checking the new photo for viruses…",
+    "INFECTED": "A virus was found in the last photo uploaded, so it was deleted. Try a different file.",
+    "ERROR": "The last photo uploaded could not be read. Try a different file."
   }
 }

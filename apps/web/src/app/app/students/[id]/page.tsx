@@ -7,6 +7,7 @@ import Link from 'next/link';
 import { useParams } from 'next/navigation';
 import { useState } from 'react';
 import { DocumentsPanel } from '@/components/documents';
+import { StudentPhoto } from '@/components/student-photo';
 import { Button, Dialog, Field, FormError, LoadError, Loading, PageTitle, Panel, Select } from '@/components/ui';
 import { api } from '@/lib/api';
 import { useMe } from '@/lib/me';
@@ -170,6 +171,7 @@ export default function StudentPage() {
       </PageTitle>
       {!open && <FormError error={act.error} />}
       <div className="flex flex-col gap-6">
+        <StudentPhoto studentId={id} name={[s.firstName, s.lastName].filter(Boolean).join(' ')} canManage={can('students.update')} />
         <Panel>
           <div className="mb-3 flex flex-wrap items-center justify-between gap-3">
             <h2 className="text-lg font-semibold">{t('enrolments')}</h2>
