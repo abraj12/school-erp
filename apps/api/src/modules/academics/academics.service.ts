@@ -28,10 +28,12 @@ const sectionSelect = {
   name: true,
   capacity: true,
   class: { select: { id: true, name: true } },
+  classTeacher: { select: { id: true, person: { select: { firstName: true, lastName: true } } } },
   _count: { select: { enrollments: { where: { status: 'ACTIVE' as const } } } },
 } as const;
-const sectionView = ({ _count, ...s }: { id: string; name: string; capacity: number; class: { id: string; name: string }; _count: { enrollments: number } }): SectionView => ({
+const sectionView = ({ _count, classTeacher: ct, ...s }: { id: string; name: string; capacity: number; class: { id: string; name: string }; classTeacher: { id: string; person: { firstName: string; lastName: string | null } } | null; _count: { enrollments: number } }): SectionView => ({
   ...s,
+  classTeacher: ct ? { id: ct.id, name: [ct.person.firstName, ct.person.lastName].filter(Boolean).join(' ') } : null,
   enrolled: _count.enrollments,
 });
 
@@ -136,18 +138,38 @@ export class AcademicsService {
     );
   }
 
-  updateSection(id: string, input: { name?: string | undefined; capacity?: number | undefined }, actor: Actor) {
+  updateSection(id: string, input: { name?: string | undefined; capacity?: number | undefined; classTeacherId?: string | null | undefined }, actor: Actor) {
     return orNameTaken(
       this.db.$transaction(async (tx) => {
         const before = await tx.section.findUnique({ where: { id } });
         if (!before) throw errors.notFound();
         await this.assertOpen(tx, before.academicYearId);
-        const data = JSON.parse(JSON.stringify(input)) as { name?: string; capacity?: number };
+        const data = JSON.parse(JSON.stringify(input)) as { name?: string; capacity?: number; classTeacherId?: string | null };
+        if (data.classTeacherId && !(await tx.employee.count({ where: { id: data.classTeacherId, category: 'TEACHING', status: { in: ['ACTIVE', 'ON_NOTICE'] } } }))) {
+          throw errors.rule('NOT_A_TEACHER', 'Choose a member of the teaching staff who is still at the school.');
+        }
         const s = await tx.section.update({ where: { id }, data: { ...data, updatedBy: actor.userId }, select: sectionSelect });
         await audit(tx, actor, { action: 'section.updated', entityType: 'section', entityId: id, before: { name: before.name, capacity: before.capacity }, after: data });
         return sectionView(s);
       }),
     );
+  }
+
+  /** Numbers the students now in a section 1, 2, 3 in alphabetical order, replacing any earlier numbering. */
+  async assignRollNumbers(id: string, actor: Actor): Promise<{ numbered: number }> {
+    return this.db.$transaction(async (tx) => {
+      const s = await tx.section.findUnique({ where: { id } });
+      if (!s) throw errors.notFound();
+      await this.assertOpen(tx, s.academicYearId);
+      const rows = await tx.enrollment.findMany({
+        where: { sectionId: id, status: 'ACTIVE' },
+        select: { id: true },
+        orderBy: [{ student: { person: { firstName: 'asc' } } }, { student: { person: { lastName: 'asc' } } }, { id: 'asc' }],
+      });
+      for (const [i, e] of rows.entries()) await tx.enrollment.update({ where: { id: e.id }, data: { rollNo: i + 1, updatedBy: actor.userId } });
+      await audit(tx, actor, { action: 'section.roll_numbers_assigned', entityType: 'section', entityId: id, after: { students: rows.length } });
+      return { numbered: rows.length };
+    });
   }
 
   async deleteSection(id: string, actor: Actor): Promise<void> {

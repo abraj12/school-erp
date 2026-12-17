@@ -42,12 +42,17 @@ model Department {
   updatedBy            String?        @map("updated_by") @db.Uuid
 
   employees Employee[]
+  headId    String?   @map("head_id") @db.Uuid
+  head      Employee? @relation("Department_head", fields: [headId], references: [id], onDelete: Restrict)
 
+  @@index([headId])
   @@map("departments")
 }
 
 model Employee {
   conversationEmployee        Conversation[]        @relation("Conversation_employee")
+  classTeacherOf              Section[]             @relation("Section_classTeacher")
+  headOf                      Department[]          @relation("Department_head")
   staffReviewEmployee         StaffReview[]         @relation("StaffReview_employee")
   staffReviewReviewer         StaffReview[]         @relation("StaffReview_reviewer")
   tripTemplateDriver          TripTemplate[]        @relation("TripTemplate_driver")

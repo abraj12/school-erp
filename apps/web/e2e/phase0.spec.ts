@@ -1968,3 +1968,28 @@ test("a student's photo is uploaded, shows on their profile, and can be removed"
   await expect(page.getByText('No photo yet.')).toBeVisible();
   await expect(photo).toHaveCount(0);
 });
+
+test('a staff member is edited, a subject archived and brought back, and the student list downloaded', async () => {
+  await nav(page, 'Staff');
+  await page.getByRole('button', { name: 'Edit Kavya Nair' }).click();
+  await dialog(page).getByLabel('Designation').fill('Senior teacher');
+  await save(page);
+  await expect(row(page, /Kavya Nair.*Senior teacher/)).toBeVisible();
+
+  const archive = page.getByRole('button', { name: /^Archive / }).first();
+  const subject = (await archive.getAttribute('aria-label'))!.replace(/^Archive /, '');
+  await archive.click();
+  await page.getByRole('button', { name: `Bring back ${subject}` }).click();
+  await expect(page.getByRole('button', { name: `Archive ${subject}` })).toBeVisible();
+  await axe(page);
+
+  await nav(page, 'Academics');
+  await page.getByRole('button', { name: /^Give roll numbers to / }).first().click();
+  await dialog(page).getByRole('button', { name: 'Number in alphabetical order' }).click();
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+  await axe(page);
+
+  await nav(page, 'Students');
+  const [file] = await Promise.all([page.waitForEvent('download'), page.getByRole('link', { name: 'Download list' }).click()]);
+  expect(file.suggestedFilename()).toBe('students.csv');
+});

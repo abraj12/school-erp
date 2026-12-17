@@ -110,6 +110,7 @@ export interface StudentView extends StudentListItem {
     class: string;
     section: string;
     sectionId: string;
+    rollNo: number | null;
     joinedOn: string;
     leftOn: string | null;
   }[];

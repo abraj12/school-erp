@@ -17,7 +17,7 @@ export interface FormSpec {
   title: string;
   fields: FieldSpec[];
   path: string;
-  method?: 'POST' | 'PUT';
+  method?: 'POST' | 'PUT' | 'PATCH';
   body: (v: Values) => unknown;
   submit?: string;
 }

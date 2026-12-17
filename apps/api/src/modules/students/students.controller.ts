@@ -1,4 +1,4 @@
-import { Body, Controller, Delete, Get, HttpCode, Param, ParseUUIDPipe, Patch, Post, Query } from '@nestjs/common';
+import { Body, Controller, Delete, Get, Header, HttpCode, Param, ParseUUIDPipe, Patch, Post, Query } from '@nestjs/common';
 import {
   allocateSchema, createStudentSchema, linkGuardianSchema, sectionChangeSchema, statusChangeSchema,
   studentQuerySchema, updateGuardianSchema, updateStudentSchema,
@@ -33,6 +33,16 @@ export class StudentsController {
   @Post('students')
   create(@Body(new Valid(createStudentSchema)) b: In<typeof createStudentSchema>, @CurrentActor() actor: Actor) {
     return this.students.create(b, actor);
+  }
+
+  // Declared before students/:id, which would otherwise take "export.csv" for an id.
+  @RequirePermission('students.read')
+  @Get('students/export.csv')
+  @Header('Content-Type', 'text/csv; charset=utf-8')
+  @Header('Content-Disposition', 'attachment; filename="students.csv"')
+  @Header('Cache-Control', 'private, no-store')
+  exportCsv(@CurrentActor() actor: Actor) {
+    return this.students.exportCsv(actor);
   }
 
   @RequirePermission('students.read')

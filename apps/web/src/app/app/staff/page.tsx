@@ -4,6 +4,7 @@ import { departmentKinds, employeeCategories, employmentTypes, subjectKinds } fr
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useTranslations } from 'next-intl';
 import { useState, type ReactNode } from 'react';
+import { opts, useForms } from '@/components/ops';
 import { Button, Dialog, Field, FormError, LoadError, Loading, PageTitle, Panel, Select } from '@/components/ui';
 import { api } from '@/lib/api';
 import { useMe } from '@/lib/me';
@@ -61,7 +62,8 @@ export default function StaffPage() {
 
   const departments = useList<DepartmentView>('departments', '/departments');
   const employees = useList<EmployeeView>('employees', '/employees');
-  const subjects = useList<SubjectView>('subjects', '/subjects');
+  const subjects = useList<SubjectView>('subjects-all', '/subjects?includeArchived=true');
+  const forms = useForms();
   const assignments = useList<TeachingAssignmentView>('teaching-assignments', '/teaching-assignments', can('teaching_assignments.read'));
   const users = useList<{ id: string; loginIdentifier: string }>('users-for-staff', '/users?limit=100', open === 'person' && can('users.read'));
   const sections = useQuery({
@@ -117,6 +119,31 @@ export default function StaffPage() {
     department: t('addDepartment'), person: t('addPerson'), subject: t('addSubject'), assignment: t('addAssignment'),
   };
   const fullName = (e: EmployeeView) => [e.firstName, e.lastName].filter(Boolean).join(' ');
+  const onStaff = employees.data.items.filter((e) => e.status !== 'EXITED');
+  const setHead = (d: DepartmentView) => forms.show({
+    title: t('headOf', { name: d.name }), path: `/departments/${d.id}`, method: 'PATCH',
+    fields: [{ name: 'head', label: t('head'), value: d.head?.id ?? '', options: [{ value: '', label: t('noHead') }, ...onStaff.map((e) => ({ value: e.id, label: fullName(e) }))] }],
+    body: (v) => ({ headId: v.head || null }),
+  });
+  const editPerson = (e: EmployeeView) => forms.show({
+    title: t('editNamed', { name: fullName(e) }), path: `/employees/${e.id}`, method: 'PATCH',
+    fields: [
+      { name: 'firstName', label: t('firstName'), value: e.firstName },
+      { name: 'lastName', label: t('lastName'), value: e.lastName ?? '', optional: true },
+      { name: 'departmentId', label: t('department'), value: e.departmentId, options: opts(departments.data!.items) },
+      { name: 'designation', label: t('designation'), value: e.designation },
+      { name: 'category', label: t('category'), value: e.category, options: employeeCategories.map((k) => ({ value: k, label: t(k) })) },
+      { name: 'employment', label: t('employment'), value: e.employment, options: employmentTypes.map((k) => ({ value: k, label: t(k) })) },
+      { name: 'joinedOn', label: t('joinedOn'), type: 'date', value: e.joinedOn },
+    ],
+    body: (v) => ({ ...v, lastName: v.lastName || null }),
+  });
+  const editSubject = (s: SubjectView) => forms.show({
+    title: t('editNamed', { name: s.name }), path: `/subjects/${s.id}`, method: 'PATCH',
+    fields: [{ name: 'name', label: t('name'), value: s.name }, { name: 'kind', label: t('kind'), value: s.kind, options: subjectKinds.map((k) => ({ value: k, label: t(k) })) }],
+    body: (v) => ({ name: v.name, kind: v.kind }),
+  });
+  const activeSubjects = subjects.data.items.filter((s) => !s.archived);
   return (
     <>
       <PageTitle>{t('title')}</PageTitle>
@@ -124,9 +151,11 @@ export default function StaffPage() {
         <Table
           title={t('departments')}
           action={can('departments.manage') && <Button onClick={() => show('department')}>{t('addDepartment')}</Button>}
-          head={[t('name'), t('kind')]}
+          head={[t('name'), t('kind'), t('head'), c('actions')]}
           empty={t('noDepartments')}
-          rows={departments.data.items.map((d) => [d.name, t(d.kind)])}
+          rows={departments.data.items.map((d) => [d.name, t(d.kind), d.head?.name,
+            can('departments.manage') && <Button variant="secondary" aria-label={t('headOf', { name: d.name })} onClick={() => setHead(d)}>{t('setHead')}</Button>,
+          ])}
         />
         <Table
           title={t('people')}
@@ -134,27 +163,46 @@ export default function StaffPage() {
           head={[t('code'), t('name'), t('department'), t('designation'), c('actions')]}
           empty={t('noPeople')}
           rows={employees.data.items.map((e) => [e.employeeCode, fullName(e), e.department, e.designation,
-            can('employees.manage') && e.status !== 'EXITED' && <Button variant="secondary" onClick={() => { exit.reset(); setLeaving(e); }}>{t('exit')}</Button>,
+            can('employees.manage') && e.status !== 'EXITED' && (
+              <span className="flex flex-wrap gap-2">
+                <Button variant="secondary" aria-label={t('editNamed', { name: fullName(e) })} onClick={() => editPerson(e)}>{t('edit')}</Button>
+                <Button variant="secondary" onClick={() => { exit.reset(); setLeaving(e); }}>{t('exit')}</Button>
+              </span>
+            ),
           ])}
         />
         <Table
           title={t('subjects')}
           action={can('subjects.manage') && <Button onClick={() => show('subject')}>{t('addSubject')}</Button>}
-          head={[t('code'), t('name'), t('kind')]}
+          head={[t('code'), t('name'), t('kind'), c('actions')]}
           empty={t('noSubjects')}
-          rows={subjects.data.items.map((s) => [s.code, s.name, t(s.kind)])}
+          rows={subjects.data.items.map((s) => [s.code, s.archived ? t('archivedName', { name: s.name }) : s.name, t(s.kind),
+            can('subjects.manage') && (
+              <span className="flex flex-wrap gap-2">
+                <Button variant="secondary" aria-label={t('editNamed', { name: s.name })} onClick={() => editSubject(s)}>{t('edit')}</Button>
+                <Button variant="secondary" aria-label={t(s.archived ? 'restoreNamed' : 'archiveNamed', { name: s.name })} onClick={() => forms.act(`/subjects/${s.id}`, { archived: !s.archived }, 'PATCH')}>{t(s.archived ? 'restore' : 'archive')}</Button>
+              </span>
+            ),
+          ])}
         />
         {assignments.data && (
           <Table
             title={t('assignments')}
             action={can('teaching_assignments.manage') && employees.data.items.length > 0 && subjects.data.items.length > 0 && <Button onClick={() => show('assignment')}>{t('addAssignment')}</Button>}
-            head={[t('teacher'), t('section'), t('subject'), t('validFrom'), t('validUntil')]}
+            head={[t('teacher'), t('section'), t('subject'), t('validFrom'), t('validUntil'), c('actions')]}
             empty={t('noAssignments')}
-            rows={assignments.data.items.map((a) => [a.teacher, `${a.class} ${a.section}`, a.subject, a.validFrom, a.validUntil])}
+            rows={assignments.data.items.map((a) => [a.teacher, `${a.class} ${a.section}`, a.subject, a.validFrom, a.validUntil,
+              can('teaching_assignments.manage') && !a.validUntil && <Button variant="secondary" onClick={() => forms.show({
+                title: t('endAssignment', { name: a.teacher }), path: `/teaching-assignments/${a.id}/end`,
+                fields: [{ name: 'until', label: t('lastDay'), type: 'date' }],
+                body: (v) => ({ validUntil: v.until }),
+              })}>{t('end')}</Button>,
+            ])}
           />
         )}
       </div>
 
+      {forms.ui}
       <Dialog title={leaving ? t('exitTitle', { name: fullName(leaving) }) : ''} open={leaving !== null} onClose={() => setLeaving(null)}>
         <form className="flex flex-col gap-4" onSubmit={(e) => { e.preventDefault(); exit.mutate(new FormData(e.currentTarget)); }}>
           <p className="text-sm">{t('exitHelp')}</p>
@@ -224,7 +272,7 @@ export default function StaffPage() {
                 {sections.data?.map((s) => <option key={s.id} value={s.id}>{s.label}</option>)}
               </Select>
               <Select label={t('subject')} name="subjectId">
-                {subjects.data.items.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}
+                {activeSubjects.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}
               </Select>
               <Field label={t('validFrom')} name="validFrom" type="date" required />
             </>

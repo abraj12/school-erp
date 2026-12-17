@@ -96,6 +96,29 @@ export class StudentsService {
     return { items: items.map(listItem), nextCursor: rows.length > query.limit ? items.at(-1)!.id : null };
   }
 
+  /** The whole student list as a spreadsheet file. Every export is recorded. */
+  async exportCsv(actor: Actor): Promise<string> {
+    const rows = await this.db.student.findMany({
+      orderBy: { admissionNo: 'asc' },
+      include: { person: true, enrollments: { where: { status: 'ACTIVE' }, include: { section: { include: { class: true } } }, take: 1 } },
+    });
+    // Text a spreadsheet would run as a formula is prefixed so it stays text.
+    const cell = (value: string | number | null | undefined) => {
+      let text = value === null || value === undefined ? '' : String(value);
+      if (/^[=+\-@\t\r]/.test(text)) text = `'${text}`;
+      return /[",\r\n]/.test(text) ? `"${text.replaceAll('"', '""')}"` : text;
+    };
+    const lines = [
+      ['Admission number', 'First name', 'Last name', 'Class', 'Section', 'Roll number', 'Gender', 'Date of birth', 'Status'],
+      ...rows.map((x) => {
+        const e = x.enrollments[0];
+        return [x.admissionNo, x.person.firstName, x.person.lastName, e?.section.class.name, e?.section.name, e?.rollNo, x.person.gender, x.person.dateOfBirth?.toISOString().slice(0, 10), x.status];
+      }),
+    ];
+    await this.db.$transaction((tx) => audit(tx, actor, { action: 'students.exported', entityType: 'student', entityId: actor.userId!, after: { students: rows.length } }));
+    return '\uFEFF' + lines.map((l) => l.map(cell).join(',')).join('\r\n') + '\r\n';
+  }
+
   async get(id: string, permissions: Permissions): Promise<StudentView> {
     const s = await this.db.student.findUnique({
       where: { id },
@@ -113,7 +136,7 @@ export class StudentsService {
       admittedOn: day(s.admittedOn),
       dateOfBirth: s.person.dateOfBirth ? day(s.person.dateOfBirth) : null,
       gender: s.person.gender,
-      enrollments: s.enrollments.map((e) => ({
+      enrollments: s.enrollments.map((e) => ({ rollNo: e.rollNo,
         id: e.id,
         status: e.status,
         year: e.academicYear.name,

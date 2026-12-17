@@ -1,9 +1,10 @@
 'use client';
-import type { AcademicYearView, ClassView, Page, SectionView } from '@erp/contracts';
+import type { AcademicYearView, ClassView, EmployeeView, Page, SectionView } from '@erp/contracts';
 import { classStages } from '@erp/contracts';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useTranslations } from 'next-intl';
 import { useState, type ReactNode } from 'react';
+import { useForms } from '@/components/ops';
 import { Button, Dialog, Field, FormError, LoadError, Loading, PageTitle, Panel, Select } from '@/components/ui';
 import { api } from '@/lib/api';
 import { useMe } from '@/lib/me';
@@ -60,6 +61,25 @@ export default function AcademicsPage() {
     queryFn: () => api<Page<SectionView>>(`/sections?academicYearId=${yearId}`),
   });
 
+  const forms = useForms();
+  const staff = useQuery({ queryKey: ['employees'], enabled: can('sections.manage') && can('employees.read'), queryFn: () => api<Page<EmployeeView>>('/employees') });
+  const teachers = (staff.data?.items ?? [])
+    .filter((e) => e.category === 'TEACHING' && e.status !== 'EXITED')
+    .map((e) => ({ value: e.id, label: [e.firstName, e.lastName].filter(Boolean).join(' ') }));
+  const editClass = (k: ClassView) => forms.show({
+    title: t('editClass', { name: k.name }), path: `/classes/${k.id}`, method: 'PATCH',
+    fields: [{ name: 'name', label: t('name'), value: k.name }, { name: 'level', label: t('level'), type: 'number', value: String(k.level) }, { name: 'stage', label: t('stage'), value: k.stage, options: classStages.map((x) => ({ value: x, label: t(x) })) }],
+    body: (v) => ({ name: v.name, level: Number(v.level), stage: v.stage }),
+  });
+  const editSection = (s: SectionView) => forms.show({
+    title: t('editSection', { name: `${s.class.name} ${s.name}` }), path: `/sections/${s.id}`, method: 'PATCH',
+    fields: [
+      { name: 'name', label: t('name'), value: s.name },
+      { name: 'capacity', label: t('seats'), type: 'number', value: String(s.capacity) },
+      ...(staff.data ? [{ name: 'teacher', label: t('classTeacher'), value: s.classTeacher?.id ?? '', options: [{ value: '', label: t('noClassTeacher') }, ...teachers] }] : []),
+    ],
+    body: (v) => ({ name: v.name, capacity: Number(v.capacity), ...(staff.data ? { classTeacherId: v.teacher || null } : {}) }),
+  });
   const save = useMutation({
     mutationFn: (v: { path: string; body: unknown }) => api(v.path, { method: 'POST', body: v.body }),
     onSuccess: async () => {
@@ -126,13 +146,16 @@ export default function AcademicsPage() {
         <Table
           title={t('classes')}
           action={can('sections.manage') && <Button onClick={() => show({ kind: 'class' })}>{t('addClass')}</Button>}
-          head={[t('name'), t('level'), t('stage')]}
+          head={[t('name'), t('level'), t('stage'), c('actions')]}
           empty={t('noClasses')}
           rows={classes.data.items.map((k) => (
             <tr key={k.id} className="border-b border-line last:border-0">
               <td className="px-2 py-2">{k.name}</td>
               <td className="px-2 py-2">{k.level}</td>
               <td className="px-2 py-2">{t(k.stage)}</td>
+              <td className="px-2 py-2">
+                {can('sections.manage') && <Button variant="secondary" aria-label={t('editClass', { name: k.name })} onClick={() => editClass(k)}>{t('edit')}</Button>}
+              </td>
             </tr>
           ))}
         />
@@ -151,18 +174,28 @@ export default function AcademicsPage() {
                 )}
               </div>
             }
-            head={[t('class'), t('enrolled')]}
+            head={[t('class'), t('enrolled'), t('classTeacher'), c('actions')]}
             empty={t('noSections')}
             rows={(sections.data?.items ?? []).map((s) => (
               <tr key={s.id} className="border-b border-line last:border-0">
                 <td className="px-2 py-2">{s.class.name} {s.name}</td>
                 <td className="px-2 py-2">{t('seatCount', { enrolled: s.enrolled, capacity: s.capacity })}</td>
+                <td className="px-2 py-2">{s.classTeacher?.name}</td>
+                <td className="px-2 py-2">
+                  {can('sections.manage') && (
+                    <span className="flex flex-wrap gap-2">
+                      <Button variant="secondary" aria-label={t('editSection', { name: `${s.class.name} ${s.name}` })} onClick={() => editSection(s)}>{t('edit')}</Button>
+                      {s.enrolled > 0 && <Button variant="secondary" aria-label={t('numberNamed', { name: `${s.class.name} ${s.name}` })} onClick={() => forms.show({ title: t('numberNamed', { name: `${s.class.name} ${s.name}` }), path: `/sections/${s.id}/roll-numbers`, fields: [], body: () => ({}), submit: t('numberNow') })}>{t('rollNumbers')}</Button>}
+                    </span>
+                  )}
+                </td>
               </tr>
             ))}
           />
         )}
       </div>
 
+      {forms.ui}
       <Dialog title={title} open={open !== null} onClose={() => setOpen(null)}>
         <form
           className="flex flex-col gap-4"

@@ -1,7 +1,7 @@
 import { Inject, Injectable } from '@nestjs/common';
 import type {
   DepartmentView, EmployeeView, SubjectView, TeachingAssignmentView,
-  createDepartmentSchema, createEmployeeSchema, createSubjectSchema, createTeachingAssignmentSchema,
+  createDepartmentSchema, createEmployeeSchema, createSubjectSchema, createTeachingAssignmentSchema, updateEmployeeSchema, updateSubjectSchema,
 } from '@erp/contracts';
 import type { z } from 'zod';
 import { CLOCK, type Clock } from '../../common/clock.js';
@@ -35,14 +35,43 @@ export class StaffService {
     @Inject(CLOCK) private readonly clock: Clock,
   ) {}
 
-  listDepartments(): Promise<DepartmentView[]> {
-    return this.db.department.findMany({ where: { archivedAt: null }, orderBy: { name: 'asc' }, select: { id: true, name: true, kind: true } });
+  async listDepartments(): Promise<DepartmentView[]> {
+    const rows = await this.db.department.findMany({ where: { archivedAt: null }, orderBy: { name: 'asc' }, include: { head: { include: { person: true } } } });
+    return rows.map((d) => ({ id: d.id, name: d.name, kind: d.kind, head: d.head ? { id: d.head.id, name: [d.head.person.firstName, d.head.person.lastName].filter(Boolean).join(' ') } : null }));
+  }
+
+  async setHead(id: string, headId: string | null, actor: Actor) {
+    return this.db.$transaction(async (tx) => {
+      const before = await tx.department.findUnique({ where: { id }, select: { headId: true } });
+      if (!before) throw errors.notFound();
+      if (headId && !(await tx.employee.count({ where: { id: headId, status: { in: ['ACTIVE', 'ON_NOTICE'] } } }))) {
+        throw errors.rule('NOT_ON_STAFF', 'Choose somebody who is still on the staff.');
+      }
+      await tx.department.update({ where: { id }, data: { headId, updatedBy: actor.userId } });
+      await audit(tx, actor, { action: 'department.head_set', entityType: 'department', entityId: id, before, after: { headId } });
+      return { id, headId };
+    });
+  }
+
+  async updateEmployee(id: string, input: In<typeof updateEmployeeSchema>, actor: Actor) {
+    return this.db.$transaction(async (tx) => {
+      const e = await tx.employee.findUnique({ where: { id }, include: { person: true } });
+      if (!e) throw errors.notFound();
+      if (input.departmentId && !(await tx.department.count({ where: { id: input.departmentId } }))) throw errors.notFound();
+      const { firstName, lastName, joinedOn, ...rest } = JSON.parse(JSON.stringify(input)) as In<typeof updateEmployeeSchema>;
+      if (firstName !== undefined || lastName !== undefined) {
+        await tx.person.update({ where: { id: e.personId }, data: { ...(firstName !== undefined ? { firstName } : {}), ...(lastName !== undefined ? { lastName } : {}), updatedBy: actor.userId } });
+      }
+      await tx.employee.update({ where: { id }, data: { ...(rest as object), ...(joinedOn ? { joinedOn: new Date(joinedOn) } : {}), updatedBy: actor.userId } });
+      await audit(tx, actor, { action: 'employee.updated', entityType: 'employee', entityId: id, after: { fields: Object.keys(input) } });
+      return { id };
+    });
   }
 
   createDepartment(input: In<typeof createDepartmentSchema>, actor: Actor) {
     return onUnique(
       this.db.$transaction(async (tx) => {
-        const d = await tx.department.create({ data: { ...input, createdBy: actor.userId }, select: { id: true, name: true, kind: true } });
+        const d = { ...(await tx.department.create({ data: { ...input, createdBy: actor.userId }, select: { id: true, name: true, kind: true } })), head: null };
         await audit(tx, actor, { action: 'department.created', entityType: 'department', entityId: d.id, after: input });
         return d;
       }),
@@ -54,7 +83,7 @@ export class StaffService {
     const rows = await this.db.employee.findMany({ orderBy: { employeeCode: 'asc' }, include: { person: true, department: true } });
     return rows.map((e) => ({
       id: e.id, employeeCode: e.employeeCode, firstName: e.person.firstName, lastName: e.person.lastName,
-      department: e.department.name, designation: e.designation, category: e.category, status: e.status,
+      department: e.department.name, departmentId: e.departmentId, employment: e.employment, joinedOn: day(e.joinedOn), designation: e.designation, category: e.category, status: e.status,
     }));
   }
 
@@ -118,20 +147,40 @@ export class StaffService {
         where: { employeeId: id, OR: [{ validUntil: null }, { validUntil: { gt: exitedOn } }] },
         data: { validUntil: exitedOn, updatedBy: actor.userId },
       });
+      await tx.section.updateMany({ where: { classTeacherId: id }, data: { classTeacherId: null, updatedBy: actor.userId } });
+      await tx.department.updateMany({ where: { headId: id }, data: { headId: null, updatedBy: actor.userId } });
       await tx.employee.update({ where: { id }, data: { status: 'EXITED', exitedOn, updatedBy: actor.userId } });
       await audit(tx, actor, { action: 'employee.exited', entityType: 'employee', entityId: id, before: { status: e.status }, after: { status: 'EXITED' }, reason: input.reason });
       return { id, status: 'EXITED' as const };
     });
   }
 
-  listSubjects(): Promise<SubjectView[]> {
-    return this.db.subject.findMany({ where: { archivedAt: null }, orderBy: { name: 'asc' }, select: { id: true, code: true, name: true, kind: true } });
+  async listSubjects(includeArchived = false): Promise<SubjectView[]> {
+    const rows = await this.db.subject.findMany({ where: includeArchived ? {} : { archivedAt: null }, orderBy: { name: 'asc' } });
+    return rows.map((x) => ({ id: x.id, code: x.code, name: x.name, kind: x.kind, archived: x.archivedAt !== null }));
+  }
+
+  async updateSubject(id: string, input: In<typeof updateSubjectSchema>, actor: Actor) {
+    return this.db.$transaction(async (tx) => {
+      if (!(await tx.subject.count({ where: { id } }))) throw errors.notFound();
+      await tx.subject.update({
+        where: { id },
+        data: {
+          ...(input.name !== undefined ? { name: input.name } : {}),
+          ...(input.kind !== undefined ? { kind: input.kind } : {}),
+          ...(input.archived !== undefined ? { archivedAt: input.archived ? this.clock.now() : null } : {}),
+          updatedBy: actor.userId,
+        },
+      });
+      await audit(tx, actor, { action: 'subject.updated', entityType: 'subject', entityId: id, after: input });
+      return { id };
+    });
   }
 
   createSubject(input: In<typeof createSubjectSchema>, actor: Actor) {
     return onUnique(
       this.db.$transaction(async (tx) => {
-        const s = await tx.subject.create({ data: { ...input, createdBy: actor.userId }, select: { id: true, code: true, name: true, kind: true } });
+        const s = { ...(await tx.subject.create({ data: { ...input, createdBy: actor.userId }, select: { id: true, code: true, name: true, kind: true } })), archived: false };
         await audit(tx, actor, { action: 'subject.created', entityType: 'subject', entityId: s.id, after: input });
         return s;
       }),

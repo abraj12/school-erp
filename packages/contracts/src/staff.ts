@@ -20,6 +20,12 @@ export const createEmployeeSchema = z.object({
   employment: z.enum(employmentTypes),
   joinedOn: date,
 });
+export const updateEmployeeSchema = z
+  .object({ firstName: name, lastName: name.nullable(), departmentId: z.uuid(), designation: name, category: z.enum(employeeCategories), employment: z.enum(employmentTypes), joinedOn: date })
+  .partial();
+export const updateDepartmentSchema = z.object({ headId: z.uuid().nullable() });
+export const updateSubjectSchema = z.object({ name, kind: z.enum(subjectKinds), archived: z.boolean() }).partial();
+export const subjectQuerySchema = z.object({ includeArchived: z.stringbool().default(false) });
 export const createSubjectSchema = z.object({
   code: z.string().trim().min(1).max(20),
   name,
@@ -37,6 +43,7 @@ export interface DepartmentView {
   id: string;
   name: string;
   kind: (typeof departmentKinds)[number];
+  head: { id: string; name: string } | null;
 }
 export interface EmployeeView {
   id: string;
@@ -44,6 +51,9 @@ export interface EmployeeView {
   firstName: string;
   lastName: string | null;
   department: string;
+  departmentId: string;
+  employment: (typeof employmentTypes)[number];
+  joinedOn: string;
   designation: string;
   category: (typeof employeeCategories)[number];
   status: string;
@@ -53,6 +63,7 @@ export interface SubjectView {
   code: string;
   name: string;
   kind: (typeof subjectKinds)[number];
+  archived: boolean;
 }
 export interface TeachingAssignmentView {
   id: string;

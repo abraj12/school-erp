@@ -71,6 +71,13 @@ export class AcademicsController {
   }
 
   @RequirePermission('sections.manage')
+  @Post('sections/:id/roll-numbers')
+  @HttpCode(200)
+  rollNumbers(@Param('id', ParseUUIDPipe) id: string, @CurrentActor() actor: Actor) {
+    return this.academics.assignRollNumbers(id, actor);
+  }
+
+  @RequirePermission('sections.manage')
   @Delete('sections/:id')
   @HttpCode(204)
   async deleteSection(@Param('id', ParseUUIDPipe) id: string, @CurrentActor() actor: Actor) {

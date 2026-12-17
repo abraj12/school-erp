@@ -16,7 +16,7 @@ export const updateClassSchema = createClassSchema.partial();
 
 const capacity = z.int().min(1).max(1000);
 export const createSectionSchema = z.object({ academicYearId: z.uuid(), classId: z.uuid(), name, capacity });
-export const updateSectionSchema = z.object({ name, capacity }).partial();
+export const updateSectionSchema = z.object({ name, capacity, classTeacherId: z.uuid().nullable() }).partial();
 export const sectionQuerySchema = z.object({ academicYearId: z.uuid() });
 
 export interface AcademicYearView {
@@ -33,6 +33,7 @@ export interface ClassView {
   stage: (typeof classStages)[number];
 }
 export interface SectionView {
+  classTeacher: { id: string; name: string } | null;
   id: string;
   name: string;
   capacity: number;

@@ -72,6 +72,8 @@ model SchoolClass {
 
 model Section {
   onlineClassSection OnlineClass[]   @relation("OnlineClass_section")
+  classTeacherId     String?         @map("class_teacher_id") @db.Uuid
+  classTeacher       Employee?       @relation("Section_classTeacher", fields: [classTeacherId], references: [id], onDelete: Restrict)
   assessmentSection  Assessment[]    @relation("Assessment_section")
   timetables         Timetable[]
   homework           Homework[]
@@ -95,5 +97,6 @@ model Section {
 
   @@unique([academicYearId, classId, name])
   @@index([classId])
+  @@index([classTeacherId])
   @@map("sections")
 }

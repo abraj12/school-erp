@@ -47,7 +47,12 @@ export default function StudentsPage() {
   const canCreate = me.data?.permissions.includes('students.create') ?? false;
   return (
     <>
-      <PageTitle action={canCreate && <Button onClick={() => setAdding(true)}>{t('register')}</Button>}>{t('title')}</PageTitle>
+      <PageTitle action={
+        <span className="flex flex-wrap items-center gap-4">
+          <a href="/api/v1/students/export.csv" download className="text-sm text-board underline">{t('exportList')}</a>
+          {canCreate && <Button onClick={() => setAdding(true)}>{t('register')}</Button>}
+        </span>
+      }>{t('title')}</PageTitle>
       <form
         role="search"
         className="mb-4 flex max-w-md items-end gap-2"

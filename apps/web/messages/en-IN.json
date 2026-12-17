@@ -247,7 +247,15 @@
     "PRIMARY": "Primary",
     "MIDDLE": "Middle",
     "SECONDARY": "Secondary",
-    "SENIOR": "Senior secondary"
+    "SENIOR": "Senior secondary",
+    "edit": "Edit",
+    "editClass": "Edit {name}",
+    "editSection": "Edit {name}",
+    "classTeacher": "Class teacher",
+    "noClassTeacher": "No class teacher",
+    "rollNumbers": "Roll numbers",
+    "numberNamed": "Give roll numbers to {name}",
+    "numberNow": "Number in alphabetical order"
   },
   "students": {
     "title": "Students",
@@ -336,7 +344,9 @@
     "g_UNDISCLOSED": "Not recorded",
     "contactLocked": "This person signs in with this mobile number or email address, so they cannot be changed here.",
     "editGuardianHelp": "A change to the name or contact details applies to all of this guardian’s children at the school.",
-    "phoneLocked": "This person has been invited to the parent portal, so their mobile number cannot be changed here. You can still correct the email address, then invite them again."
+    "phoneLocked": "This person has been invited to the parent portal, so their mobile number cannot be changed here. You can still correct the email address, then invite them again.",
+    "rollNo": "Roll no.",
+    "exportList": "Download list"
   },
   "staff": {
     "title": "Staff",
@@ -386,7 +396,21 @@
     "exitHelp": "This ends their classes and removes their staff access immediately.",
     "exitedOn": "Last working day",
     "reason": "Reason",
-    "confirmExit": "Record exit"
+    "confirmExit": "Record exit",
+    "edit": "Edit",
+    "editNamed": "Edit {name}",
+    "head": "Head",
+    "setHead": "Choose head",
+    "headOf": "Head of {name}",
+    "noHead": "No head",
+    "archive": "Archive",
+    "restore": "Bring back",
+    "archiveNamed": "Archive {name}",
+    "restoreNamed": "Bring back {name}",
+    "archivedName": "{name} (archived)",
+    "end": "End",
+    "endAssignment": "End this class for {name}",
+    "lastDay": "Last day"
   },
   "attendance": {
     "title": "Attendance",

@@ -189,7 +189,7 @@ export default function StudentPage() {
               <table className="w-full text-left text-sm">
                 <thead className="border-b border-line">
                   <tr>
-                    {(['year', 'classSection', 'status', 'from', 'to'] as const).map((k) => (
+                    {(['year', 'classSection', 'rollNo', 'status', 'from', 'to'] as const).map((k) => (
                       <th key={k} scope="col" className="px-2 py-2 font-semibold">{t(k)}</th>
                     ))}
                   </tr>
@@ -199,6 +199,7 @@ export default function StudentPage() {
                     <tr key={e.id} className="border-b border-line last:border-0">
                       <td className="px-2 py-2">{e.year}</td>
                       <td className="px-2 py-2">{e.class} {e.section}</td>
+                      <td className="px-2 py-2">{e.rollNo}</td>
                       <td className="px-2 py-2">{t(`e_${e.status}`)}</td>
                       <td className="px-2 py-2">{e.joinedOn}</td>
                       <td className="px-2 py-2">{e.leftOn}</td>

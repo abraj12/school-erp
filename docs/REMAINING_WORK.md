@@ -1,0 +1,110 @@
+# Remaining coding work
+
+Everything still to be coded, from all phases, in the order it is being done. An item is ticked only when it is built, tested and committed. Detail for each module is in [IMPLEMENTATION_PROGRESS.md](IMPLEMENTATION_PROGRESS.md).
+
+## Batch 1: students, classes and staff records
+- [x] Class teacher for a section
+- [x] Edit a class or section from the screen
+- [x] Edit a staff member's details
+- [x] End a teaching assignment from the screen
+- [x] Roll numbers
+- [x] Export the student list
+- [x] Edit and archive subjects
+- [x] Department heads
+
+## Batch 2: admissions and front office
+- [ ] Public admission application form, with a tracking link
+- [ ] Document uploads on an application
+- [ ] Offer letters
+- [ ] Assessment screen for applicants
+- [ ] Enquiry follow-up screen and officer assignment
+- [ ] Admissions funnel report
+
+## Batch 3: fees and accounts
+- [ ] Screen for late-fee rules
+- [ ] Family fee statement
+- [ ] Ageing report
+- [ ] Bill attachments on expenses
+- [ ] Mess fees from meal plans
+- [ ] Unlock an accounting period, with approval
+- [ ] Ledger drill-down
+- [ ] Tally export
+- [ ] Invoice runs as a background job
+
+## Batch 4: academics
+- [ ] File attachments on homework
+- [ ] File uploads for study material
+- [ ] Marks moderation screen
+- [ ] Exam seating and admit cards
+- [ ] Rank lists
+- [ ] Attachments on circulars and announcements
+- [ ] Edit an event; per-class audience on screen
+- [ ] Monthly attendance register and low-attendance report
+
+## Batch 5: parents, students and communication
+- [ ] Student sign-in
+- [ ] OTP sign-in screen for parents
+- [ ] Leave requests by parents
+- [ ] Parents changing their own email or mobile, with verification
+- [ ] Attachments on messages
+- [ ] Parent-teacher meeting slots
+- [ ] Notification preferences and quiet hours
+- [ ] Scheduled announcements and acknowledgements
+
+## Batch 6: staff operations
+- [ ] Payslip PDF
+- [ ] PF, ESI, professional tax and TDS as configurable rules (the school supplies the rates)
+- [ ] Leave accrual, carry-forward and cancelling approved leave
+- [ ] Staff see their own documents; document expiry reminders
+- [ ] Staff photos on ID cards
+- [ ] Resume uploads and interview scoring screen
+- [ ] Library reservations, lost-book charge, fine waiver
+- [ ] Automatic escalation of overdue complaints
+- [ ] Purchase orders with several lines; stock count; asset disposal
+- [ ] QR scanning at the gate; material passes
+
+## Batch 7: transport and hostel
+- [ ] Trips scheduled automatically each day
+- [ ] Late-start and lost-signal alerts
+- [ ] Fleet map for the transport manager
+- [ ] Hostel room transfers
+- [ ] Hostel outing and leave passes
+- [ ] Hostel deposits
+- [ ] Roll-call deadline alerts
+- [ ] Hostel complaints routed to the warden; inspections
+- [ ] Mess rebates
+
+## Batch 8: engagement, insights and admin
+- [ ] Achievements form
+- [ ] Website menu, images and news
+- [ ] Principal's review screen for messages
+- [ ] Screen for AI drafts
+- [ ] Check-out times and late detection from card readers
+- [ ] Report library with Excel and PDF export
+- [ ] Performance trends and class comparison
+- [ ] Custom role editor
+- [ ] Integrations screen
+- [ ] Logo upload and set-up wizard
+- [ ] Nightly audit-log verification
+- [ ] Clean-up of uploads that were never attached
+
+## Batch 9: mobile app
+- [ ] The Android and iOS app (M043). The server side exists; the app has not been started. This is the largest single item.
+
+## Not coding: waiting for something from outside
+
+These cannot be finished by writing code alone.
+
+| Item | What is needed |
+|---|---|
+| Online payments, tested for real | Razorpay test keys, then live keys |
+| Email, tested for real | Resend API key and a sending domain |
+| SMS | An SMS provider and DLT registration |
+| WhatsApp messages | A WhatsApp Business provider |
+| Push notifications, tested for real | Firebase project and Apple push key |
+| Card and fingerprint readers, tested for real | The actual devices |
+| GPS devices on buses | The actual devices |
+| AI features switched on | A choice of AI provider and a key |
+| Report cards in the school's own format | A sample of the school's report card |
+| Production hosting, backups, virus scanning | AWS account and ClamAV |
+| Security audit before launch | An outside firm |
