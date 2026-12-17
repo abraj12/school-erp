@@ -25,26 +25,31 @@ export function configureApp(app: INestApplication): void {
   });
   app.use(helmet());
   app.use(cookieParser());
-  // A school's spreadsheet is far larger than the 100 KB every other request is held to.
+  // Every request is held to 100 KB except these, and these only for somebody allowed to make them.
   // Wrapped: Nest skips registering its own body parser for every route if it finds a middleware named jsonParser.
-  const largeJson = json({ limit: '5mb' });
+  const larger = [
+    { path: /^\/imports\/(students|staff)$/, permission: 'data.import', parse: json({ limit: '5mb' }) },
+    { path: /^\/albums\/[^/]+\/photos$/, permission: 'gallery.manage', parse: json({ limit: '1mb' }) },
+  ];
   const sessions = app.get(SessionsService, { strict: false });
   const access = app.get(AccessService, { strict: false });
-  const mayImport = async (req: AppRequest) => {
-    if (req.method !== 'POST' || !['/students', '/staff'].includes(req.path)) return false;
+  const allowance = async (req: AppRequest) => {
+    const rule = req.method === 'POST' ? larger.find((r) => r.path.test(req.path)) : undefined;
+    if (!rule) return null;
     const token = /^Bearer (.+)$/.exec(req.get('authorization') ?? '')?.[1] ?? (req.cookies as Record<string, string> | undefined)?.[sessionCookieName(config)];
-    if (!token) return false;
+    if (!token) return null;
     try {
       const { auth } = await sessions.resolve(token);
-      return (await access.forUser(auth.userId)).permissions.get('data.import')?.has('ALL') === true;
+      return (await access.forUser(auth.userId)).permissions.get(rule.permission)?.has('ALL') === true ? rule : null;
     } catch {
-      return false;
+      return null;
     }
   };
   // Bodies are read before guards run, so who gets the higher limit is decided here. Everyone else falls
   // through to the ordinary 100 KB parser; the route's guard still does the real authorisation, CSRF and MFA.
-  app.use(`/${API_PREFIX}/imports`, (req: AppRequest, res: Response, next: NextFunction) => {
-    void mayImport(req).then((yes) => (yes ? largeJson(req, res, next) : next()));
+  // The parsers are called from inside this function: Nest skips its own body parser if it finds one mounted by name.
+  app.use(`/${API_PREFIX}`, (req: AppRequest, res: Response, next: NextFunction) => {
+    void allowance(req).then((rule) => (rule ? rule.parse(req, res, next) : next()));
   });
   app.setGlobalPrefix(API_PREFIX, {
     exclude: [

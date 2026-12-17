@@ -291,6 +291,28 @@ describe('photo gallery', () => {
     expect(Buffer.from((await t.db.galleryPhoto.findFirstOrThrow()).data).toString('latin1')).not.toContain('GPS');
   });
 
+  describe('at the size of a real photo', () => {
+    const ofSize = (bytes: number) => Buffer.concat([Buffer.from([0xff, 0xd8]), segment(0xda, Buffer.from([0x01])), Buffer.alloc(bytes, 0x11), Buffer.from([0xff, 0xd9])]);
+    const body = { data: ofSize(600_000).toString('base64') };
+
+    test('it uploads', async () => {
+      expect((await add(ofSize(600_000))).status).toBe(201);
+      expect((await t.db.galleryPhoto.findFirstOrThrow()).data.length).toBeGreaterThan(600_000);
+    });
+
+    test('somebody who is not signed in cannot send that much', async () => {
+      expect((await t.http().post(`/api/v1/albums/${album}/photos`).send(body)).status).toBe(413);
+    });
+
+    test('nor can somebody who may not manage the gallery', async () => {
+      expect((await s.meera.post(`/albums/${album}/photos`).send(body)).status).toBe(413);
+    });
+
+    test('and the higher limit is for photos only', async () => {
+      expect((await s.admin.post('/albums').send({ title: 'x', ...body })).status).toBe(413);
+    });
+  });
+
   test('something that is not a JPEG is refused', async () => {
     expect((await add(Buffer.from('<script>alert(1)</script>'))).body.error.code).toBe('NOT_A_JPEG');
   });

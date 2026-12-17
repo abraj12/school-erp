@@ -1776,3 +1776,49 @@ test('staff are imported from an Excel file', async () => {
   await nav(page, 'Staff');
   await expect(row(page, /T-07.*Ramesh Joshi.*PGT Mathematics/)).toBeVisible();
 });
+
+test('a full-size photo is uploaded, shared, and shows on the parent\'s phone', async ({ browser }) => {
+  // A 12-megapixel JPEG of noise, which compresses badly: several megabytes, like a photo off a phone.
+  const encoded = await page.evaluate(() => {
+    const canvas = document.createElement('canvas');
+    canvas.width = 4000;
+    canvas.height = 3000;
+    const context = canvas.getContext('2d')!;
+    const pixels = context.createImageData(4000, 3000);
+    let n = 1;
+    for (let i = 0; i < pixels.data.length; i++) {
+      n = (n * 48271) % 2147483647;
+      pixels.data[i] = i % 4 === 3 ? 255 : n & 255;
+    }
+    context.putImageData(pixels, 0, 0);
+    return canvas.toDataURL('image/jpeg', 0.95).split(',')[1]!;
+  });
+  const photo = Buffer.from(encoded, 'base64');
+  expect(photo.length).toBeGreaterThan(2_000_000);
+
+  await nav(page, 'Website and photos');
+  await page.getByRole('button', { name: 'Add an album' }).click();
+  await dialog(page).getByLabel('Title').fill('Sports day');
+  await save(page);
+  const album = row(page, /Sports day/);
+  await album.getByLabel('Add a photo').setInputFiles({ name: 'IMG_4821.jpg', mimeType: 'image/jpeg', buffer: photo });
+  await expect(album.getByRole('cell').nth(1)).toHaveText('1', { timeout: 45_000 });
+
+  await album.getByLabel('Add a photo').setInputFiles({ name: 'notes.jpg', mimeType: 'image/jpeg', buffer: Buffer.from('not a picture') });
+  await expect(album.getByRole('alert')).toContainText('This photo could not be read');
+
+  await album.getByRole('button', { name: 'Share with parents' }).click();
+  await dialog(page).getByLabel(/have agreed/).check();
+  await dialog(page).getByRole('button', { name: 'Share' }).click();
+  await expect(album).toContainText('Shared with parents');
+  await axe(page);
+
+  const home = await signedIn(browser, 'ramesh@example.test');
+  try {
+    const shown = home.tab.getByRole('img', { name: 'Sports day, photo 1' });
+    await shown.scrollIntoViewIfNeeded();
+    await expect.poll(() => shown.evaluate((img: HTMLImageElement) => img.naturalWidth)).toBeGreaterThan(400);
+  } finally {
+    await home.context.close();
+  }
+});

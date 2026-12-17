@@ -2034,8 +2034,7 @@
     "addAlbum": "Add an album",
     "photos": "Photos",
     "noAlbums": "No albums yet.",
-    "addPhoto": "Add a photo (JPEG)",
-    "photoTooBig": "That photo is over 650 KB. Make it smaller and try again.",
+    "addPhoto": "Add a photo",
     "shareWithParents": "Share with parents",
     "sharedWithParents": "Shared with parents",
     "share": "Share",
@@ -2085,7 +2084,9 @@
     "day3": "Wednesday",
     "day4": "Thursday",
     "day5": "Friday",
-    "day6": "Saturday"
+    "day6": "Saturday",
+    "photoUploading": "Uploading…",
+    "photoUnreadable": "This photo could not be read. Use a JPEG or PNG. iPhone photos in HEIC format need to be saved as JPEG first."
   },
   "insights": {
     "title": "Insights and devices",

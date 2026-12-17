@@ -183,7 +183,7 @@ Phases 0-3 are listed per module in the table above. From Phase 4 on, gaps are l
 - Lessons are text only. Achievements are recorded through the API; there is no form for it yet.
 - WhatsApp: a person can opt in through the API. **No provider, no templates, nothing is sent.**
 - Website: plain-text pages at /site/<address>. No menu, images, or news and admissions feeds.
-- Gallery: JPEG only, 650 KB per photo, stored in the database, shared with all parents (no per-class albums).
+- Gallery: photos (JPEG, PNG or WebP; HEIC is not supported) are shrunk in the browser to under 650 KB, stored in the database, and shared with all parents (no per-class albums).
 - Labs: bookings only (no lab incident log). Alumni: a list only.
 - Scheduled reports: two reports, delivered as in-app notifications.
 
@@ -197,10 +197,6 @@ Phases 0-3 are listed per module in the table above. From Phase 4 on, gaps are l
 ## Data import
 
 Students (with up to two guardians each) and staff can be imported from .xlsx at `/app/admin/import` (`data.import`, School Administrator only). The file is checked first and goes in as one transaction or not at all; admission numbers and staff codes are the keys, so a re-upload skips existing people. No messages are sent and no logins, portal access or pickup permission are created. Not covered: fee balances, attendance history, marks, roll numbers, .xls or .csv files. Tested by `data-import.test.ts` and two end-to-end tests; **not yet tried with a file from the school's real records**.
-
-## Known issues
-
-- Gallery photo upload fails for any photo over about 75 KB: the API's default 100 KB request limit applies to `POST /albums/:id/photos` (confirmed 17 Dec 2026, returns 413).
 
 ## Database migrations
 

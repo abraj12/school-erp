@@ -8,26 +8,74 @@ import { TablePanel } from '@/components/table';
 import { Button, FormError, LoadError, Loading, PageTitle } from '@/components/ui';
 import { list, useCan, useSend } from '@/lib/learning';
 
+const MAX_BYTES = 650_000;
+
+/**
+ * Turns whatever the camera produced into a JPEG small enough to store. Drawing it onto a canvas also
+ * applies the camera's rotation, which has to happen here because the server strips the EXIF data.
+ */
+async function prepare(file: File): Promise<Blob> {
+  const image = await createImageBitmap(file, { imageOrientation: 'from-image' });
+  try {
+    for (let side = 1600; side >= 500; side = Math.round(side * 0.75)) {
+      const scale = Math.min(1, side / Math.max(image.width, image.height));
+      const canvas = document.createElement('canvas');
+      canvas.width = Math.round(image.width * scale);
+      canvas.height = Math.round(image.height * scale);
+      const context = canvas.getContext('2d');
+      if (!context) break;
+      // JPEG has no transparency; without this a transparent PNG would come out black.
+      context.fillStyle = '#ffffff';
+      context.fillRect(0, 0, canvas.width, canvas.height);
+      context.drawImage(image, 0, 0, canvas.width, canvas.height);
+      for (const quality of [0.85, 0.7, 0.55]) {
+        const blob = await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, 'image/jpeg', quality));
+        if (blob && blob.size <= MAX_BYTES) return blob;
+      }
+    }
+  } finally {
+    image.close();
+  }
+  throw new Error('Could not make this photo small enough');
+}
+
+const base64 = (blob: Blob) =>
+  new Promise<string>((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => resolve(String(reader.result).split(',')[1] ?? '');
+    reader.onerror = () => reject(new Error('Could not read the photo'));
+    reader.readAsDataURL(blob);
+  });
+
 function PhotoButton({ albumId }: { albumId: string }) {
   const t = useTranslations('engage');
   const send = useSend();
-  const [tooBig, setTooBig] = useState(false);
+  const [unreadable, setUnreadable] = useState(false);
+  const [preparing, setPreparing] = useState(false);
+  const add = async (file: File) => {
+    send.reset();
+    setUnreadable(false);
+    setPreparing(true);
+    try {
+      send.mutate({ path: `/albums/${albumId}/photos`, body: { data: await base64(await prepare(file)) } });
+    } catch {
+      setUnreadable(true);
+    } finally {
+      setPreparing(false);
+    }
+  };
   return (
     <span className="flex flex-col gap-1">
       <label className="text-sm">
         <span className="block font-semibold">{t('addPhoto')}</span>
-        <input type="file" accept="image/jpeg" onChange={(e) => {
+        <input type="file" accept="image/jpeg,image/png,image/webp" disabled={preparing || send.isPending} onChange={(e) => {
           const file = e.target.files?.[0];
           e.target.value = '';
-          if (!file) return;
-          setTooBig(file.size > 650_000);
-          if (file.size > 650_000) return;
-          const reader = new FileReader();
-          reader.onload = () => send.mutate({ path: `/albums/${albumId}/photos`, body: { data: String(reader.result).split(',')[1] } });
-          reader.readAsDataURL(file);
+          if (file) void add(file);
         }} />
       </label>
-      {tooBig && <span role="alert" className="text-sm text-alarm">{t('photoTooBig')}</span>}
+      {(preparing || send.isPending) && <span role="status" className="text-sm">{t('photoUploading')}</span>}
+      {unreadable && <span role="alert" className="text-sm text-alarm">{t('photoUnreadable')}</span>}
       <FormError error={send.error} />
     </span>
   );
