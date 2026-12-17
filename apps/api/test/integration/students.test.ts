@@ -318,3 +318,126 @@ describe('scoped grants', () => {
     expect((await scoped.get(`/students/${id}`)).status).toBe(403);
   });
 });
+
+describe('editing details', () => {
+  let id: string;
+  let guardianId: string;
+  const edit = (body: object, as: Client = admin) => as.patch(`/students/${id}/guardians/${guardianId}`).send(body);
+  const invite = () => admin.post(`/students/${id}/guardians/${guardianId}/invite`);
+  const guardian = async () =>
+    ((await admin.get(`/students/${id}`)).body.guardians as { guardianId: string }[]).find((g) => g.guardianId === guardianId);
+  const person = async () => (await t.db.guardian.findUniqueOrThrow({ where: { id: guardianId }, include: { person: true } })).person;
+
+  beforeEach(async () => {
+    id = (await add()).id;
+    const res = await admin.post(`/students/${id}/guardians`).send({ firstName: 'Suresh', lastName: 'Rao', phone: '+919876500000', email: 'suresh@example.test', relation: 'FATHER', isPrimary: true });
+    guardianId = res.body.guardianId;
+  });
+
+  test('a surname and a date of birth entered by mistake can be cleared', async () => {
+    await admin.patch(`/students/${id}`).send({ dateOfBirth: '2015-08-01' });
+    const res = await admin.patch(`/students/${id}`).send({ lastName: null, dateOfBirth: null });
+    expect(res.status).toBe(200);
+    expect(res.body).toMatchObject({ firstName: 'Kiran', lastName: null, dateOfBirth: null });
+  });
+
+  test("a guardian's name, contact details and relation can be corrected", async () => {
+    const res = await edit({ firstName: 'Sudesh', phone: '+919876511111', email: 'sudesh@example.test', relation: 'LEGAL_GUARDIAN', pickupAllowed: true });
+    expect(res.status).toBe(200);
+    expect(await guardian()).toMatchObject({ firstName: 'Sudesh', lastName: 'Rao', phone: '+919876511111', email: 'sudesh@example.test', relation: 'LEGAL_GUARDIAN', pickupAllowed: true, isPrimary: true, contactLocked: false });
+  });
+
+  test('contact details can be cleared', async () => {
+    expect((await edit({ phone: null, email: null, lastName: null })).status).toBe(200);
+    expect(await guardian()).toMatchObject({ phone: null, email: null, lastName: null });
+  });
+
+  test.each([{ phone: '98765' }, { email: 'not-an-email' }, { firstName: '' }, { relation: 'COUSIN' }])('%p is refused', async (body) => {
+    expect((await edit(body)).status).toBe(400);
+  });
+
+  test('portal access cannot be granted by editing', async () => {
+    await edit({ portalAccess: true });
+    expect(await guardian()).toMatchObject({ portalAccess: false });
+  });
+
+  test('making another guardian the primary contact takes it from the first', async () => {
+    const first = guardianId;
+    guardianId = (await admin.post(`/students/${id}/guardians`).send({ firstName: 'Lata', relation: 'MOTHER' })).body.guardianId;
+    expect((await edit({ isPrimary: true })).status).toBe(200);
+    expect(await guardian()).toMatchObject({ isPrimary: true });
+    guardianId = first;
+    expect(await guardian()).toMatchObject({ isPrimary: false });
+  });
+
+  test('a guardian cannot be edited through a student they are not linked to', async () => {
+    id = (await add('Zoya', 'Khan')).id;
+    expect((await edit({ firstName: 'Hacked' })).status).toBe(404);
+    expect((await person()).firstName).toBe('Suresh');
+  });
+
+  test('a teacher cannot edit a guardian', async () => {
+    expect((await edit({ firstName: 'Hacked' }, teacher)).status).toBe(403);
+  });
+
+  test('the change is audited by field name, without the values', async () => {
+    await edit({ phone: '+919876511111' });
+    const event = await t.db.auditEvent.findFirstOrThrow({ where: { action: 'guardian.updated' } });
+    expect(JSON.stringify(event.after)).toContain('phone');
+    expect(JSON.stringify(event.after)).not.toContain('9876511111');
+  });
+
+  describe('once the guardian has an account', () => {
+    beforeEach(async () => {
+      expect((await invite()).status).toBe(200);
+      await t.db.user.update({ where: { loginIdentifier: 'suresh@example.test' }, data: { status: 'ACTIVE' } });
+    });
+
+    test.each([
+      ['email, which is where password resets go', { email: 'attacker@example.test' }],
+      ['email cleared', { email: null }],
+      ['mobile number, which is what OTP sign-in matches', { phone: '+919999999999' }],
+      ['mobile number cleared', { phone: null }],
+    ])('their %s cannot be changed here', async (_label, body) => {
+      const res = await edit(body);
+      expect(res.status).toBe(422);
+      expect(res.body.error.code).toBe('GUARDIAN_HAS_ACCOUNT');
+      expect(await person()).toMatchObject({ email: 'suresh@example.test', primaryPhone: '+919876500000' });
+    });
+
+    test('their name and relation still can, and resending unchanged contact details is fine', async () => {
+      expect((await edit({ firstName: 'Sudesh', relation: 'OTHER', phone: '+919876500000', email: 'suresh@example.test' })).status).toBe(200);
+      expect(await guardian()).toMatchObject({ firstName: 'Sudesh', relation: 'OTHER', contactLocked: true });
+    });
+  });
+
+  describe('when an invitation went to a mistyped address', () => {
+    beforeEach(async () => {
+      expect((await invite()).status).toBe(200);
+      expect((await edit({ email: 'right@example.test' })).status).toBe(200);
+    });
+
+    test('the link already sent stops working', async () => {
+      const user = await t.db.user.findFirstOrThrow({ where: { person: { guardian: { id: guardianId } } } });
+      expect(await t.db.authToken.count({ where: { userId: user.id, consumedAt: null } })).toBe(0);
+    });
+
+    test('portal access is withdrawn until they are invited again', async () => {
+      expect(await guardian()).toMatchObject({ portalAccess: false });
+    });
+
+    test('inviting again issues a new link for the corrected address', async () => {
+      expect((await invite()).status).toBe(200);
+      const user = await t.db.user.findFirstOrThrow({ where: { person: { guardian: { id: guardianId } } } });
+      expect(user).toMatchObject({ loginIdentifier: 'right@example.test', status: 'INVITED' });
+      expect(await t.db.authToken.count({ where: { userId: user.id, purpose: 'INVITE', consumedAt: null } })).toBe(1);
+    });
+  });
+
+  test('an address that another account signs in with is refused', async () => {
+    expect((await invite()).status).toBe(200);
+    const res = await edit({ email: 'teacher@school.test' });
+    expect(res.status).toBe(409);
+    expect((await person()).email).toBe('suresh@example.test');
+  });
+});

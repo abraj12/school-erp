@@ -2,7 +2,7 @@ import { Inject, Injectable } from '@nestjs/common';
 import type { StudentListItem, StudentView } from '@erp/contracts';
 import type {
   allocateSchema, createStudentSchema, linkGuardianSchema, sectionChangeSchema, statusChangeSchema,
-  studentQuerySchema, updateStudentSchema,
+  studentQuerySchema, updateGuardianSchema, updateStudentSchema,
 } from '@erp/contracts';
 import type { z } from 'zod';
 import { CLOCK, type Clock } from '../../common/clock.js';
@@ -35,11 +35,24 @@ const listItem = (s: { id: string; admissionNo: string; status: StudentStatus; p
   lastName: s.person.lastName,
   status: s.status,
 });
+/**
+ * Password resets are sent to a person's email and OTP sign-in matches their mobile number, so once
+ * somebody has an account, changing either would hand the account to whoever made the change. The one
+ * exception is a parent invitation that was never accepted, usually because the address was mistyped.
+ */
+const contactLocked = (p: {
+  employee: { id: string } | null;
+  user: { status: string; passwordHash: string | null; roles: { role: { key: string } }[] } | null;
+}) => {
+  if (p.employee) return true;
+  if (!p.user) return false;
+  return !(p.user.status === 'INVITED' && !p.user.passwordHash && p.user.roles.every((r) => r.role.key === 'PARENT'));
+};
 const personData = (input: In<typeof updateStudentSchema>) => ({
   ...(input.firstName !== undefined ? { firstName: input.firstName } : {}),
   ...(input.lastName !== undefined ? { lastName: input.lastName } : {}),
   ...(input.gender !== undefined ? { gender: input.gender } : {}),
-  ...(input.dateOfBirth !== undefined ? { dateOfBirth: new Date(input.dateOfBirth) } : {}),
+  ...(input.dateOfBirth !== undefined ? { dateOfBirth: input.dateOfBirth === null ? null : new Date(input.dateOfBirth) } : {}),
 });
 
 @Injectable()
@@ -111,7 +124,7 @@ export class StudentsService {
     const links = await this.db.studentGuardian.findMany({
       where: { studentId: id },
       orderBy: { id: 'asc' },
-      include: { guardian: { include: { person: true } } },
+      include: { guardian: { include: { person: { include: { employee: { select: { id: true } }, user: { include: { roles: { include: { role: true } } } } } } } } },
     });
     view.guardians = links.map((l) => ({
       guardianId: l.guardianId,
@@ -124,6 +137,7 @@ export class StudentsService {
       portalAccess: l.portalAccess,
       pickupAllowed: l.pickupAllowed,
       isFeePayer: l.isFeePayer,
+      contactLocked: contactLocked(l.guardian.person),
     }));
     const siblings = links.length
       ? await this.db.student.findMany({
@@ -273,6 +287,74 @@ export class StudentsService {
       }
       throw e;
     }
+  }
+
+  async updateGuardian(id: string, guardianId: string, input: In<typeof updateGuardianSchema>, actor: Actor) {
+    try {
+      await this.db.$transaction(async (tx) => {
+        await this.lockStudent(tx, id);
+        const found = await tx.studentGuardian.findUnique({
+          where: { studentId_guardianId: { studentId: id, guardianId } },
+          select: { id: true, guardian: { select: { personId: true } } },
+        });
+        if (!found) throw errors.notFound();
+        const { personId } = found.guardian;
+        // Held so that an invitation cannot create an account for this person between our checks and our write.
+        await tx.$executeRaw`SELECT 1 FROM persons WHERE id = ${personId}::uuid FOR UPDATE`;
+        const person = await tx.person.findUniqueOrThrow({
+          where: { id: personId },
+          include: { employee: { select: { id: true } }, user: { include: { roles: { include: { role: true } } } } },
+        });
+
+        const emailChanged = input.email !== undefined && (input.email?.toLowerCase() ?? null) !== (person.email?.toLowerCase() ?? null);
+        const phoneChanged = input.phone !== undefined && input.phone !== person.primaryPhone;
+        const user = person.user;
+        if (emailChanged || phoneChanged) {
+          if (contactLocked(person)) {
+            throw errors.rule('GUARDIAN_HAS_ACCOUNT', 'This person signs in with these contact details, so their email and mobile number cannot be changed here.');
+          }
+          if (user && emailChanged) {
+            if (!input.email) throw errors.rule('GUARDIAN_HAS_ACCOUNT', 'This person has been invited to the parent portal. Enter their correct email address.');
+            await tx.authToken.updateMany({ where: { userId: user.id, consumedAt: null }, data: { consumedAt: this.clock.now() } });
+            await tx.user.update({ where: { id: user.id }, data: { loginIdentifier: input.email } });
+            await tx.studentGuardian.updateMany({ where: { guardianId }, data: { portalAccess: false, updatedBy: actor.userId } });
+          }
+        }
+
+        await tx.person.update({
+          where: { id: personId },
+          data: {
+            ...(input.firstName !== undefined ? { firstName: input.firstName } : {}),
+            ...(input.lastName !== undefined ? { lastName: input.lastName } : {}),
+            ...(emailChanged ? { email: input.email ?? null } : {}),
+            ...(phoneChanged ? { primaryPhone: input.phone ?? null } : {}),
+            updatedBy: actor.userId,
+          },
+        });
+        if (input.isPrimary) {
+          await tx.studentGuardian.updateMany({ where: { studentId: id, isPrimary: true, id: { not: found.id } }, data: { isPrimary: false, updatedBy: actor.userId } });
+        }
+        const { relation, isPrimary, pickupAllowed, isFeePayer } = input;
+        await tx.studentGuardian.update({
+          where: { id: found.id },
+          data: {
+            ...(relation !== undefined ? { relation } : {}),
+            ...(isPrimary !== undefined ? { isPrimary } : {}),
+            ...(pickupAllowed !== undefined ? { pickupAllowed } : {}),
+            ...(isFeePayer !== undefined ? { isFeePayer } : {}),
+            updatedBy: actor.userId,
+          },
+        });
+        // Field names only: the values are personal data and do not belong in the audit log.
+        await audit(tx, actor, { action: 'guardian.updated', entityType: 'student', entityId: id, after: { guardianId, fields: Object.keys(input) } });
+      });
+    } catch (e) {
+      if (e instanceof Prisma.PrismaClientKnownRequestError && e.code === 'P2002') {
+        throw errors.conflict('USER_EXISTS', 'Another account already signs in with this email address.');
+      }
+      throw e;
+    }
+    return { guardianId };
   }
 
   async unlinkGuardian(id: string, guardianId: string, actor: Actor): Promise<void> {

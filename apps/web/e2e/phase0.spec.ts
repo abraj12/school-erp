@@ -1822,3 +1822,44 @@ test('a full-size photo is uploaded, shared, and shows on the parent\'s phone', 
     await home.context.close();
   }
 });
+
+async function openStudent(name: string) {
+  await nav(page, 'Students');
+  await page.getByLabel('Search students').fill(name.split(' ')[0]!);
+  await page.getByRole('button', { name: 'Search' }).click();
+  await page.getByRole('link', { name, exact: true }).click();
+  await expect(page.getByRole('heading', { name, exact: true })).toBeVisible();
+}
+
+test("the office corrects a student's details and a guardian's", async () => {
+  await openStudent('Kiran Rao');
+  await page.getByRole('button', { name: 'Edit details' }).click();
+  await dialog(page).getByLabel('First name').fill('Kiaan');
+  await dialog(page).getByLabel('Date of birth').fill('2015-08-01');
+  await axe(page);
+  await save(page);
+  await expect(page.getByRole('heading', { name: 'Kiaan Rao' })).toBeVisible();
+  await page.getByRole('button', { name: 'Edit details' }).click();
+  await expect(dialog(page).getByLabel('Date of birth')).toHaveValue('2015-08-01');
+  await dialog(page).getByRole('button', { name: 'Cancel' }).click();
+
+  await page.getByRole('button', { name: 'Edit Suresh' }).click();
+  await expect(dialog(page).getByLabel('Mobile number')).toHaveValue('+919876500000');
+  await dialog(page).getByLabel('Mobile number').fill('+919876511111');
+  await dialog(page).getByLabel('Relation').selectOption('LEGAL_GUARDIAN');
+  await dialog(page).getByLabel('May collect the student').check();
+  await save(page);
+  await expect(row(page, /Suresh/)).toContainText('+919876511111');
+  await expect(row(page, /Suresh/)).toContainText('Legal guardian');
+});
+
+test("a parent's sign-in details cannot be changed by the office", async () => {
+  await openStudent('Divya');
+  await page.getByRole('button', { name: 'Edit Ramesh' }).click();
+  await expect(dialog(page).getByLabel('Email')).toBeDisabled();
+  await expect(dialog(page).getByLabel('Mobile number')).toBeDisabled();
+  await expect(dialog(page)).toContainText('This person signs in with');
+  await dialog(page).getByLabel('Last name').fill('Kumar');
+  await save(page);
+  await expect(row(page, /Ramesh Kumar/)).toContainText('ramesh@example.test');
+});

@@ -1,7 +1,7 @@
 import { Body, Controller, Delete, Get, HttpCode, Param, ParseUUIDPipe, Patch, Post, Query } from '@nestjs/common';
 import {
   allocateSchema, createStudentSchema, linkGuardianSchema, sectionChangeSchema, statusChangeSchema,
-  studentQuerySchema, updateStudentSchema,
+  studentQuerySchema, updateGuardianSchema, updateStudentSchema,
 } from '@erp/contracts';
 import type { z } from 'zod';
 import { Auth, CurrentActor, type Actor, type AuthContext } from '../../common/request-context.js';
@@ -72,6 +72,12 @@ export class StudentsController {
   @Post('students/:id/guardians')
   link(@Param('id', ParseUUIDPipe) id: string, @Body(new Valid(linkGuardianSchema)) b: In<typeof linkGuardianSchema>, @CurrentActor() actor: Actor) {
     return this.students.linkGuardian(id, b, actor);
+  }
+
+  @RequirePermission('guardians.manage')
+  @Patch('students/:id/guardians/:guardianId')
+  updateGuardian(@Param('id', ParseUUIDPipe) id: string, @Param('guardianId', ParseUUIDPipe) guardianId: string, @Body(new Valid(updateGuardianSchema)) b: In<typeof updateGuardianSchema>, @CurrentActor() actor: Actor) {
+    return this.students.updateGuardian(id, guardianId, b, actor);
   }
 
   @RequirePermission('guardians.manage')

@@ -37,15 +37,20 @@ export class PortalService {
         include: { guardian: { include: { person: { include: { user: true } } } } },
       });
       if (!link) throw errors.notFound();
-      const person = link.guardian.person;
+      // Re-read under a lock, so a correction to the email address cannot land halfway through.
+      await tx.$executeRaw`SELECT 1 FROM persons WHERE id = ${link.guardian.personId}::uuid FOR UPDATE`;
+      const person = await tx.person.findUniqueOrThrow({ where: { id: link.guardian.personId }, include: { user: true } });
       if (!person.email) throw errors.rule('GUARDIAN_HAS_NO_EMAIL', 'Add an email address for this guardian first. The invitation is sent by email.');
       let user = person.user;
-      const isNew = !user;
+      // An account that was never accepted still needs a link to choose its password.
+      const isNew = !user || user.status === 'INVITED';
       if (!user) {
         if (await tx.user.count({ where: { loginIdentifier: person.email } })) {
           throw errors.conflict('USER_EXISTS', 'Another account already signs in with this email address. Check that this is the right guardian record.');
         }
         user = await tx.user.create({ data: { personId: person.id, loginIdentifier: person.email } });
+      }
+      if (isNew) {
         await tx.authToken.create({
           data: { userId: user.id, purpose: 'INVITE', tokenHash: sha256(token), expiresAt: new Date(this.clock.now().getTime() + 7 * 86_400_000) },
         });

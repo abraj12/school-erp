@@ -344,3 +344,9 @@ Fixed during development:
 - 16 Dec 2026, Phase 1 build: implementation differs from doc 09 in three recorded places: `calendar_events.kind` has an extra value `WORKING_DAY` (compensatory days, required by M072), `attendance_registers.voided_at` (holiday declared after attendance was taken), and `application_documents.file_id` is nullable (office verifies a paper original).
 
 - 16 Dec 2026, Phase 3 build: `school_document_versions.file_id` is nullable and versions carry a text `body`, so circulars can be written in the app without an upload.
+
+## Editing student and guardian details
+
+Students can be edited from their page (name, date of birth, gender), as can each linked guardian (name, relation, contact details, primary contact, pickup, fee payer). Staff cannot change the email or mobile number of a guardian who has an account, because those are sign-in and password-reset details; the exception is an unaccepted parent invitation, whose address can be corrected and re-invited.
+
+Known gaps: there is no verified flow for a parent with an account to change their own email or mobile number; student search does not match a full name ("Kiran Rao").

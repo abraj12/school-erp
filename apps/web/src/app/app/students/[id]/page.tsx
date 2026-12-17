@@ -1,6 +1,6 @@
 'use client';
 import type { AcademicYearView, AttendanceHistoryView, LeaveRequestView, Page, SectionView, StudentView } from '@erp/contracts';
-import { guardianRelations, studentStatuses } from '@erp/contracts';
+import { genders, guardianRelations, studentStatuses } from '@erp/contracts';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useTranslations } from 'next-intl';
 import Link from 'next/link';
@@ -10,7 +10,7 @@ import { Button, Dialog, Field, FormError, LoadError, Loading, PageTitle, Panel,
 import { api } from '@/lib/api';
 import { useMe } from '@/lib/me';
 
-type Open = 'allocate' | 'section' | 'status' | 'guardian' | 'leave';
+type Open = 'allocate' | 'section' | 'status' | 'guardian' | 'leave' | 'edit' | 'editGuardian';
 
 function AttendancePanel({ studentId, academicYearId, year }: { studentId: string; academicYearId: string; year: string }) {
   const t = useTranslations('students');
@@ -63,6 +63,7 @@ export default function StudentPage() {
   const me = useMe();
   const can = (p: string) => me.data?.permissions.includes(p) ?? false;
   const [open, setOpen] = useState<Open | null>(null);
+  const [editingId, setEditingId] = useState<string | null>(null);
 
   const student = useQuery({ queryKey: ['student', id], queryFn: () => api<StudentView>(`/students/${id}`) });
   const sections = useOpenSections(open === 'allocate' || open === 'section');
@@ -90,7 +91,28 @@ export default function StudentPage() {
   const submit = (f: FormData) => {
     const text = (k: string) => String(f.get(k) ?? '').trim();
     const overrideReason = text('overrideReason') || undefined;
+    /** Only what was actually changed is sent. An emptied optional field is sent as null, which clears it. */
+    const changes = (before: object) =>
+      Object.fromEntries(
+        Object.entries(before).flatMap(([k, was]): [string, string | boolean | null][] => {
+          if (typeof was === 'boolean') return f.has(k) === was ? [] : [[k, f.has(k)]];
+          if (!f.has(k)) return [];
+          const now = text(k) || null;
+          return now === was ? [] : [[k, now]];
+        }),
+      );
     switch (open) {
+      case 'edit': {
+        if (!student.data) return;
+        const { firstName, lastName, dateOfBirth, gender } = student.data;
+        return act.mutate({ path: `/students/${id}`, method: 'PATCH', body: changes({ firstName, lastName, dateOfBirth, gender }) });
+      }
+      case 'editGuardian': {
+        const g = student.data?.guardians?.find((x) => x.guardianId === editingId);
+        if (!g) return;
+        const { firstName, lastName, phone, email, relation, isPrimary, pickupAllowed, isFeePayer } = g;
+        return act.mutate({ path: `/students/${id}/guardians/${g.guardianId}`, method: 'PATCH', body: changes({ firstName, lastName, phone, email, relation, isPrimary, pickupAllowed, isFeePayer }) });
+      }
       case 'allocate':
         return act.mutate({ path: '/sections/allocations', body: { sectionId: text('sectionId'), studentIds: [id], joinedOn: text('date'), overrideReason } });
       case 'section':
@@ -120,19 +142,27 @@ export default function StudentPage() {
   if (!student.data) return <Loading />;
   const s = student.data;
   const current = s.enrollments.find((e) => e.status === 'ACTIVE');
+  const editing = s.guardians?.find((g) => g.guardianId === editingId);
   const titles: Record<Open, string> = {
     allocate: t('allocate'),
     section: t('changeSection'),
     status: t('changeStatus'),
     guardian: t('addGuardian'),
     leave: t('addLeave'),
+    edit: t('editStudent'),
+    editGuardian: t('editGuardian'),
   };
 
   return (
     <>
       <PageTitle
         help={`${s.admissionNo}, ${t(s.status)}`}
-        action={can('students.status.change') && <Button variant="secondary" onClick={() => show('status')}>{t('changeStatus')}</Button>}
+        action={
+          <span className="flex flex-wrap gap-2">
+            {can('students.update') && <Button variant="secondary" onClick={() => show('edit')}>{t('editStudent')}</Button>}
+            {can('students.status.change') && <Button variant="secondary" onClick={() => show('status')}>{t('changeStatus')}</Button>}
+          </span>
+        }
       >
         {[s.firstName, s.lastName].filter(Boolean).join(' ')}
       </PageTitle>
@@ -208,6 +238,16 @@ export default function StudentPage() {
                           <td className="px-2 py-2">
                             {can('guardians.manage') && (
                               <span className="flex flex-col items-start gap-1">
+                                <button
+                                  type="button"
+                                  className="text-board underline"
+                                  onClick={() => {
+                                    setEditingId(g.guardianId);
+                                    show('editGuardian');
+                                  }}
+                                >
+                                  {t('edit', { name })}
+                                </button>
                                 {g.email && !g.portalAccess && (
                                   <button type="button" className="text-board underline" disabled={invite.isPending} onClick={() => invite.mutate(g.guardianId)}>
                                     {t('invite', { name })}
@@ -328,6 +368,39 @@ export default function StudentPage() {
               <Field label={t('leaveFrom')} name="from" type="date" required />
               <Field label={t('leaveTo')} name="to" type="date" required />
               <Field label={t('reason')} name="reason" required minLength={3} />
+            </>
+          )}
+          {open === 'edit' && (
+            <>
+              <Field label={t('firstName')} name="firstName" defaultValue={s.firstName} required />
+              <Field label={t('lastName')} name="lastName" defaultValue={s.lastName ?? ''} />
+              <Field label={t('dob')} name="dateOfBirth" type="date" defaultValue={s.dateOfBirth ?? ''} />
+              <Select label={t('gender')} name="gender" defaultValue={s.gender}>
+                {genders.map((x) => (
+                  <option key={x} value={x}>{t(`g_${x}`)}</option>
+                ))}
+              </Select>
+            </>
+          )}
+          {open === 'editGuardian' && editing && (
+            <>
+              <Field label={t('firstName')} name="firstName" defaultValue={editing.firstName} required />
+              <Field label={t('lastName')} name="lastName" defaultValue={editing.lastName ?? ''} />
+              <Select label={t('relation')} name="relation" defaultValue={editing.relation}>
+                {guardianRelations.map((r) => (
+                  <option key={r} value={r}>{t(r)}</option>
+                ))}
+              </Select>
+              <Field label={t('phone')} name="phone" type="tel" placeholder="+919876543210" defaultValue={editing.phone ?? ''} disabled={editing.contactLocked} />
+              <Field label={t('email')} name="email" type="email" defaultValue={editing.email ?? ''} disabled={editing.contactLocked} />
+              {editing.contactLocked && <p className="text-sm text-ink-soft">{t('contactLocked')}</p>}
+              {(['isPrimary', 'pickupAllowed', 'isFeePayer'] as const).map((k) => (
+                <label key={k} className="flex items-center gap-2 text-sm">
+                  <input type="checkbox" name={k} defaultChecked={editing[k]} className="size-5 accent-board" />
+                  {t(k)}
+                </label>
+              ))}
+              <p className="text-sm text-ink-soft">{t('editGuardianHelp')}</p>
             </>
           )}
           {open === 'guardian' && (

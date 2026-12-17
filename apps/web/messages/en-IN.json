@@ -324,7 +324,17 @@
     "reject": "Refuse",
     "cancelLeave": "Cancel leave",
     "invite": "Invite {name} to the parent portal",
-    "invited": "Invitation sent to the guardian."
+    "invited": "Invitation sent to the guardian.",
+    "editStudent": "Edit details",
+    "editGuardian": "Edit guardian",
+    "edit": "Edit {name}",
+    "gender": "Gender",
+    "g_MALE": "Male",
+    "g_FEMALE": "Female",
+    "g_OTHER": "Other",
+    "g_UNDISCLOSED": "Not recorded",
+    "contactLocked": "This person signs in with this mobile number or email address, so they cannot be changed here.",
+    "editGuardianHelp": "A change to the name or contact details applies to all of this guardian’s children at the school."
   },
   "staff": {
     "title": "Staff",

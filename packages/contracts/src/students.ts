@@ -15,7 +15,7 @@ const identity = {
   gender: z.enum(genders).optional(),
 };
 export const createStudentSchema = z.object({ ...identity, admittedOn: date });
-export const updateStudentSchema = z.object(identity).partial();
+export const updateStudentSchema = z.object({ ...identity, lastName: name.nullable(), dateOfBirth: date.nullable() }).partial();
 export const studentQuerySchema = z.object({
   limit: z.coerce.number().int().min(1).max(100).default(25),
   cursor: z.uuid().optional(),
@@ -42,6 +42,22 @@ export const statusChangeSchema = z.object({
   overrideClearance: z.boolean().default(false),
 });
 
+const phone = z.string().regex(/^\+[1-9]\d{7,14}$/, 'Use the full number with country code, for example +919876543210');
+
+/** Portal access is deliberately absent: it is granted by inviting the guardian. */
+export const updateGuardianSchema = z
+  .object({
+    firstName: name,
+    lastName: name.nullable(),
+    phone: phone.nullable(),
+    email: z.email().nullable(),
+    relation: z.enum(guardianRelations),
+    isPrimary: z.boolean(),
+    pickupAllowed: z.boolean(),
+    isFeePayer: z.boolean(),
+  })
+  .partial();
+
 const flags = {
   relation: z.enum(guardianRelations),
   isPrimary: z.boolean().default(false),
@@ -54,7 +70,7 @@ export const linkGuardianSchema = z.union([
   z.object({
     firstName: name,
     lastName: name.optional(),
-    phone: z.string().regex(/^\+[1-9]\d{7,14}$/, 'Use the full number with country code, for example +919876543210').optional(),
+    phone: phone.optional(),
     email: z.email().optional(),
     ...flags,
   }),
@@ -78,6 +94,8 @@ export interface StudentGuardianView {
   portalAccess: boolean;
   pickupAllowed: boolean;
   isFeePayer: boolean;
+  /** They have an account, so their email and mobile number are sign-in details and cannot be edited by staff. */
+  contactLocked: boolean;
 }
 export interface StudentView extends StudentListItem {
   admittedOn: string;
