@@ -164,6 +164,36 @@ describe('students', () => {
     expect((await run(rows, true)).body).toMatchObject({ committed: true, toAdd: 700 });
   }, 180_000);
 
+  test('a seat taken by hand while the file is being imported is not given away twice', async () => {
+    await t.db.section.update({ where: { id: s.a }, data: { capacity: 3 } });
+    const walkIn = ok(await s.admin.post('/students').send({ firstName: 'Walkin', admittedOn: today })).id as string;
+    let importing!: Promise<{ body: { committed: boolean; problems: { column: string }[] } }>;
+    await t.db.$transaction(async (tx) => {
+      await tx.$executeRaw`SELECT 1 FROM sections WHERE id = ${s.a}::uuid FOR UPDATE`;
+      await tx.enrollment.create({ data: { studentId: walkIn, sectionId: s.a, academicYearId: s.yearId, joinedOn: new Date(today) } });
+      importing = run([row()], true).then((res) => res);
+      await new Promise((r) => setTimeout(r, 3000));
+    }, { timeout: 20_000 });
+    expect((await importing).body).toMatchObject({ committed: false, problems: [expect.objectContaining({ column: 'section' })] });
+    expect(await t.db.enrollment.count({ where: { sectionId: s.a, status: 'ACTIVE' } })).toBe(3);
+  }, 60_000);
+
+  describe('who may send a large request', () => {
+    const big = { academicYearId: '00000000-0000-7000-8000-000000000000', commit: false, rows: [{ row: 2, values: { firstName: 'x'.repeat(400) } }], padding: 'x'.repeat(300_000) };
+
+    test('not somebody who is not signed in', async () => {
+      expect((await t.http().post('/api/v1/imports/students').send(big)).status).toBe(413);
+    });
+
+    test('not somebody signed in without permission to import', async () => {
+      expect((await s.meera.post('/imports/students').send(big)).status).toBe(413);
+    });
+
+    test('not even the administrator, to any other address under /imports', async () => {
+      expect((await s.admin.post('/imports/students/anything').send(big)).status).toBe(413);
+    });
+  });
+
   test.each(['principal', 'vp', 'meera'] as const)('%s cannot import', async (who) => {
     expect((await run([row()], false, s[who])).status).toBe(403);
   });

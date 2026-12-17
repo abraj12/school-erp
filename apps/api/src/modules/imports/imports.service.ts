@@ -101,6 +101,9 @@ export class ImportsService {
       async (tx) => {
         const year = await tx.academicYear.findFirst({ where: { id: input.academicYearId, status: { not: 'CLOSED' } } });
         if (!year) throw errors.notFound();
+        // The same locks a manual allocation takes, held before seats are counted, so neither can overfill the other.
+        await tx.$executeRaw`SELECT 1 FROM sections WHERE academic_year_id = ${year.id}::uuid ORDER BY id FOR UPDATE`;
+        await tx.$executeRaw`SELECT 1 FROM academic_years WHERE id = ${year.id}::uuid FOR SHARE`;
         const sections = await tx.section.findMany({ where: { academicYearId: year.id }, include: { class: true, _count: { select: { enrollments: { where: { status: 'ACTIVE' } } } } } });
         const byName = new Map(sections.map((x) => [`${x.class.name}|${x.name}`.toLowerCase(), x]));
         const seats = new Map(sections.map((x) => [x.id, x.capacity - x._count.enrollments]));
