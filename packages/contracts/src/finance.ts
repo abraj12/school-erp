@@ -71,6 +71,41 @@ export const lateFeeRuleSchema = z
   .object({ feeHeadId: z.uuid(), name, graceDays: z.int().min(0).max(365), kind: z.enum(['FLAT', 'PERCENT', 'PER_DAY']), value: paise, cap: paise.optional() })
   .refine((v) => v.kind !== 'PERCENT' || v.value <= 100, { path: ['value'], message: 'A percentage is between 1 and 100.' });
 
+export interface LateFeeRuleView {
+  id: string;
+  name: string;
+  head: string;
+  graceDays: number;
+  kind: 'FLAT' | 'PERCENT' | 'PER_DAY';
+  value: number;
+  cap: number | null;
+}
+export interface FamilyStatement {
+  children: { studentId: string; name: string; admissionNo: string; outstanding: number; advance: number }[];
+  outstanding: number;
+  advance: number;
+}
+/** Unpaid invoice amounts, grouped by how many days past their due date they are. */
+export interface AgeingReport {
+  asOf: string;
+  notDue: number;
+  upTo30: number;
+  upTo60: number;
+  upTo90: number;
+  over90: number;
+  total: number;
+}
+export const expenseFileSchema = z.object({ fileId: z.uuid() });
+export const periodUnlockSchema = z.object({ from: date, reason });
+export interface LedgerAccountEntries {
+  account: string;
+  from: string;
+  to: string;
+  opening: number;
+  closing: number;
+  lines: { entryNo: string; date: string; memo: string; debit: number; credit: number; balance: number }[];
+}
+
 export const counterMethods = ['CASH', 'CHEQUE', 'DD', 'BANK_TRANSFER', 'UPI_COUNTER', 'POS'] as const;
 export const counterPaymentSchema = z
   .object({
@@ -188,7 +223,7 @@ export interface InvoiceRunView {
   total: number;
   students: number;
   /** Children who use the bus or the hostel in that month but would not be charged for it. */
-  unbilled: { service: 'TRANSPORT' | 'HOSTEL'; student: string }[];
+  unbilled: { service: 'TRANSPORT' | 'HOSTEL' | 'MESS'; student: string }[];
 }
 export const stopFareSchema = z.object({ feeHeadId: z.uuid().nullable() });
 export interface StopFareView {

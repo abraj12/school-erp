@@ -1,3 +1,5 @@
+import { FilesModule } from '../files/files.module.js';
+import { FinanceExtra, FinanceExtraController } from './finance-extra.js';
 import { TransportFaresController } from './transport-fares.js';
 import { Module } from '@nestjs/common';
 import { AttendanceModule } from '../attendance/attendance.module.js';
@@ -15,9 +17,9 @@ import { OnlinePayments, OnlinePaymentsController, Razorpay } from './online.js'
 import { Payments, PaymentsController } from './payments.js';
 
 @Module({
-  imports: [IamModule, AttendanceModule, NotificationsModule],
-  controllers: [TransportFaresController, ApprovalsController, FeeConfigController, InvoicesController, PaymentsController, BooksController, OnlinePaymentsController, RemindersController, ReportsController, ReceiptPdfController, ReconciliationController],
-  providers: [Approvals, FeeConfig, Invoices, Payments, Books, Razorpay, OnlinePayments, Reminders, Reports, ReceiptPdfs, Reconciliation],
+  imports: [FilesModule, IamModule, AttendanceModule, NotificationsModule],
+  controllers: [FinanceExtraController, TransportFaresController, ApprovalsController, FeeConfigController, InvoicesController, PaymentsController, BooksController, OnlinePaymentsController, RemindersController, ReportsController, ReceiptPdfController, ReconciliationController],
+  providers: [FinanceExtra, Approvals, FeeConfig, Invoices, Payments, Books, Razorpay, OnlinePayments, Reminders, Reports, ReceiptPdfs, Reconciliation],
   exports: [Approvals, Invoices, Payments, Reminders, OnlinePayments],
 })
 export class FinanceModule {}

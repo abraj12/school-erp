@@ -32,6 +32,7 @@ const CHAINS: Record<string, { role: string; upTo?: number }[]> = {
   FEE_STRUCTURE: [{ role: 'PRINCIPAL' }],
   FEE_OVERRIDE: [{ role: 'PRINCIPAL' }],
   STOP_FARE: [{ role: 'PRINCIPAL' }],
+  PERIOD_UNLOCK: [{ role: 'PRINCIPAL' }],
   TIMETABLE: [{ role: 'PRINCIPAL' }],
   REPORT_CARDS: [{ role: 'PRINCIPAL' }],
   PROMOTION: [{ role: 'PRINCIPAL' }],

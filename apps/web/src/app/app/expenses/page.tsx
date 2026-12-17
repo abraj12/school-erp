@@ -3,6 +3,7 @@ import type { BudgetRow, ExpenseView, Page } from '@erp/contracts';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useTranslations } from 'next-intl';
 import { useState } from 'react';
+import { Bills } from '@/components/finance-extra';
 import { TablePanel } from '@/components/table';
 import { Button, Dialog, Field, FormError, LoadError, Loading, PageTitle, Select } from '@/components/ui';
 import { api } from '@/lib/api';
@@ -24,6 +25,7 @@ export default function ExpensesPage() {
   const me = useMe();
   const manage = me.data?.permissions.includes('expenses.manage') ?? false;
   const [open, setOpen] = useState<Open | null>(null);
+  const [billsOf, setBillsOf] = useState<ExpenseView | null>(null);
   const expenses = useQuery({ queryKey: ['expenses'], queryFn: () => api<Page<ExpenseView>>('/expenses') });
   const categories = useQuery({ queryKey: ['expense-categories'], queryFn: () => api<Page<{ id: string; name: string }>>('/expense-categories') });
   const fy = financialYear();
@@ -67,9 +69,11 @@ export default function ExpensesPage() {
           head={[t('number'), t('payee'), t('category'), t('amountCol'), t('status'), t('actions')]}
           empty={t(categories.data.items.length > 0 || manage ? 'none' : 'noCategories')}
           rows={expenses.data.items.map((e) => ({ key: e.id, cells: [e.expenseNo, e.payee, e.category, rupees(e.amount), t(e.status),
-            e.mine && e.status === 'DRAFT' ? <Button variant="secondary" onClick={() => act.mutate({ path: `/expenses/${e.id}/submit` })}>{t('send')}</Button>
-            : manage && e.status === 'APPROVED' ? <Button variant="secondary" onClick={() => show({ kind: 'pay', expense: e })}>{t('pay')}</Button>
-            : null,
+            <span key="a" className="flex flex-wrap gap-2">
+              <Button variant="secondary" onClick={() => setBillsOf(e)}>{t('bills')}</Button>
+              {e.mine && e.status === 'DRAFT' && <Button variant="secondary" onClick={() => act.mutate({ path: `/expenses/${e.id}/submit` })}>{t('send')}</Button>}
+              {manage && e.status === 'APPROVED' && <Button variant="secondary" onClick={() => show({ kind: 'pay', expense: e })}>{t('pay')}</Button>}
+            </span>,
           ] }))}
         />
         {manage && (
@@ -91,6 +95,7 @@ export default function ExpensesPage() {
           />
         )}
       </div>
+      <Bills expense={billsOf} onClose={() => setBillsOf(null)} />
       <Dialog title={title} open={open !== null} onClose={() => setOpen(null)}>
         <form className="flex flex-col gap-4" onSubmit={(e) => { e.preventDefault(); submit(new FormData(e.currentTarget)); }}>
           {open?.kind === 'category' && <Field label={t('categoryName')} name="name" required />}

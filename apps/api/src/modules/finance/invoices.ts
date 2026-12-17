@@ -1,7 +1,7 @@
 import { Body, Controller, Get, Headers, HttpCode, Inject, Injectable, Param, ParseUUIDPipe, Post, Query, type OnModuleInit } from '@nestjs/common';
 import {
   cancelInvoiceSchema, createInvoiceSchema, invoiceQuerySchema, invoiceRunSchema, lateFeeRuleSchema,
-  type InvoiceListItem, type InvoiceRunView, type InvoiceView,
+  type InvoiceListItem, type InvoiceRunView, type InvoiceView, type LateFeeRuleView,
 } from '@erp/contracts';
 import { randomUUID } from 'node:crypto';
 import { z } from 'zod';
@@ -49,8 +49,9 @@ export async function advanceBalance(tx: Db | Tx, studentId: string): Promise<nu
   return Number(r._sum.amount ?? 0);
 }
 
-type Service = 'TRANSPORT' | 'HOSTEL';
-const isService = (kind: string): kind is Service => kind === 'TRANSPORT' || kind === 'HOSTEL';
+const SERVICES = ['TRANSPORT', 'HOSTEL', 'MESS'] as const;
+type Service = (typeof SERVICES)[number];
+const isService = (kind: string): kind is Service => (SERVICES as readonly string[]).includes(kind);
 /** Riders whose stop has no fare of its own, and every hostel resident. */
 const GENERAL = 'general';
 /** For one student and month: how many days they used a service, by fare, and the fare they started the month on. */
@@ -67,7 +68,7 @@ async function serviceUsage(db: Db | Tx, students: { id: string; joined: string 
   const ids = students.map((s) => s.id);
   const first = new Date(`${period}-01`);
   const last = new Date(`${period}-${daysInMonth}`);
-  const [seats, stays] = await Promise.all([
+  const [seats, stays, meals] = await Promise.all([
     db.transportAllocation.findMany({
       where: { studentId: { in: ids }, validFrom: { lte: last }, OR: [{ validUntil: null }, { validUntil: { gte: first } }] },
       include: { stop: true, tripTemplate: { select: { direction: true } } },
@@ -78,6 +79,9 @@ async function serviceUsage(db: Db | Tx, students: { id: string; joined: string 
         studentId: { in: ids }, status: { in: ['ACTIVE', 'CHECKED_OUT'] }, checkedInOn: { lte: last },
         OR: [{ checkedOutOn: null }, { checkedOutOn: { gte: first } }],
       },
+    }),
+    db.mealSubscription.findMany({
+      where: { studentId: { in: ids }, validFrom: { lte: last }, OR: [{ validUntil: null }, { validUntil: { gte: first } }] },
     }),
   ]);
   seats.sort((a, b) => (a.tripTemplate.direction === b.tripTemplate.direction ? 0 : a.tripTemplate.direction === 'PICKUP' ? -1 : 1));
@@ -92,13 +96,15 @@ async function serviceUsage(db: Db | Tx, students: { id: string; joined: string 
   for (const s of students) {
     const mySeats = seats.filter((x) => x.studentId === s.id);
     const myStays = stays.filter((x) => x.studentId === s.id);
-    if (!mySeats.length && !myStays.length) continue;
+    const myMeals = meals.filter((x) => x.studentId === s.id);
+    if (!mySeats.length && !myStays.length && !myMeals.length) continue;
     for (let n = 1; n <= daysInMonth; n++) {
       const date = `${period}-${String(n).padStart(2, '0')}`;
       if (date < s.joined) continue;
       const seat = mySeats.find((x) => day(x.validFrom) <= date && (!x.validUntil || day(x.validUntil) >= date));
       if (seat) count(s.id, 'TRANSPORT', seat.stop.feeHeadId ?? GENERAL);
       if (myStays.some((x) => day(x.checkedInOn!) <= date && (!x.checkedOutOn || day(x.checkedOutOn) >= date))) count(s.id, 'HOSTEL', GENERAL);
+      if (myMeals.some((x) => day(x.validFrom) <= date && (!x.validUntil || day(x.validUntil) >= date))) count(s.id, 'MESS', GENERAL);
     }
   }
   return usage;
@@ -224,7 +230,7 @@ export class Invoices implements OnModuleInit {
   private async unbilled(period: string, planned: PlannedInvoice[], usage: Awaited<ReturnType<typeof serviceUsage>>) {
     const ids = [...usage.keys()];
     if (!ids.length) return [];
-    const heads = await this.db.feeHead.findMany({ where: { kind: { in: ['TRANSPORT', 'HOSTEL'] } }, select: { id: true, kind: true } });
+    const heads = await this.db.feeHead.findMany({ where: { kind: { in: [...SERVICES] } }, select: { id: true, kind: true } });
     const kindOf = new Map(heads.map((h) => [h.id, h.kind]));
     const covered = new Set<string>();
     for (const p of planned) for (const l of p.lines) if (l.kind === 'CHARGE') covered.add(`${p.studentId}:${kindOf.get(l.feeHeadId)}`);
@@ -235,7 +241,7 @@ export class Invoices implements OnModuleInit {
     for (const l of issued) covered.add(`${l.invoice.studentId}:${kindOf.get(l.feeHeadId)}`);
     const students = await this.db.student.findMany({ where: { id: { in: ids } }, include: { person: true }, orderBy: { person: { firstName: 'asc' } } });
     return students.flatMap((s) =>
-      (['TRANSPORT', 'HOSTEL'] as const)
+      SERVICES
         .filter((service) => usage.get(s.id)?.[service] && !covered.has(`${s.id}:${service}`))
         .map((service) => ({ service, student: [s.person.firstName, s.person.lastName].filter(Boolean).join(' ') })),
     );
@@ -415,6 +421,20 @@ export class Invoices implements OnModuleInit {
     });
   }
 
+  async lateFeeRules(): Promise<LateFeeRuleView[]> {
+    const rows = await this.db.lateFeeRule.findMany({ where: { archivedAt: null }, orderBy: { id: 'asc' }, include: { feeHead: true } });
+    return rows.map((r) => ({ id: r.id, name: r.name, head: r.feeHead.name, graceDays: r.graceDays, kind: r.kind, value: Number(r.value), cap: r.cap === null ? null : Number(r.cap) }));
+  }
+
+  async archiveLateFeeRule(id: string, actor: Actor) {
+    return this.db.$transaction(async (tx) => {
+      const r = await tx.lateFeeRule.updateMany({ where: { id, archivedAt: null }, data: { archivedAt: this.clock.now(), updatedBy: actor.userId } });
+      if (r.count === 0) throw errors.notFound();
+      await audit(tx, actor, { action: 'late_fee_rule.archived', entityType: 'late_fee_rule', entityId: id });
+      return { id };
+    });
+  }
+
   async runLateFees(asOf: string, actor: Actor): Promise<{ invoices: number }> {
     return this.db.$transaction(
       async (tx) => {
@@ -511,6 +531,19 @@ export class InvoicesController {
   @Post('late-fee-rules')
   createRule(@Body(new Valid(lateFeeRuleSchema)) b: In<typeof lateFeeRuleSchema>, @CurrentActor() actor: Actor) {
     return this.invoices.createLateFeeRule(b, actor);
+  }
+
+  @RequirePermission('fees.read')
+  @Get('late-fee-rules')
+  async rules() {
+    return { items: await this.invoices.lateFeeRules(), nextCursor: null };
+  }
+
+  @RequirePermission('fees.manage')
+  @Post('late-fee-rules/:id/archive')
+  @HttpCode(200)
+  archiveRule(@Param('id', ParseUUIDPipe) id: string, @CurrentActor() actor: Actor) {
+    return this.invoices.archiveLateFeeRule(id, actor);
   }
 
   @RequirePermission('invoices.manage')

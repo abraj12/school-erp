@@ -2034,3 +2034,31 @@ test('a parent applies online, follows the application, and the office handles i
   await expect(page.getByText('Score: 82')).toBeVisible();
   await axe(page);
 });
+
+test('the Accountant sets a late fee, sees how late the fees are and looks inside an account', async ({ browser }) => {
+  const clerk = await staffMember(browser, 'farah@school.test', 'Farah', 'Accountant');
+  const a = clerk.tab;
+  try {
+    await nav(a, 'Fee set-up');
+    await a.getByRole('button', { name: 'Add a late fee' }).click();
+    await dialog(a).getByLabel('Name').fill('Late tuition');
+    await dialog(a).getByLabel('Amount in ₹, or the percentage').fill('200');
+    await save(a);
+    await expect(row(a, /Late tuition.*₹200/)).toBeVisible();
+    await a.getByRole('button', { name: 'Switch off Late tuition' }).click();
+    await expect(a.getByText('No late fees are charged.')).toBeVisible();
+    await axe(a);
+
+    await nav(a, 'Invoices');
+    await expect(a.getByRole('heading', { name: 'How late the unpaid fees are' })).toBeVisible();
+
+    await nav(a, 'Accounts');
+    await a.getByLabel('Account').selectOption({ label: 'Cash in hand' });
+    await expect(a.getByText('Balance at the end')).toBeVisible();
+    const [file] = await Promise.all([a.waitForEvent('download'), a.getByRole('link', { name: 'Download for Tally' }).click()]);
+    expect(file.suggestedFilename()).toBe('tally-vouchers.xml');
+    await axe(a);
+  } finally {
+    await clerk.context.close();
+  }
+});

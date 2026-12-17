@@ -3,6 +3,7 @@ import type { AcademicYearView, DefaulterRow, FeeHeadView, InvoiceListItem, Invo
 import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useTranslations } from 'next-intl';
 import { useState } from 'react';
+import { Ageing } from '@/components/finance-extra';
 import { TablePanel } from '@/components/table';
 import { Button, Dialog, Field, FormError, LoadError, Loading, PageTitle, Select } from '@/components/ui';
 import { api } from '@/lib/api';
@@ -88,6 +89,7 @@ export default function InvoicesPage() {
           ] }))}
         />
         {invoices.hasNextPage && <div><Button variant="secondary" onClick={() => void invoices.fetchNextPage()}>{c('loadMore')}</Button></div>}
+        <Ageing />
         {defaulters.data && (
           <TablePanel
             title={t('defaulters')}

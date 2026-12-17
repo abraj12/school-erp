@@ -4,10 +4,11 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useTranslations } from 'next-intl';
 import Link from 'next/link';
 import { useState } from 'react';
+import { AccountDetail } from '@/components/finance-extra';
 import { TablePanel } from '@/components/table';
+import { useMe } from '@/lib/me';
 import { Button, Dialog, Field, FormError, LoadError, Loading, PageTitle, Panel, Select } from '@/components/ui';
 import { api } from '@/lib/api';
-import { useMe } from '@/lib/me';
 import { rupees, toPaise, todayInIndia } from '@/lib/money';
 
 function startOfFinancialYear() {
@@ -148,6 +149,7 @@ export default function AccountsPage() {
             cells: [i === 0 ? e.entryNo : '', i === 0 ? e.date : '', i === 0 ? e.memo : '', l.account, l.debit ? rupees(l.debit) : '', l.credit ? rupees(l.credit) : ''],
           })))}
         />
+        <AccountDetail canManage={me.data?.permissions.includes('ledger.manage') ?? false} />
       </div>
       <Dialog title={open ? t(open.kind === 'lock' ? 'lock' : 'voucher') : ''} open={open !== null} onClose={() => setOpen(null)}>
         <form className="flex flex-col gap-4" onSubmit={(e) => { e.preventDefault(); act.mutate(new FormData(e.currentTarget)); }}>

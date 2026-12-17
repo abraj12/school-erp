@@ -21,14 +21,14 @@ Everything still to be coded, from all phases, in the order it is being done. An
 - [x] Admissions funnel report
 
 ## Batch 3: fees and accounts
-- [ ] Screen for late-fee rules
-- [ ] Family fee statement
-- [ ] Ageing report
-- [ ] Bill attachments on expenses
-- [ ] Mess fees from meal plans
-- [ ] Unlock an accounting period, with approval
-- [ ] Ledger drill-down
-- [ ] Tally export
+- [x] Screen for late-fee rules
+- [x] Family fee statement
+- [x] Ageing report
+- [x] Bill attachments on expenses
+- [x] Mess fees from meal plans
+- [x] Unlock an accounting period, with approval
+- [x] Ledger drill-down
+- [x] Tally export
 - [ ] Invoice runs as a background job
 
 ## Batch 4: academics

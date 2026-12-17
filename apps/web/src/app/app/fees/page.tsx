@@ -4,6 +4,7 @@ import { feeHeadKinds, schemeKinds } from '@erp/contracts';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useTranslations } from 'next-intl';
 import { useState } from 'react';
+import { LateFeeRules } from '@/components/finance-extra';
 import { useForms } from '@/components/ops';
 import { TablePanel } from '@/components/table';
 import { Button, Dialog, Field, FormError, LoadError, Loading, PageTitle, Panel, Select } from '@/components/ui';
@@ -148,6 +149,7 @@ export default function FeesPage() {
             {forms.ui}
           </div>
         )}
+        <LateFeeRules heads={heads.data.items} canManage={manage} />
         {schemes.data && (
           <TablePanel
             title={t('schemes')}

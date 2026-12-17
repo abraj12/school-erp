@@ -7,6 +7,7 @@ import Link from 'next/link';
 import { useParams } from 'next/navigation';
 import { useState } from 'react';
 import { DocumentsPanel } from '@/components/documents';
+import { FamilyPanel } from '@/components/finance-extra';
 import { StudentPhoto } from '@/components/student-photo';
 import { Button, Dialog, Field, FormError, LoadError, Loading, PageTitle, Panel, Select } from '@/components/ui';
 import { api } from '@/lib/api';
@@ -273,6 +274,8 @@ export default function StudentPage() {
             )}
           </Panel>
         )}
+
+        {can('invoices.read') && <FamilyPanel studentId={id} />}
 
         {can('student_documents.read') && (
           <DocumentsPanel
