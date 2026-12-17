@@ -521,7 +521,13 @@ async function staffMember(browser: Browser, email: string, firstName: string, r
   await expect(person.tab).toHaveURL(/\/app$/);
   return person;
 }
-const nav = (tab: Page, name: string) => tab.getByRole('link', { name, exact: true }).click();
+/** Follows a menu link and waits to arrive. Navigation is client-side, so a reload straight after a bare click can reload the old page. */
+async function nav(tab: Page, name: string) {
+  const link = tab.getByRole('link', { name, exact: true });
+  const href = await link.getAttribute('href');
+  await link.click();
+  if (href) await expect(tab).toHaveURL((url) => url.pathname === href);
+}
 async function axe(tab: Page) {
   const { violations } = await new AxeBuilder({ page: tab }).withTags(['wcag2a', 'wcag2aa']).analyze();
   expect(violations.filter((v) => v.impact === 'serious' || v.impact === 'critical')).toEqual([]);
