@@ -349,4 +349,4 @@ Fixed during development:
 
 Students can be edited from their page (name, date of birth, gender), as can each linked guardian (name, relation, contact details, primary contact, pickup, fee payer). Staff cannot change the email or mobile number of a guardian who has an account, because those are sign-in and password-reset details; the exception is an unaccepted parent invitation, whose address can be corrected and re-invited.
 
-Known gaps: there is no verified flow for a parent with an account to change their own email or mobile number; student search does not match a full name ("Kiran Rao").
+Known gaps: there is no verified flow for a parent with an account to change their own email or mobile number.

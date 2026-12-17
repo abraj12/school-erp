@@ -72,8 +72,13 @@ export class StudentsService {
           ? {
               OR: [
                 { admissionNo: text },
-                { person: { firstName: text } },
-                { person: { lastName: text } },
+                // Every word must appear in the first or last name, so "Kiran Rao" and "rao kiran" both match.
+                {
+                  AND: query.q!.split(/\s+/).map((w) => {
+                    const word = { contains: w, mode: 'insensitive' as const };
+                    return { OR: [{ person: { firstName: word } }, { person: { lastName: word } }] };
+                  }),
+                },
                 // Matching on a guardian's phone would reveal it to callers who may not see guardians.
                 ...(permissions.has('guardians.read')
                   ? [{ guardians: { some: { guardian: { person: { primaryPhone: text } } } } }]

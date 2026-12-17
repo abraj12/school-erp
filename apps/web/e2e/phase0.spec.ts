@@ -1825,7 +1825,7 @@ test('a full-size photo is uploaded, shared, and shows on the parent\'s phone', 
 
 async function openStudent(name: string) {
   await nav(page, 'Students');
-  await page.getByLabel('Search students').fill(name.split(' ')[0]!);
+  await page.getByLabel('Search students').fill(name);
   await page.getByRole('button', { name: 'Search' }).click();
   await page.getByRole('link', { name, exact: true }).click();
   await expect(page.getByRole('heading', { name, exact: true })).toBeVisible();

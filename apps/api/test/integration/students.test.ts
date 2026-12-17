@@ -61,6 +61,38 @@ describe('student records', () => {
     expect(res.body).toMatchObject({ firstName: 'Kiaan', lastName: 'Rao', dateOfBirth: '2015-08-01' });
   });
 
+  describe('search by name', () => {
+    let kiranRao: string;
+    let kiranShah: string;
+    beforeEach(async () => {
+      kiranRao = (await add('Kiran', 'Rao')).id;
+      kiranShah = (await add('Kiran', 'Shah')).id;
+      await add('Divya', 'Rao');
+      await add('Mary Jane', 'Thomas');
+    });
+    const find = async (q: string) =>
+      ((await admin.post('/students/search').send({ q })).body.items as { firstName: string; lastName: string }[]).map((s) => `${s.firstName} ${s.lastName}`).sort();
+
+    test.each([
+      ['Kiran Rao', ['Kiran Rao']],
+      ['rao kiran', ['Kiran Rao']],
+      ['kir sha', ['Kiran Shah']],
+      ['  Kiran    Rao ', ['Kiran Rao']],
+      ['Mary Jane Thomas', ['Mary Jane Thomas']],
+      ['Kiran', ['Kiran Rao', 'Kiran Shah']],
+      ['Rao', ['Divya Rao', 'Kiran Rao']],
+      ['Kiran Thomas', []],
+    ])('%p finds %p', async (q, expected) => {
+      expect(await find(q)).toEqual(expected);
+    });
+
+    test('a status filter still applies', async () => {
+      await t.db.student.update({ where: { id: kiranRao }, data: { status: 'GRADUATED' } });
+      const res = await admin.post('/students/search').send({ q: 'Kiran', status: 'ACTIVE' });
+      expect(res.body.items.map((s: { id: string }) => s.id)).toEqual([kiranShah]);
+    });
+  });
+
   test.each([
     ['partial name', 'kir'],
     ['admission number', '00001'],
