@@ -82,10 +82,16 @@ export class FilesService {
     if (r.count !== 1) throw errors.rule('FILE_NOT_USABLE', 'This file cannot be attached. Upload it again.');
   }
 
-  /** A checked image, cropped to the given size, as a JPEG. */
-  async jpeg(id: string, width: number, height: number): Promise<Buffer> {
+  /**
+   * A checked image, cropped to the given size, as a JPEG. The caller has already decided that `viewer` may see it;
+   * the look is recorded here, like a download.
+   */
+  async jpeg(id: string, width: number, height: number, viewer: Actor): Promise<Buffer> {
     const file = await this.db.file.findUnique({ where: { id } });
     if (!file || file.scanStatus !== 'CLEAN') throw errors.notFound();
+    if (file.classification === 'CONFIDENTIAL' || file.classification === 'RESTRICTED') {
+      await this.db.fileAccessLog.create({ data: { fileId: id, userId: viewer.userId!, action: 'VIEW', ip: viewer.ip ?? '0.0.0.0', createdAt: this.clock.now() } });
+    }
     const bytes = await this.store.get(file.bucket, file.objectKey);
     return sharp(bytes, { limitInputPixels: 40_000_000 }).resize(width, height, { fit: 'cover', position: 'top' }).flatten({ background: '#ffffff' }).jpeg({ quality: 82 }).toBuffer();
   }
@@ -104,7 +110,11 @@ export class FilesService {
       await within(tx);
       return rows;
     });
-    for (const f of gone) await this.store.delete(f.bucket, f.objectKey);
+    // Both buckets: a scan may have moved a file between reading its row and now.
+    for (const f of gone) {
+      await this.store.delete(this.config.S3_QUARANTINE_BUCKET, f.objectKey);
+      await this.store.delete(this.config.S3_BUCKET, f.objectKey);
+    }
   }
 
   async complete(id: string, auth: AuthContext): Promise<void> {
@@ -146,8 +156,9 @@ export class FilesService {
 
     const target = this.config.S3_BUCKET;
     await this.store.put(target, file.objectKey, bytes, file.mimeType);
-    await this.db.file.update({
-      where: { id },
+    // Only if it is still waiting: the file may have been removed while it was being scanned.
+    const kept = await this.db.file.updateMany({
+      where: { id, scanStatus: 'PENDING' },
       data: {
         bucket: target,
         scanStatus: 'CLEAN',
@@ -155,6 +166,7 @@ export class FilesService {
         sha256: createHash('sha256').update(bytes).digest('hex'),
       },
     });
+    if (kept.count === 0) await this.store.delete(target, file.objectKey);
     await this.store.delete(file.bucket, file.objectKey);
   }
 

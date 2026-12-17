@@ -78,7 +78,7 @@ export class IdCards {
     });
   }
 
-  async print(kind: IdCardKind): Promise<StreamableFile> {
+  async print(kind: IdCardKind, actor: Actor): Promise<StreamableFile> {
     const cards = await this.db.idCard.findMany({ where: { kind, status: 'ACTIVE' }, orderBy: { cardNo: 'asc' }, take: 500, include: { person: true } });
     if (cards.length === 0) throw errors.rule('NO_CARDS', 'There are no current cards to print. Issue them first.');
     const school = (await this.db.schoolProfile.findFirst({ select: { name: true } }))?.name ?? 'School';
@@ -102,7 +102,7 @@ export class IdCards {
       const photo = photos.get(c.personId);
       if (photo) {
         // Photo on the left; the text moves beside it and the code shrinks into the corner.
-        doc.image(await this.files.jpeg(photo, 256, 320), x + 12, y + 38, { width: 64, height: 80 });
+        doc.image(await this.files.jpeg(photo, 256, 320, actor), x + 12, y + 38, { width: 64, height: 80 });
         doc.fontSize(11).text(fullName(c.person), x + 84, y + 38, { width: w - 96, height: 28, ellipsis: true });
         doc.font('Helvetica').fontSize(8).text('Student', x + 84, y + 70).text(c.cardNo, x + 84, y + 82).text(`Valid until ${isoDay(c.validUntil)}`, x + 84, y + 94);
         doc.image(qr, x + w - 50, y + h - 46, { width: 40 });
@@ -136,8 +136,8 @@ export class IdCardsController {
 
   @RequirePermission('id_cards.manage')
   @Get('print.pdf')
-  print(@Query(new Valid(idCardPrintQuerySchema)) q: In<typeof idCardPrintQuerySchema>) {
-    return this.cards.print(q.kind);
+  print(@Query(new Valid(idCardPrintQuerySchema)) q: In<typeof idCardPrintQuerySchema>, @CurrentActor() actor: Actor) {
+    return this.cards.print(q.kind, actor);
   }
 
   @RequirePermission('id_cards.manage')

@@ -50,10 +50,10 @@ export class StudentPhotos implements OnModuleInit {
     });
   }
 
-  async image(studentId: string): Promise<StreamableFile> {
+  async image(studentId: string, actor: Actor): Promise<StreamableFile> {
     const { fileId } = await this.state(studentId);
     if (!fileId) throw errors.notFound();
-    return new StreamableFile(await this.files.jpeg(fileId, 320, 400), { type: 'image/jpeg' });
+    return new StreamableFile(await this.files.jpeg(fileId, 320, 400, actor), { type: 'image/jpeg' });
   }
 
   async remove(studentId: string, actor: Actor) {
@@ -78,8 +78,8 @@ export class StudentPhotosController {
   @RequirePermission('students.read')
   @Get('image')
   @Header('Cache-Control', 'private, no-store')
-  image(@Param('studentId', ParseUUIDPipe) studentId: string) {
-    return this.photos.image(studentId);
+  image(@Param('studentId', ParseUUIDPipe) studentId: string, @CurrentActor() actor: Actor) {
+    return this.photos.image(studentId, actor);
   }
 
   @RequirePermission('students.update')

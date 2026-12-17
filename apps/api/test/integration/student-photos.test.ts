@@ -141,6 +141,23 @@ describe('who can see and change it', () => {
   });
 });
 
+describe('the access log', () => {
+  const seenBy = async (fileId: string) => (await t.db.fileAccessLog.findMany({ where: { fileId }, select: { userId: true } })).map((r) => r.userId);
+  const userId = async (name: string) => (await t.db.user.findUniqueOrThrow({ where: { loginIdentifier: `${name}@school.test` } })).id;
+
+  test('records who looked at a photo', async () => {
+    const id = await withPhoto();
+    expect((await image(principal)).status).toBe(200);
+    expect(await seenBy(id)).toEqual([await userId('principal')]);
+  });
+
+  test('records nobody who was refused', async () => {
+    const id = await withPhoto();
+    expect((await image(teacher)).status).toBe(403);
+    expect(await seenBy(id)).toEqual([]);
+  });
+});
+
 describe('removing a photo', () => {
   test('it is gone from the profile and from download links', async () => {
     const id = await withPhoto();
@@ -163,6 +180,42 @@ describe('removing a photo', () => {
     ok(await officer.delete(`/students/${kiran}/photo`));
     await files.process(id);
     expect(await state()).toEqual({ fileId: null, pending: null });
+  });
+
+  /** Whether the bytes of this upload are still stored anywhere. */
+  async function stored(id: string) {
+    const { objectKey } = await t.db.file.findUniqueOrThrow({ where: { id } });
+    const inner = files as unknown as {
+      store: { size(bucket: string, key: string): Promise<number | null> };
+      config: { S3_BUCKET: string; S3_QUARANTINE_BUCKET: string };
+    };
+    const sizes = await Promise.all([inner.config.S3_BUCKET, inner.config.S3_QUARANTINE_BUCKET].map((b) => inner.store.size(b, objectKey)));
+    return sizes.some((size) => size !== null);
+  }
+
+  test('the stored file is deleted', async () => {
+    const id = await withPhoto();
+    expect(await stored(id)).toBe(true);
+    ok(await officer.delete(`/students/${kiran}/photo`));
+    expect(await stored(id)).toBe(false);
+  });
+
+  test('a photo removed while its virus check is running is deleted too', async () => {
+    const id = await upload();
+    ok(await set(id));
+    const real = t.scanner.scan.bind(t.scanner);
+    const original = t.scanner.scan;
+    t.scanner.scan = async (bytes: Buffer) => {
+      ok(await officer.delete(`/students/${kiran}/photo`));
+      return real(bytes);
+    };
+    try {
+      await files.process(id);
+    } finally {
+      t.scanner.scan = original;
+    }
+    expect((await t.db.file.findUniqueOrThrow({ where: { id } })).scanStatus).toBe('ERROR');
+    expect(await stored(id)).toBe(false);
   });
 
   test('is in the audit log', async () => {
@@ -197,6 +250,13 @@ describe('ID cards', () => {
   test("the student's photo is printed on their card", async () => {
     await withPhoto();
     expect(await images()).toBe(1);
+  });
+
+  test('printing a photo is recorded against the person who printed it', async () => {
+    const id = await withPhoto();
+    await images();
+    const user = await t.db.user.findUniqueOrThrow({ where: { loginIdentifier: 'officer@school.test' } });
+    expect(await t.db.fileAccessLog.count({ where: { fileId: id, userId: user.id } })).toBe(1);
   });
 
   test('a photo that has not passed its virus check is not printed', async () => {
