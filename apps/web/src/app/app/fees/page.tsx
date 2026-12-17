@@ -1,9 +1,10 @@
 'use client';
-import type { AcademicYearView, AwardView, ClassView, FeeHeadView, FeeOverrideView, FeeStructureView, Page, ReminderRuleView, SchemeView, StudentListItem } from '@erp/contracts';
+import type { AcademicYearView, AwardView, ClassView, FeeHeadView, FeeOverrideView, FeeStructureView, Page, ReminderRuleView, SchemeView, StopFareView, StudentListItem } from '@erp/contracts';
 import { feeHeadKinds, schemeKinds } from '@erp/contracts';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useTranslations } from 'next-intl';
 import { useState } from 'react';
+import { useForms } from '@/components/ops';
 import { TablePanel } from '@/components/table';
 import { Button, Dialog, Field, FormError, LoadError, Loading, PageTitle, Panel, Select } from '@/components/ui';
 import { api } from '@/lib/api';
@@ -59,6 +60,8 @@ export default function FeesPage() {
   const students = useList<StudentListItem>('students-for-award', '/students?limit=100', open === 'award' || open === 'override');
   const overrides = useList<FeeOverrideView>('fee-overrides', '/fee-overrides');
   const [ending, setEnding] = useState<FeeOverrideView | null>(null);
+  const fares = useList<StopFareView>('transport-fares', '/transport-fares');
+  const forms = useForms();
   const rules = useList<ReminderRuleView>('reminder-rules', '/reminder-rules', can('reminders.manage'));
   const act = useMutation({
     mutationFn: (v: { path: string; body?: unknown }) => api(v.path, { method: 'POST', ...(v.body !== undefined ? { body: v.body } : {}) }),
@@ -83,6 +86,7 @@ export default function FeesPage() {
           academicYearId: text('academicYearId'), name: text('name'), classId: text('classId') || undefined,
           items: Array.from({ length: lines }, (_, i) => ({
             feeHeadId: text(`head-${i}`), amount: toPaise(f.get(`amount-${i}`)), dueDay: Number(text(`dueDay-${i}`)),
+            prorate: f.has(`prorate-${i}`),
             ...SCHEDULES[text(`when-${i}`) as keyof typeof SCHEDULES],
           })),
         } });
@@ -126,6 +130,24 @@ export default function FeesPage() {
           empty={t('noHeads')}
           rows={heads.data.items.map((h) => ({ key: h.id, cells: [h.code, h.name, h.account] }))}
         />
+        {fares.data && fares.data.items.length > 0 && (
+          <div>
+            <TablePanel
+              title={t('stopFares')}
+              head={[t('fareRoute'), t('fareStop'), t('fare'), t('actions')]}
+              empty=""
+              rows={fares.data.items.map((s) => ({ key: s.stopId, cells: [s.route, s.stop, heads.data.items.find((h) => h.id === s.feeHeadId)?.name ?? t('generalFare'),
+                manage && <Button variant="secondary" onClick={() => forms.show({
+                  title: t('fareFor', { stop: s.stop }), path: `/transport-fares/${s.stopId}`, method: 'PUT',
+                  fields: [{ name: 'head', label: t('fare'), value: s.feeHeadId ?? '', options: [{ value: '', label: t('generalFare') }, ...heads.data.items.filter((h) => h.kind === 'TRANSPORT').map((h) => ({ value: h.id, label: h.name }))] }],
+                  body: (v) => ({ feeHeadId: v.head || null }),
+                })}>{t('changeFare')}</Button>,
+              ] }))}
+            />
+            <p className="mt-2 max-w-prose text-sm text-ink-soft">{t('stopFaresHint')}</p>
+            {forms.ui}
+          </div>
+        )}
         {schemes.data && (
           <TablePanel
             title={t('schemes')}
@@ -197,6 +219,10 @@ export default function FeesPage() {
                   <Field label={t('amount')} name={`amount-${i}`} inputMode="decimal" required />
                   <Select label={t('when')} name={`when-${i}`}>{(Object.keys(SCHEDULES) as (keyof typeof SCHEDULES)[]).map((k) => <option key={k} value={k}>{t(k)}</option>)}</Select>
                   <Field label={t('dueDay')} name={`dueDay-${i}`} type="number" min={1} max={28} defaultValue={10} required />
+                  <label className="flex min-h-10 items-center gap-2 text-sm">
+                    <input type="checkbox" name={`prorate-${i}`} className="size-5 accent-board" />
+                    {t('prorate')}
+                  </label>
                 </fieldset>
               ))}
               <div><Button variant="secondary" onClick={() => setLines(lines + 1)}>{t('addLine')}</Button></div>

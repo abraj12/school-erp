@@ -8,6 +8,14 @@ export const vehicleSchema = z.object({ registrationNo: z.string().trim().min(3)
 export const routeSchema = z.object({ code: z.string().trim().min(1).max(20), name, stops: z.array(name).min(1).max(100) });
 export const tripTemplateSchema = z.object({ routeId: z.uuid(), direction: z.enum(['PICKUP', 'DROP']), vehicleId: z.uuid(), driverId: z.uuid(), attendantId: z.uuid().optional(), startsAt: time });
 export const transportAllocationSchema = z.object({ studentId: z.uuid(), stopId: z.uuid(), tripTemplateId: z.uuid(), validFrom: date });
+export const endSeatSchema = z.object({ lastDay: date });
+export interface RiderView {
+  id: string;
+  student: string;
+  stop: string;
+  validFrom: string;
+  validUntil: string | null;
+}
 export const createTripSchema = z.object({ tripTemplateId: z.uuid(), date });
 export const boardingSchema = z.object({ studentId: z.uuid(), kind: z.enum(['BOARDED', 'ALIGHTED', 'NO_SHOW']) });
 export const endTripSchema = z.object({ busChecked: z.boolean() });

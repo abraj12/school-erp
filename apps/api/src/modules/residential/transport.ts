@@ -1,7 +1,7 @@
 import { Body, Controller, Get, HttpCode, Inject, Injectable, Param, ParseUUIDPipe, Post } from '@nestjs/common';
 import {
-  boardingSchema, createTripSchema, endTripSchema, locationSchema, routeSchema, transportAllocationSchema, tripTemplateSchema, vehicleSchema,
-  type ChildBus, type RouteView, type TransportOptions, type TripTemplateView, type TripView, type VehicleView,
+  boardingSchema, createTripSchema, endSeatSchema, endTripSchema, locationSchema, routeSchema, transportAllocationSchema, tripTemplateSchema, vehicleSchema,
+  type ChildBus, type RiderView, type RouteView, type TransportOptions, type TripTemplateView, type TripView, type VehicleView,
 } from '@erp/contracts';
 import type { z } from 'zod';
 import { CLOCK, type Clock } from '../../common/clock.js';
@@ -105,6 +105,30 @@ export class Transport {
       const taken = await tx.transportAllocation.count({ where: { tripTemplateId: template.id, ...open } });
       if (taken >= template.vehicle.capacity) throw errors.rule('BUS_FULL', `All ${template.vehicle.capacity} seats on ${template.vehicle.registrationNo} are taken for this run.`);
       return tx.transportAllocation.create({ data: { ...input, validFrom: from, createdBy: actor.userId }, select: { id: true } });
+    });
+  }
+
+  async riders(templateId: string): Promise<RiderView[]> {
+    if (!(await this.db.tripTemplate.count({ where: { id: templateId } }))) throw errors.notFound();
+    const rows = await this.db.transportAllocation.findMany({
+      where: { tripTemplateId: templateId, OR: [{ validUntil: null }, { validUntil: { gte: new Date(this.today()) } }] },
+      orderBy: { student: { person: { firstName: 'asc' } } },
+      include: { stop: true, student: { include: { person: true } } },
+    });
+    return rows.map((a) => ({ id: a.id, student: fullName(a.student.person), stop: a.stop.name, validFrom: isoDay(a.validFrom), validUntil: a.validUntil ? isoDay(a.validUntil) : null }));
+  }
+
+  /** Records a child's last day on a run. An end date can be brought earlier, never pushed later: that is a new seat. */
+  async endSeat(id: string, lastDay: string, actor: Actor) {
+    return this.db.$transaction(async (tx) => {
+      await tx.$executeRaw`SELECT 1 FROM transport_allocations WHERE id = ${id}::uuid FOR UPDATE`;
+      const a = await tx.transportAllocation.findUnique({ where: { id } });
+      if (!a) throw errors.notFound();
+      if (lastDay < isoDay(a.validFrom)) throw errors.rule('BEFORE_SEAT_BEGAN', `This seat begins on ${isoDay(a.validFrom)}. The last day cannot be before that.`);
+      if (a.validUntil && lastDay > isoDay(a.validUntil)) throw errors.rule('SEAT_ALREADY_ENDED', `This seat already ends on ${isoDay(a.validUntil)}. To keep the child on the bus for longer, give them a new seat from the day after.`);
+      await tx.transportAllocation.update({ where: { id }, data: { validUntil: new Date(lastDay), updatedBy: actor.userId } });
+      await audit(tx, actor, { action: 'transport_allocation.ended', entityType: 'transport_allocation', entityId: id, after: { lastDay } });
+      return { id };
     });
   }
 
@@ -265,6 +289,19 @@ export class TransportController {
   @Post('transport/allocations')
   allocate(@Body(new Valid(transportAllocationSchema)) b: In<typeof transportAllocationSchema>, @CurrentActor() actor: Actor) {
     return this.transport.allocate(b, actor);
+  }
+
+  @RequirePermission('transport.manage')
+  @Get('transport/trip-templates/:id/riders')
+  async riders(@Param('id', ParseUUIDPipe) id: string) {
+    return list(await this.transport.riders(id));
+  }
+
+  @RequirePermission('transport.manage')
+  @Post('transport/allocations/:id/end')
+  @HttpCode(200)
+  endSeat(@Param('id', ParseUUIDPipe) id: string, @Body(new Valid(endSeatSchema)) b: In<typeof endSeatSchema>, @CurrentActor() actor: Actor) {
+    return this.transport.endSeat(id, b.lastDay, actor);
   }
 
   @RequirePermission('transport.manage')

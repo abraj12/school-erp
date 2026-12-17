@@ -105,6 +105,15 @@ export default function InvoicesPage() {
         {run ? (
           <div className="flex flex-col gap-4">
             <p className="text-sm">{t('previewResult', { count: run.invoices, total: rupees(run.total) })}</p>
+            {run.unbilled.length > 0 && (
+              <div role="alert" className="rounded-control border border-[#8495a6] p-3 text-sm">
+                <p className="font-semibold">{t('unbilledTitle')}</p>
+                <ul className="mt-2 max-h-48 list-disc space-y-1 overflow-y-auto pl-5">
+                  {run.unbilled.map((u, n) => <li key={n}>{t(`unbilled${u.service}`, { student: u.student })}</li>)}
+                </ul>
+                <p className="mt-2">{t('unbilledHelp')}</p>
+              </div>
+            )}
             <FormError error={issue.error} />
             <div className="flex justify-end gap-2">
               <Button variant="secondary" onClick={close}>{c('cancel')}</Button>

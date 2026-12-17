@@ -49,6 +49,61 @@ export async function advanceBalance(tx: Db | Tx, studentId: string): Promise<nu
   return Number(r._sum.amount ?? 0);
 }
 
+type Service = 'TRANSPORT' | 'HOSTEL';
+const isService = (kind: string): kind is Service => kind === 'TRANSPORT' || kind === 'HOSTEL';
+/** Riders whose stop has no fare of its own, and every hostel resident. */
+const GENERAL = 'general';
+/** For one student and month: how many days they used a service, by fare, and the fare they started the month on. */
+interface Usage {
+  first: string;
+  days: Map<string, number>;
+}
+
+/**
+ * Works out who used the bus and the hostel in a month, day by day, counting only days since they joined the class.
+ * A child with a morning and an afternoon seat is one rider, charged by the morning stop.
+ */
+async function serviceUsage(db: Db | Tx, students: { id: string; joined: string }[], period: string, daysInMonth: number) {
+  const ids = students.map((s) => s.id);
+  const first = new Date(`${period}-01`);
+  const last = new Date(`${period}-${daysInMonth}`);
+  const [seats, stays] = await Promise.all([
+    db.transportAllocation.findMany({
+      where: { studentId: { in: ids }, validFrom: { lte: last }, OR: [{ validUntil: null }, { validUntil: { gte: first } }] },
+      include: { stop: true, tripTemplate: { select: { direction: true } } },
+      orderBy: { id: 'asc' },
+    }),
+    db.hostelAdmission.findMany({
+      where: {
+        studentId: { in: ids }, status: { in: ['ACTIVE', 'CHECKED_OUT'] }, checkedInOn: { lte: last },
+        OR: [{ checkedOutOn: null }, { checkedOutOn: { gte: first } }],
+      },
+    }),
+  ]);
+  seats.sort((a, b) => (a.tripTemplate.direction === b.tripTemplate.direction ? 0 : a.tripTemplate.direction === 'PICKUP' ? -1 : 1));
+
+  const usage = new Map<string, Partial<Record<Service, Usage>>>();
+  const count = (studentId: string, service: Service, fare: string) => {
+    const mine = usage.get(studentId) ?? {};
+    const u = (mine[service] ??= { first: fare, days: new Map() });
+    u.days.set(fare, (u.days.get(fare) ?? 0) + 1);
+    usage.set(studentId, mine);
+  };
+  for (const s of students) {
+    const mySeats = seats.filter((x) => x.studentId === s.id);
+    const myStays = stays.filter((x) => x.studentId === s.id);
+    if (!mySeats.length && !myStays.length) continue;
+    for (let n = 1; n <= daysInMonth; n++) {
+      const date = `${period}-${String(n).padStart(2, '0')}`;
+      if (date < s.joined) continue;
+      const seat = mySeats.find((x) => day(x.validFrom) <= date && (!x.validUntil || day(x.validUntil) >= date));
+      if (seat) count(s.id, 'TRANSPORT', seat.stop.feeHeadId ?? GENERAL);
+      if (myStays.some((x) => day(x.checkedInOn!) <= date && (!x.checkedOutOn || day(x.checkedOutOn) >= date))) count(s.id, 'HOSTEL', GENERAL);
+    }
+  }
+  return usage;
+}
+
 type InvoiceRow = Prisma.InvoiceGetPayload<{ include: { student: { include: { person: true } } } }>;
 export const invoiceItem = (i: InvoiceRow): InvoiceListItem => ({
   id: i.id, invoiceNo: i.invoiceNo, studentId: i.studentId,
@@ -77,7 +132,7 @@ export class Invoices implements OnModuleInit {
   }
 
   /** What a run for this month would bill right now. Lines that already exist are left out. */
-  private async plan(db: Db | Tx, input: In<typeof invoiceRunSchema>): Promise<PlannedInvoice[]> {
+  private async plan(db: Db | Tx, input: In<typeof invoiceRunSchema>) {
     const [y, m] = input.period.split('-').map(Number) as [number, number];
     const daysInMonth = new Date(Date.UTC(y, m, 0)).getUTCDate();
     const start = `${input.period}-01`;
@@ -107,6 +162,8 @@ export class Invoices implements OnModuleInit {
     const overrides = await db.feeOverride.findMany({ where: { academicYearId: input.academicYearId, status: 'APPROVED' } });
     const agreed = new Map(overrides.map((o) => [`${o.studentId}:${o.feeHeadId}`, Number(o.amount)]));
 
+    const usage = await serviceUsage(db, enrollments.map((e) => ({ id: e.studentId, joined: day(e.joinedOn) })), input.period, daysInMonth);
+
     const planned: PlannedInvoice[] = [];
     for (const e of enrollments) {
       const joined = day(e.joinedOn);
@@ -118,7 +175,16 @@ export class Invoices implements OnModuleInit {
           if (!item.months.includes(m)) continue;
           const base = agreed.get(`${e.studentId}:${item.feeHeadId}`) ?? Number(item.amount);
           let amount = base;
-          if (item.prorate && joined > start) {
+          const kind = item.feeHead.kind;
+          if (isService(kind)) {
+            // A bus or hostel fee is owed only for using the bus or the hostel.
+            const used = usage.get(e.studentId)?.[kind];
+            const fare = kind === 'TRANSPORT' && item.feeHead.stopFare ? item.feeHeadId : GENERAL;
+            const days = used?.days.get(fare) ?? 0;
+            if (!used || days === 0) continue;
+            if (item.prorate) amount = Math.round((base * days) / daysInMonth);
+            else if (used.first !== fare) continue;
+          } else if (item.prorate && joined > start) {
             const active = daysInMonth - Number(joined.slice(8)) + 1;
             amount = Math.round((base * active) / daysInMonth);
           }
@@ -151,7 +217,28 @@ export class Invoices implements OnModuleInit {
       if (fresh.length === 0) continue;
       planned.push({ studentId: e.studentId, dueDate: `${input.period}-${String(Math.min(...dueDays)).padStart(2, '0')}`, lines: fresh });
     }
-    return planned;
+    return { planned, usage };
+  }
+
+  /** Who used the bus or the hostel this month and has no charge for it, neither already issued nor in this plan. */
+  private async unbilled(period: string, planned: PlannedInvoice[], usage: Awaited<ReturnType<typeof serviceUsage>>) {
+    const ids = [...usage.keys()];
+    if (!ids.length) return [];
+    const heads = await this.db.feeHead.findMany({ where: { kind: { in: ['TRANSPORT', 'HOSTEL'] } }, select: { id: true, kind: true } });
+    const kindOf = new Map(heads.map((h) => [h.id, h.kind]));
+    const covered = new Set<string>();
+    for (const p of planned) for (const l of p.lines) if (l.kind === 'CHARGE') covered.add(`${p.studentId}:${kindOf.get(l.feeHeadId)}`);
+    const issued = await this.db.invoiceLine.findMany({
+      where: { voided: false, kind: 'CHARGE', feeHeadId: { in: heads.map((h) => h.id) }, invoice: { periodKey: period, studentId: { in: ids } } },
+      select: { feeHeadId: true, invoice: { select: { studentId: true } } },
+    });
+    for (const l of issued) covered.add(`${l.invoice.studentId}:${kindOf.get(l.feeHeadId)}`);
+    const students = await this.db.student.findMany({ where: { id: { in: ids } }, include: { person: true }, orderBy: { person: { firstName: 'asc' } } });
+    return students.flatMap((s) =>
+      (['TRANSPORT', 'HOSTEL'] as const)
+        .filter((service) => usage.get(s.id)?.[service] && !covered.has(`${s.id}:${service}`))
+        .map((service) => ({ service, student: [s.person.firstName, s.person.lastName].filter(Boolean).join(' ') })),
+    );
   }
 
   /** Creates one invoice with its lines, posts it, and uses up any advance the student holds. */
@@ -194,8 +281,8 @@ export class Invoices implements OnModuleInit {
   }
 
   private view(run: { id: string; periodKey: string; status: InvoiceRunView['status']; stats: unknown }): InvoiceRunView {
-    const s = run.stats as { invoices: number; total: number; students: number };
-    return { id: run.id, period: run.periodKey, status: run.status, invoices: s.invoices, total: s.total, students: s.students };
+    const s = run.stats as { invoices: number; total: number; students: number; unbilled?: InvoiceRunView['unbilled'] };
+    return { id: run.id, period: run.periodKey, status: run.status, invoices: s.invoices, total: s.total, students: s.students, unbilled: s.unbilled ?? [] };
   }
 
   async preview(input: In<typeof invoiceRunSchema>, actor: Actor): Promise<InvoiceRunView> {
@@ -204,12 +291,13 @@ export class Invoices implements OnModuleInit {
     if (input.period < day(year.startsOn).slice(0, 7) || input.period > day(year.endsOn).slice(0, 7)) {
       throw errors.rule('OUTSIDE_ACADEMIC_YEAR', `That month is outside ${year.name}.`);
     }
-    const planned = await this.plan(this.db, input);
+    const { planned, usage } = await this.plan(this.db, input);
     const stats = { invoices: planned.length, students: planned.length, total: planned.reduce((s, p) => s + totalOf(p.lines), 0) };
     const run = await this.db.invoiceRun.create({
       data: { academicYearId: input.academicYearId, periodKey: input.period, filter: input.classId ? { classId: input.classId } : {}, stats, createdBy: actor.userId },
     });
-    return this.view(run);
+    // Names are worked out for the reply and not stored with the run.
+    return { ...this.view(run), unbilled: await this.unbilled(input.period, planned, usage) };
   }
 
   async approve(id: string, actor: Actor): Promise<InvoiceRunView> {
@@ -221,7 +309,7 @@ export class Invoices implements OnModuleInit {
         if (!run) throw errors.notFound();
         if (run.status !== 'PREVIEW') throw errors.rule('INVALID_TRANSITION', 'This invoice run has already been approved.');
         const filter = run.filter as { classId?: string };
-        const planned = await this.plan(tx, { academicYearId: run.academicYearId, period: run.periodKey, ...(filter.classId ? { classId: filter.classId } : {}) });
+        const { planned } = await this.plan(tx, { academicYearId: run.academicYearId, period: run.periodKey, ...(filter.classId ? { classId: filter.classId } : {}) });
         let total = 0;
         for (const p of planned) {
           total += (await this.issue(tx, { ...p, academicYearId: run.academicYearId, periodKey: run.periodKey, runId: id }, actor)).total;

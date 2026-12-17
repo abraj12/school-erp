@@ -42,12 +42,16 @@ model RouteStop {
   route                   TransportRoute        @relation("RouteStop_route", fields: [routeId], references: [id], onDelete: Restrict)
   sequence                Int
   name                    String
+  /// The bus fare charged to children who board here. Null means the general transport fee.
+  feeHeadId               String?               @map("fee_head_id") @db.Uuid
+  feeHead                 FeeHead?              @relation("RouteStop_feeHead", fields: [feeHeadId], references: [id], onDelete: Restrict)
   createdAt               DateTime              @default(now()) @map("created_at") @db.Timestamptz(3)
   updatedAt               DateTime              @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(3)
   createdBy               String?               @map("created_by") @db.Uuid
   updatedBy               String?               @map("updated_by") @db.Uuid
 
   @@unique([routeId, sequence])
+  @@index([feeHeadId])
   @@map("route_stops")
 }
 

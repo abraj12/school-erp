@@ -1534,6 +1534,45 @@ test('a bus run goes out, and cannot finish until every child is accounted for',
   }
 });
 
+test('a child with a bus seat is flagged until there is a bus fee, gets a fare for their stop, and can be taken off the bus', async ({ browser }) => {
+  const clerk = await staffMember(browser, 'deepa@school.test', 'Deepa', 'Accountant');
+  const a = clerk.tab;
+  await nav(a, 'Invoices');
+  await a.getByRole('button', { name: 'Generate invoices' }).click();
+  await a.getByLabel('Academic year').selectOption({ label: 'This year' });
+  await a.getByLabel('Month').fill(inIndia(0).slice(0, 7));
+  await a.getByRole('button', { name: 'Preview' }).click();
+  await expect(dialog(a).getByRole('alert')).toContainText('has a bus seat, but no bus fee applies');
+  await expect(dialog(a).getByRole('alert')).toContainText('Divya');
+  await axe(a);
+  await dialog(a).getByRole('button', { name: 'Cancel' }).click();
+
+  await nav(a, 'Fee set-up');
+  await a.getByRole('button', { name: 'Add fee head' }).click();
+  await a.getByLabel('Name').fill('Bus, near');
+  await a.getByLabel('Short code').fill('BUS_NEAR');
+  await dialog(a).locator('select[name="kind"]').selectOption('TRANSPORT');
+  await save(a);
+  await expect(row(a, /BUS_NEAR/)).toBeVisible();
+  const stop = row(a, /Baner.*Baner Road/);
+  await expect(stop).toContainText('General bus fee');
+  await stop.getByRole('button', { name: 'Change fare' }).click();
+  await dialog(a).getByLabel('Fare').selectOption({ label: 'Bus, near' });
+  await save(a);
+  await expect(stop).toContainText('Bus, near');
+  await axe(a);
+  await clerk.context.close();
+
+  await nav(page, 'Transport');
+  await row(page, /Baner.*Home from school.*15:30/).getByRole('button', { name: 'Children on it' }).click();
+  const rider = row(page, /Divya.*No end date/);
+  await rider.getByRole('button', { name: 'Take off the bus' }).click();
+  await dialog(page).getByLabel('Their last day on the bus').fill(inIndia(0));
+  await save(page);
+  await expect(row(page, new RegExp(`Divya.*${inIndia(0)}.*${inIndia(0)}`))).toBeVisible();
+  await axe(page);
+});
+
 test('a child moves into the hostel only after the Principal and the parent have both agreed', async ({ browser }) => {
   await nav(page, 'Hostel');
   await page.getByRole('button', { name: 'Add a hostel' }).click();

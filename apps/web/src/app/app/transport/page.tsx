@@ -1,7 +1,8 @@
 'use client';
-import type { RouteView, TransportOptions, TripTemplateView, TripView, VehicleView } from '@erp/contracts';
+import type { RiderView, RouteView, TransportOptions, TripTemplateView, TripView, VehicleView } from '@erp/contracts';
 import { useQuery } from '@tanstack/react-query';
 import { useTranslations } from 'next-intl';
+import { useState } from 'react';
 import { opts, useForms } from '@/components/ops';
 import { TablePanel } from '@/components/table';
 import { Button, LoadError, Loading, PageTitle } from '@/components/ui';
@@ -10,9 +11,31 @@ import { list } from '@/lib/learning';
 
 const today = () => new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Kolkata' }).format(new Date());
 
+function Riders({ run, f }: { run: TripTemplateView; f: ReturnType<typeof useForms> }) {
+  const t = useTranslations('residential');
+  const q = useQuery({ queryKey: ['riders', run.id], queryFn: list<RiderView>(`/transport/trip-templates/${run.id}/riders`) });
+  if (q.error) return <LoadError error={q.error} retry={() => void q.refetch()} />;
+  if (!q.data) return <Loading />;
+  return (
+    <TablePanel
+      title={t('ridersOn', { route: run.route, time: run.startsAt })}
+      head={[t('student'), t('stop'), t('seatFrom'), t('seatUntil'), t('actions')]}
+      empty={t('noRiders')}
+      rows={q.data.items.map((r) => ({ key: r.id, cells: [r.student, r.stop, r.validFrom, r.validUntil ?? t('noLastDay'),
+        <Button key="a" variant="secondary" onClick={() => f.show({
+          title: t('takeOffTitle', { name: r.student }), path: `/transport/allocations/${r.id}/end`,
+          fields: [{ name: 'last', label: t('lastDayOnBus'), type: 'date', value: r.validUntil ?? (r.validFrom > today() ? r.validFrom : today()) }],
+          body: (v) => ({ lastDay: v.last }),
+        })}>{t('takeOff')}</Button>,
+      ] }))}
+    />
+  );
+}
+
 export default function TransportPage() {
   const t = useTranslations('residential');
   const f = useForms();
+  const [ridersOf, setRidersOf] = useState('');
   const vehicles = useQuery({ queryKey: ['vehicles'], queryFn: list<VehicleView>('/transport/vehicles') });
   const routes = useQuery({ queryKey: ['routes'], queryFn: list<RouteView>('/transport/routes') });
   const runs = useQuery({ queryKey: ['trip-templates'], queryFn: list<TripTemplateView>('/transport/trip-templates') });
@@ -42,10 +65,12 @@ export default function TransportPage() {
                 fields: [{ name: 'student', label: t('student'), options: opts(options.data!.students) }, { name: 'stop', label: t('stop'), options: opts(routes.data!.items.find((x) => x.id === r.routeId)?.stops ?? []) }, { name: 'from', label: t('fromDate'), type: 'date', value: today() }],
                 body: (v) => ({ studentId: v.student, stopId: v.stop, tripTemplateId: r.id, validFrom: v.from }),
               })}>{t('giveSeat')}</Button>
+              <Button variant="secondary" onClick={() => setRidersOf(r.id)}>{t('ridersButton')}</Button>
               <Button variant="secondary" onClick={() => f.act('/transport/trips', { tripTemplateId: r.id, date: today() })}>{t('scheduleToday')}</Button>
             </span>,
           ] }))}
         />
+        {runs.data.items.filter((r) => r.id === ridersOf).map((r) => <Riders key={r.id} run={r} f={f} />)}
         <TablePanel
           title={t('tripsToday')}
           head={[t('route'), t('direction'), t('bus'), t('status'), t('children')]}

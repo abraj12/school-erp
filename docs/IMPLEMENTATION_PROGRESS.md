@@ -171,10 +171,10 @@ Phases 0-3 are listed per module in the table above. From Phase 4 on, gaps are l
 **Phase 5 (M031, M032, M034, M059-M068, M085)**
 
 - Bus location comes from the driver's browser while the trip page is open. No native app, no GPS device feed, no fleet map (parents get a map link), no late-start or lost-signal alerts, trips are scheduled by hand each day.
-- Hostel: no room transfers, leave/outing gate passes for residents, roll-call deadline alerts, offline roll call, deposits, or automatic hostel fee invoicing. Hostels are not split by gender.
+- Hostel: no room transfers, leave/outing gate passes for residents, roll-call deadline alerts, offline roll call, or deposits. Hostels are not split by gender.
 - Mess: no rebates, no QR serving, no prepaid wallet. Meal plans are not linked to fees.
 - Hostel complaints are not routed to wardens or converted to work orders. No hostel inspections.
-- Transport fees are not created from seat allocations.
+- Bus and hostel fees: see "Automatic bus and hostel fees" below.
 
 **Phase 6 (M015, M016, M018, M019, M040, M045, M049, M055, M069, M073-M075, M086)**
 
@@ -361,3 +361,13 @@ To switch this on in a real deployment:
 - Run `node dist/seed-roles.js` so existing roles get the new permissions.
 
 Known gaps: a document attached to the wrong person can be rejected but not deleted; staff cannot see their own documents; parents cannot upload.
+
+## Automatic bus and hostel fees
+
+A fee structure line whose fee head is of kind Transport is charged only to children with a bus seat in that month, and one of kind Hostel only to children checked in to the hostel. There is no `fee_assignments` table: the invoice run reads seats and hostel stays directly. Lines marked pro-rated are charged by days of use.
+
+Stops can have their own fare (Fee set-up, "Bus fares by stop"): a Transport fee head chosen for a stop is charged only to children from its stops, by the morning stop where a child has two. The invoice preview names children who use a service and would not be charged for it. A seat is ended from Transport, "Children on it".
+
+To deploy: run the migration `20261217100000_transport_fares`. **Behaviour change:** a Transport or Hostel line in an existing fee structure used to be charged to the whole class.
+
+Known gaps: ending a seat or a stay after the month was invoiced does not credit the invoice (the accountant cancels and reissues); one hostel fare for all hostels; mess fees are not linked to meal plans; no caution deposits; the fee-structure simulator still counts the whole class for these lines.

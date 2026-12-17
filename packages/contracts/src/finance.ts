@@ -187,6 +187,15 @@ export interface InvoiceRunView {
   invoices: number;
   total: number;
   students: number;
+  /** Children who use the bus or the hostel in that month but would not be charged for it. */
+  unbilled: { service: 'TRANSPORT' | 'HOSTEL'; student: string }[];
+}
+export const stopFareSchema = z.object({ feeHeadId: z.uuid().nullable() });
+export interface StopFareView {
+  stopId: string;
+  route: string;
+  stop: string;
+  feeHeadId: string | null;
 }
 export interface InvoiceListItem {
   id: string;

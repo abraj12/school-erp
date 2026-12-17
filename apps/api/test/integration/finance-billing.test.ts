@@ -77,7 +77,7 @@ beforeEach(async () => {
   divya = ok(await admin.post('/students').send({ firstName: 'Divya', admittedOn: '2027-04-01' })).id;
   ok(await admin.post('/sections/allocations').send({ sectionId: section, studentIds: [kiran, divya], joinedOn: '2027-04-01' }));
   tuition = ok(await acct.post('/fee-heads').send({ code: 'TUITION', name: 'Tuition', kind: 'TUITION' })).id;
-  transport = ok(await acct.post('/fee-heads').send({ code: 'TRANSPORT', name: 'Transport', kind: 'TRANSPORT' })).id;
+  transport = ok(await acct.post('/fee-heads').send({ code: 'TRANSPORT', name: 'Transport', kind: 'OTHER' })).id;
 });
 
 const standard = () => structure([

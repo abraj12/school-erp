@@ -220,11 +220,14 @@ model PeriodLock {
 }
 
 model FeeHead {
+  routeStopFeeHead     RouteStop[]     @relation("RouteStop_feeHead")
   libraryPolicyFeeHead LibraryPolicy[] @relation("LibraryPolicy_feeHead")
   id                   String          @id @default(dbgenerated("uuidv7()")) @db.Uuid
   code                 String          @unique
   name                 String
   kind                 FeeHeadKind
+  /// Set once the head has been a bus stop's fare. From then on it is charged only to riders from its stops, even if it loses them all.
+  stopFare             Boolean         @default(false) @map("stop_fare")
   ledgerAccountId      String          @map("ledger_account_id") @db.Uuid
   ledgerAccount        LedgerAccount   @relation(fields: [ledgerAccountId], references: [id], onDelete: Restrict)
   archivedAt           DateTime?       @map("archived_at") @db.Timestamptz(3)
