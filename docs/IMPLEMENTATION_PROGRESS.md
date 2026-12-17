@@ -366,7 +366,7 @@ Known gaps: a document attached to the wrong person can be rejected but not dele
 
 A fee structure line whose fee head is of kind Transport is charged only to children with a bus seat in that month, and one of kind Hostel only to children checked in to the hostel. There is no `fee_assignments` table: the invoice run reads seats and hostel stays directly. Lines marked pro-rated are charged by days of use.
 
-Stops can have their own fare (Fee set-up, "Bus fares by stop"): a Transport fee head chosen for a stop is charged only to children from its stops, by the morning stop where a child has two. The invoice preview names children who use a service and would not be charged for it. A seat is ended from Transport, "Children on it".
+Stops can have their own fare (Fee set-up, "Bus fares by stop"): a Transport fee head chosen for a stop is charged only to children from its stops, by the morning stop where a child has two. The invoice preview names children who use a service and would not be charged for it. Changing a stop's fare needs the Principal's approval. A seat is ended from Transport, "Children on it", with a last day of today or later.
 
 To deploy: run the migration `20261217100000_transport_fares`. **Behaviour change:** a Transport or Hostel line in an existing fee structure used to be charged to the whole class.
 

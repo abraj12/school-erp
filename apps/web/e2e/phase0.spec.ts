@@ -1559,6 +1559,10 @@ test('a child with a bus seat is flagged until there is a bus fee, gets a fare f
   await stop.getByRole('button', { name: 'Change fare' }).click();
   await dialog(a).getByLabel('Fare').selectOption({ label: 'Bus, near' });
   await save(a);
+  await expect(a.getByRole('dialog')).toHaveCount(0);
+  await expect(stop).toContainText('General bus fee');
+  await approveAsPrincipal('Bus fare at Baner Road: Bus, near');
+  await a.reload();
   await expect(stop).toContainText('Bus, near');
   await axe(a);
   await clerk.context.close();

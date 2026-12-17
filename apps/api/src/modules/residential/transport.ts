@@ -125,9 +125,11 @@ export class Transport {
       const a = await tx.transportAllocation.findUnique({ where: { id } });
       if (!a) throw errors.notFound();
       if (lastDay < isoDay(a.validFrom)) throw errors.rule('BEFORE_SEAT_BEGAN', `This seat begins on ${isoDay(a.validFrom)}. The last day cannot be before that.`);
+      // A date in the past would take days that are already owed off the invoice run.
+      if (lastDay < this.today()) throw errors.rule('LAST_DAY_IN_THE_PAST', 'The last day on the bus cannot be before today. If a child stopped riding earlier, ask the Accountant to adjust their fees.');
       if (a.validUntil && lastDay > isoDay(a.validUntil)) throw errors.rule('SEAT_ALREADY_ENDED', `This seat already ends on ${isoDay(a.validUntil)}. To keep the child on the bus for longer, give them a new seat from the day after.`);
       await tx.transportAllocation.update({ where: { id }, data: { validUntil: new Date(lastDay), updatedBy: actor.userId } });
-      await audit(tx, actor, { action: 'transport_allocation.ended', entityType: 'transport_allocation', entityId: id, after: { lastDay } });
+      await audit(tx, actor, { action: 'transport_allocation.ended', entityType: 'transport_allocation', entityId: id, before: { lastDay: a.validUntil ? isoDay(a.validUntil) : null }, after: { lastDay } });
       return { id };
     });
   }

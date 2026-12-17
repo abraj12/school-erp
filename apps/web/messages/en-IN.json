@@ -770,7 +770,7 @@
     "endTitle": "End the special fee for {name}",
     "prorate": "For part of a month, charge only the days used",
     "stopFares": "Bus fares by stop",
-    "stopFaresHint": "Transport and hostel fees are charged only to children with a bus seat or a hostel bed. For different fares by distance, add a Transport fee head for each fare, choose it for its stops here, and put it in the fee structure.",
+    "stopFaresHint": "Transport and hostel fees are charged only to children with a bus seat or a hostel bed. For different fares by distance, add a Transport fee head for each fare, choose it for its stops here, and then put it in the fee structure. A change of fare takes effect once the Principal approves it.",
     "fareRoute": "Route",
     "fareStop": "Stop",
     "fare": "Fare",

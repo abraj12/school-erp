@@ -43,6 +43,10 @@ async function structure(items: { feeHeadId: string; amount: number; prorate?: b
   ok(await acct.post(`/fee-structures/${id}/submit`));
   await approveAll();
 }
+async function setFare(stopId: string, feeHeadId: string | null) {
+  ok(await acct.put(`/transport-fares/${stopId}`).send({ feeHeadId }));
+  await approveAll();
+}
 const head = async (code: string, kind: string): Promise<string> => ok(await acct.post('/fee-heads').send({ code, name: code, kind })).id;
 const preview = (period: string) => acct.post('/invoice-runs').send({ academicYearId: yearId, period });
 const bill = async (period: string) => ok(await acct.post(`/invoice-runs/${ok(await preview(period)).id}/approve`));
@@ -185,8 +189,8 @@ describe('different fares for different stops', () => {
   beforeEach(async () => {
     near = await head('BUS_NEAR', 'TRANSPORT');
     far = await head('BUS_FAR', 'TRANSPORT');
-    ok(await acct.put(`/transport-fares/${nearStop}`).send({ feeHeadId: near }));
-    ok(await acct.put(`/transport-fares/${farStop}`).send({ feeHeadId: far }));
+    await setFare(nearStop, near);
+    await setFare(farStop, far);
   });
   const both = (prorate: boolean) => structure([
     { feeHeadId: near, amount: R(1_500), prorate },
@@ -204,7 +208,7 @@ describe('different fares for different stops', () => {
   });
 
   test('a stop with no fare of its own pays the general bus fee', async () => {
-    ok(await acct.put(`/transport-fares/${farStop}`).send({ feeHeadId: null }));
+    await setFare(farStop, null);
     await both(false);
     await seat(divya, farStop, '2027-04-01');
     await bill('2027-06');
@@ -298,8 +302,36 @@ describe('the preview warns about children who would not be charged', () => {
 });
 
 describe('setting a stop\'s fare', () => {
-  test('the accountant sees every stop and the fare it uses', async () => {
+  test('nothing changes until the Principal approves it', async () => {
     ok(await acct.put(`/transport-fares/${farStop}`).send({ feeHeadId: bus }));
+    expect((await t.db.routeStop.findUniqueOrThrow({ where: { id: farStop } })).feeHeadId).toBeNull();
+    expect((await t.db.feeHead.findUniqueOrThrow({ where: { id: bus } })).stopFare).toBe(false);
+    expect((await principal.get('/me/approvals')).body.items).toEqual([expect.objectContaining({ process: 'STOP_FARE', summary: 'Bus fare at Baner Road: BUS instead of the general bus fee' })]);
+  });
+
+  test('a change the Principal refuses is not made', async () => {
+    ok(await acct.put(`/transport-fares/${farStop}`).send({ feeHeadId: bus }));
+    const [r] = (await principal.get('/me/approvals')).body.items;
+    ok(await principal.post(`/approval-requests/${r.id}/decisions`).send({ decision: 'REJECT', comment: 'Not agreed' }));
+    expect((await t.db.routeStop.findUniqueOrThrow({ where: { id: farStop } })).feeHeadId).toBeNull();
+  });
+
+  test('a fee already charged to every rider cannot be turned into one stop\'s fare', async () => {
+    await structure([{ feeHeadId: bus, amount: R(3_000) }]);
+    expect((await acct.put(`/transport-fares/${farStop}`).send({ feeHeadId: bus })).body.error.code).toBe('FEE_CHARGED_TO_ALL_RIDERS');
+  });
+
+  test('nor if it was added to a fee structure while the change waited for approval', async () => {
+    ok(await acct.put(`/transport-fares/${farStop}`).send({ feeHeadId: bus }));
+    const [r] = (await principal.get('/me/approvals')).body.items;
+    const { id } = ok(await acct.post('/fee-structures').send({ academicYearId: yearId, name: 'Meanwhile', classId, items: [{ feeHeadId: bus, amount: R(3_000), months: [6], dueDay: 10 }] }));
+    ok(await acct.post(`/fee-structures/${id}/submit`));
+    const res = await principal.post(`/approval-requests/${r.id}/decisions`).send({ decision: 'APPROVE' });
+    expect(res.body.error.code).toBe('FEE_CHARGED_TO_ALL_RIDERS');
+  });
+
+  test('the accountant sees every stop and the fare it uses', async () => {
+    await setFare(farStop, bus);
     expect((await acct.get('/transport-fares')).body.items).toEqual([
       { stopId: nearStop, route: 'Baner', stop: 'Aundh', feeHeadId: null },
       { stopId: farStop, route: 'Baner', stop: 'Baner Road', feeHeadId: bus },
@@ -311,7 +343,7 @@ describe('setting a stop\'s fare', () => {
   });
 
   test('the change is in the audit log', async () => {
-    ok(await acct.put(`/transport-fares/${farStop}`).send({ feeHeadId: bus }));
+    await setFare(farStop, bus);
     expect(await t.db.auditEvent.count({ where: { action: 'route_stop.fare_set', entityId: farStop } })).toBe(1);
   });
 
@@ -352,9 +384,17 @@ describe('taking a child off the bus', () => {
     expect((await end('2027-06-05')).status).toBe(200);
   });
 
-  test('is in the audit log', async () => {
+  test('is in the audit log, with the end date it had before', async () => {
     ok(await end('2027-06-10'));
-    expect(await t.db.auditEvent.count({ where: { action: 'transport_allocation.ended', entityId: id } })).toBe(1);
+    ok(await end('2027-06-05'));
+    const rows = await t.db.auditEvent.findMany({ where: { action: 'transport_allocation.ended', entityId: id }, orderBy: { seq: 'asc' } });
+    expect(rows.map((r) => r.before)).toEqual([{ lastDay: null }, { lastDay: '2027-06-10' }]);
+  });
+
+  test('a child cannot be taken off the bus backdated, which would wipe out fees already owed', async () => {
+    await t.db.transportAllocation.update({ where: { id }, data: { validFrom: d('2020-04-01') } });
+    expect((await end('2020-06-10')).body.error.code).toBe('LAST_DAY_IN_THE_PAST');
+    expect((await t.db.transportAllocation.findUniqueOrThrow({ where: { id } })).validUntil).toBeNull();
   });
 
   test('a teacher cannot do it or see the list', async () => {
