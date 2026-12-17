@@ -102,7 +102,7 @@ export interface JobApplicationView {
   qualificationsVerified: boolean;
 }
 
-export const staffDocumentSchema = z.object({ kind: name, reference: name.optional(), expiresOn: date.optional() });
+export const staffDocumentSchema = z.object({ kind: name, reference: name.optional(), expiresOn: date.optional(), fileId: z.uuid().optional() });
 export const verifySchema = z.object({ verified: z.boolean() });
 export interface StaffDocumentView {
   id: string;
@@ -111,6 +111,7 @@ export interface StaffDocumentView {
   reference: string | null;
   expiresOn: string | null;
   status: 'PENDING' | 'VERIFIED' | 'REJECTED';
+  file: { id: string; name: string; scan: 'PENDING' | 'CLEAN' | 'INFECTED' | 'ERROR' } | null;
 }
 
 export const salaryComponentKinds = ['EARNING', 'DEDUCTION', 'EMPLOYER_CONTRIBUTION'] as const;

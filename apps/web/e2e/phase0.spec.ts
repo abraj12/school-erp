@@ -1393,7 +1393,7 @@ test('a month of salaries goes through HR, the Accountant and the Principal befo
   await dialog(h).getByLabel('Month').fill(lastMonth);
   await save(h);
   await row(h, new RegExp(`${lastMonth}.*Draft`)).getByRole('button', { name: 'Open' }).click();
-  await expect(row(h, /Kavya Nair/)).toBeVisible();
+  await expect(row(h, /Kavya Nair.*₹/)).toBeVisible();
   await expect(h.getByRole('button', { name: 'Verify and send to Principal' })).toHaveCount(0);
   await h.getByRole('button', { name: 'Ready for the Accountant' }).click();
   await expect(h.getByRole('heading', { name: `Payroll for ${lastMonth}: Ready to verify` })).toBeVisible();
@@ -1862,4 +1862,47 @@ test("a parent's sign-in details cannot be changed by the office", async () => {
   await dialog(page).getByLabel('Last name').fill('Kumar');
   await save(page);
   await expect(row(page, /Ramesh Kumar/)).toContainText('ramesh@example.test');
+});
+
+const pdf = (extra = '') => Buffer.from(`%PDF-1.4\n1 0 obj<<>>endobj\ntrailer<<>>\n${extra}\n%%EOF\n`);
+
+test('a student document is uploaded, checked for viruses, verified and downloaded', async () => {
+  await openStudent('Kiaan Rao');
+  await expect(page.getByText('No documents yet.')).toBeVisible();
+  await page.getByRole('button', { name: 'Add document' }).click();
+  await dialog(page).getByLabel('What is this document?').selectOption('BIRTH_CERTIFICATE');
+  await dialog(page).getByLabel('File').setInputFiles({ name: 'birth.pdf', mimeType: 'application/pdf', buffer: pdf() });
+  await axe(page);
+  await dialog(page).getByRole('button', { name: 'Upload' }).click();
+
+  const doc = page.getByRole('listitem').filter({ hasText: 'birth.pdf' });
+  await expect(doc.getByRole('button', { name: 'Download Birth certificate' })).toBeVisible({ timeout: 45_000 });
+  await doc.getByRole('button', { name: 'Verify Birth certificate' }).click();
+  await expect(doc).toContainText('Verified');
+
+  const [file] = await Promise.all([page.waitForEvent('download'), doc.getByRole('button', { name: 'Download Birth certificate' }).click()]);
+  expect(file.suggestedFilename()).toBe('birth.pdf');
+});
+
+test('an infected upload is reported and cannot be downloaded or verified', async () => {
+  await page.getByRole('button', { name: 'Add document' }).click();
+  await dialog(page).getByLabel('What is this document?').selectOption('MEDICAL');
+  await dialog(page).getByLabel('File').setInputFiles({ name: 'report.pdf', mimeType: 'application/pdf', buffer: pdf('EICAR-STANDARD-ANTIVIRUS-TEST-FILE') });
+  await dialog(page).getByRole('button', { name: 'Upload' }).click();
+
+  const doc = page.getByRole('listitem').filter({ hasText: 'report.pdf' });
+  await expect(doc).toContainText('A virus was found in this file', { timeout: 45_000 });
+  await expect(doc.getByRole('button', { name: /Download|Verify/ })).toHaveCount(0);
+  await axe(page);
+});
+
+test('a staff document is uploaded from the HR page', async () => {
+  await nav(page, 'Staff admin');
+  await page.getByLabel('Staff member').selectOption({ label: 'Meera Iyer' });
+  await page.getByRole('button', { name: 'Add document' }).click();
+  await dialog(page).getByLabel('What is this document?').fill('Police verification');
+  await dialog(page).getByLabel('File').setInputFiles({ name: 'police.pdf', mimeType: 'application/pdf', buffer: pdf() });
+  await dialog(page).getByRole('button', { name: 'Upload' }).click();
+  const doc = page.getByRole('listitem').filter({ hasText: 'police.pdf' });
+  await expect(doc.getByRole('button', { name: 'Verify Police verification' })).toBeVisible({ timeout: 45_000 });
 });

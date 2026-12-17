@@ -1,3 +1,4 @@
+import { FilesModule } from '../files/files.module.js';
 import { Module } from '@nestjs/common';
 import { FinanceModule } from '../finance/finance.module.js';
 import { IamModule } from '../iam/iam.module.js';
@@ -14,7 +15,7 @@ import { Procurement, ProcurementController } from './procurement.js';
 import { Recruitment, RecruitmentController } from './recruitment.js';
 
 @Module({
-  imports: [FinanceModule, IamModule, NotificationsModule, StaffModule],
+  imports: [FilesModule, FinanceModule, IamModule, NotificationsModule, StaffModule],
   controllers: [StaffTimeController, RecruitmentController, PayrollController, ProcurementController, MaintenanceController, LibraryController, CampusController, CareController, IdCardsController],
   providers: [StaffTime, StaffLeave, Duties, Recruitment, Payroll, Procurement, Maintenance, Library, Visitors, GatePasses, Safety, Health, Complaints, IdCards],
 })

@@ -160,7 +160,7 @@ Phases 0-3 are listed per module in the table above. From Phase 4 on, gaps are l
 - Payroll computes from components the school enters. **No PF, ESI, professional tax or TDS rules**; the school's rates (OD-02) were never provided. No payslip PDF. Never run in parallel with a real payroll.
 - Recruitment: no interview scoring screen, no public vacancy page, no resume uploads.
 - Staff leave: no carry-forward or accrual runs, no cancelling approved leave, no link from approved leave to teacher substitution.
-- Staff documents: recorded by reference only (no file upload); expiry is a list on screen, not a reminder.
+- Staff documents: by reference or with an uploaded file; expiry is a list on screen, not a reminder, and the upload form does not yet ask for an expiry date.
 - Purchasing: one line per order on screen (API takes many), no asset disposal, no stock count.
 - Library: no reservations, no lost-book replacement charge, no fine waiver, late days count holidays.
 - Gate passes: no QR scanning or photo at the gate; the guard picks the pass from a list. No material passes.
@@ -350,3 +350,14 @@ Fixed during development:
 Students can be edited from their page (name, date of birth, gender), as can each linked guardian (name, relation, contact details, primary contact, pickup, fee payer). Staff cannot change the email or mobile number of a guardian who has an account, because those are sign-in and password-reset details; the exception is an unaccepted parent invitation, whose address can be corrected and re-invited.
 
 Known gaps: there is no verified flow for a parent with an account to change their own email or mobile number.
+
+## Student and staff document uploads
+
+Office staff upload student documents from the student's page (`student_documents.manage`; Principal and Vice Principal can read, teachers cannot see them) and HR uploads staff documents from Staff admin (`staff_documents.manage`). PDF, JPEG, PNG and WebP. A file can be attached only by its uploader and only once, and cannot be downloaded or verified until the virus check passes. The end-to-end tests run against SeaweedFS and a stand-in that speaks the ClamAV protocol.
+
+To switch this on in a real deployment:
+- Create the `erp-files` and `erp-quarantine` buckets (private), with a CORS rule on the quarantine bucket allowing `PUT` with `Content-Type` from the app's origin.
+- Run ClamAV and set `CLAMAV_HOST`. Without a scanner, uploads stay at "Checking for viruses". **This has not been run against a real clamd or real AWS S3 yet.**
+- Run `node dist/seed-roles.js` so existing roles get the new permissions.
+
+Known gaps: a document attached to the wrong person can be rejected but not deleted; staff cannot see their own documents; parents cannot upload.

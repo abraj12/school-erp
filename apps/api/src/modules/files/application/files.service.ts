@@ -5,7 +5,7 @@ import { createHash, randomUUID } from 'node:crypto';
 import sharp from 'sharp';
 import { CLOCK, type Clock } from '../../../common/clock.js';
 import type { Config } from '../../../common/config.js';
-import type { Db } from '../../../common/db.js';
+import type { Db, Tx } from '../../../common/db.js';
 import { errors } from '../../../common/errors.js';
 import type { Actor, AuthContext } from '../../../common/request-context.js';
 import { CONFIG, DB } from '../../../common/tokens.js';
@@ -68,6 +68,18 @@ export class FilesService {
       uploadUrl: await this.store.presignPut(bucket, file.objectKey, input.mimeType, input.sizeBytes),
       headers: { 'Content-Type': input.mimeType },
     };
+  }
+
+  /**
+   * Attaches an upload to the record that will own it, inside that record's transaction. Only the person who
+   * uploaded a file can attach it, and only once. The owning module chooses the classification, not the uploader.
+   */
+  async attach(tx: Tx, id: string, owner: { type: string; id: string; classification: 'CONFIDENTIAL' | 'RESTRICTED' }, actor: Actor): Promise<void> {
+    const r = await tx.file.updateMany({
+      where: { id, createdBy: actor.userId, ownerType: null, scanStatus: { in: ['PENDING', 'CLEAN'] } },
+      data: { ownerType: owner.type, ownerId: owner.id, classification: owner.classification, linkedAt: this.clock.now() },
+    });
+    if (r.count !== 1) throw errors.rule('FILE_NOT_USABLE', 'This file cannot be attached. Upload it again.');
   }
 
   async complete(id: string, auth: AuthContext): Promise<void> {

@@ -14,6 +14,7 @@ import type { JobApplicationStatus } from '../../generated/prisma/client.js';
 import { audit } from '../audit/index.js';
 import { istDate } from '../calendar/working-days.js';
 import { Approvals } from '../finance/approvals.js';
+import { FilesService } from '../files/application/files.service.js';
 import { RequirePermission } from '../iam/http/decorators.js';
 import { StaffService } from '../staff/staff.service.js';
 import { fullName, isoDay, list } from './shared.js';
@@ -37,9 +38,11 @@ export class Recruitment implements OnModuleInit {
     @Inject(CLOCK) private readonly clock: Clock,
     private readonly approvals: Approvals,
     private readonly staff: StaffService,
+    private readonly files: FilesService,
   ) {}
 
   onModuleInit() {
+    this.files.registerOwner('staff_document', (_id, auth) => Promise.resolve(auth.permissions.has('staff_documents.manage')));
     this.approvals.register('JOB_OFFER', {
       approve: async (tx, c) => void (await tx.jobApplication.update({ where: { id: c.entityId }, data: { status: 'OFFERED', updatedBy: c.actor.userId } })),
       reject: async (tx, c) => void (await tx.jobApplication.update({ where: { id: c.entityId }, data: { status: 'REJECTED', updatedBy: c.actor.userId } })),
@@ -122,8 +125,8 @@ export class Recruitment implements OnModuleInit {
   // ---- staff documents
 
   private async documentViews(where: object): Promise<StaffDocumentView[]> {
-    const rows = await this.db.staffDocument.findMany({ where, orderBy: [{ expiresOn: 'asc' }, { id: 'asc' }], include: { employee: { include: { person: true } } } });
-    return rows.map((d) => ({ id: d.id, employee: fullName(d.employee.person), kind: d.kind, reference: d.reference, expiresOn: d.expiresOn ? isoDay(d.expiresOn) : null, status: d.status }));
+    const rows = await this.db.staffDocument.findMany({ where, orderBy: [{ expiresOn: 'asc' }, { id: 'asc' }], include: { file: true, employee: { include: { person: true } } } });
+    return rows.map((d) => ({ id: d.id, employee: fullName(d.employee.person), kind: d.kind, reference: d.reference, expiresOn: d.expiresOn ? isoDay(d.expiresOn) : null, status: d.status, file: d.file ? { id: d.file.id, name: d.file.originalName, scan: d.file.scanStatus } : null }));
   }
 
   documents(employeeId: string) {
@@ -137,12 +140,23 @@ export class Recruitment implements OnModuleInit {
 
   async addDocument(employeeId: string, input: In<typeof staffDocumentSchema>, actor: Actor) {
     if (!(await this.db.employee.count({ where: { id: employeeId } }))) throw errors.notFound();
-    return this.db.staffDocument.create({ data: { employeeId, kind: input.kind, reference: input.reference ?? null, expiresOn: input.expiresOn ? new Date(input.expiresOn) : null, createdBy: actor.userId }, select: { id: true } });
+    return this.db.$transaction(async (tx) => {
+      const data = { employeeId, kind: input.kind, reference: input.reference ?? null, expiresOn: input.expiresOn ? new Date(input.expiresOn) : null, createdBy: actor.userId };
+      const doc = await tx.staffDocument.create({ data, select: { id: true } });
+      if (input.fileId) {
+        await this.files.attach(tx, input.fileId, { type: 'staff_document', id: doc.id, classification: 'RESTRICTED' }, actor);
+        await tx.staffDocument.update({ where: { id: doc.id }, data: { fileId: input.fileId } });
+      }
+      return doc;
+    });
   }
 
   async decideDocument(id: string, verified: boolean, actor: Actor) {
     return this.db.$transaction(async (tx) => {
       const status = verified ? 'VERIFIED' as const : 'REJECTED' as const;
+      if (verified && (await tx.staffDocument.count({ where: { id, file: { scanStatus: { not: 'CLEAN' } } } }))) {
+        throw errors.rule('FILE_NOT_READY', 'This file has not passed its virus check, so it cannot be verified.');
+      }
       const r = await tx.staffDocument.updateMany({ where: { id }, data: { status, updatedBy: actor.userId } });
       if (r.count === 0) throw errors.notFound();
       await audit(tx, actor, { action: `staff_document.${status.toLowerCase()}`, entityType: 'staff_document', entityId: id });

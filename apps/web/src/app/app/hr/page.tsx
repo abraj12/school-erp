@@ -2,7 +2,8 @@
 import type { DepartmentView, DutyView, EmployeeView, JobApplicationView, JobOpeningView, LeaveTypeView, Page, RegularisationView, StaffAttendanceRow, StaffDocumentView, StaffLeaveView } from '@erp/contracts';
 import { dutyKinds, staffAttendanceStatuses } from '@erp/contracts';
 import { useState } from 'react';
-import { Field } from '@/components/ui';
+import { DocumentsPanel } from '@/components/documents';
+import { Field, Select } from '@/components/ui';
 import { api } from '@/lib/api';
 import { useQuery } from '@tanstack/react-query';
 import { useTranslations } from 'next-intl';
@@ -172,6 +173,28 @@ function Hiring({ f }: { f: ReturnType<typeof useForms> }) {
   );
 }
 
+function StaffDocuments() {
+  const t = useTranslations('documents');
+  const [id, setId] = useState('');
+  const staff = useQuery({ queryKey: ['employees'], queryFn: list<EmployeeView>('/employees') });
+  if (staff.error) return <LoadError error={staff.error} retry={() => void staff.refetch()} />;
+  if (!staff.data) return <Loading />;
+  return (
+    <section aria-labelledby="staff-documents" className="flex flex-col gap-3">
+      <h2 id="staff-documents" className="text-lg font-semibold">{t('staffTitle')}</h2>
+      <div className="max-w-80">
+        <Select label={t('staffFor')} value={id} onChange={(e) => setId(e.target.value)}>
+          <option value="">{t('choose')}</option>
+          {staff.data.items.map((e) => (
+            <option key={e.id} value={e.id}>{[e.firstName, e.lastName].filter(Boolean).join(' ')}</option>
+          ))}
+        </Select>
+      </div>
+      {id && <DocumentsPanel key={id} path={`/employees/${id}/documents`} decisionPath={(doc) => `/staff-documents/${doc}/decision`} classification="RESTRICTED" canManage />}
+    </section>
+  );
+}
+
 export default function HrPage() {
   const t = useTranslations('ops');
   const can = useCan();
@@ -184,6 +207,7 @@ export default function HrPage() {
         {can('staff_leave.manage') && <Leave f={f} />}
         {can('duties.manage') && <Roster f={f} />}
         {can('recruitment.manage') && <Hiring f={f} />}
+        {can('staff_documents.manage') && can('employees.read') && <StaffDocuments />}
       </div>
       {f.ui}
     </>

@@ -62,6 +62,8 @@ export const PERMISSIONS = {
   'duties.manage': 'Put staff on the duty roster',
   'recruitment.manage': 'Manage job openings, applications and hiring',
   'staff_documents.manage': 'Record and verify staff documents',
+  'student_documents.read': 'See and download student documents',
+  'student_documents.manage': 'Upload and verify student documents',
   'payroll.read': 'See salaries and payroll runs',
   'payroll.prepare': 'Enter salaries and bank details, and prepare payroll',
   'payroll.verify': 'Verify payroll and staff bank details',

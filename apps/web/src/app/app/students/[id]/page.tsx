@@ -1,11 +1,12 @@
 'use client';
 import type { AcademicYearView, AttendanceHistoryView, LeaveRequestView, Page, SectionView, StudentView } from '@erp/contracts';
-import { genders, guardianRelations, studentStatuses } from '@erp/contracts';
+import { genders, guardianRelations, studentDocumentKinds, studentStatuses } from '@erp/contracts';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useTranslations } from 'next-intl';
 import Link from 'next/link';
 import { useParams } from 'next/navigation';
 import { useState } from 'react';
+import { DocumentsPanel } from '@/components/documents';
 import { Button, Dialog, Field, FormError, LoadError, Loading, PageTitle, Panel, Select } from '@/components/ui';
 import { api } from '@/lib/api';
 import { useMe } from '@/lib/me';
@@ -59,6 +60,7 @@ export default function StudentPage() {
   const t = useTranslations('students');
   const a = useTranslations('academics');
   const c = useTranslations('common');
+  const d = useTranslations('documents');
   const qc = useQueryClient();
   const me = useMe();
   const can = (p: string) => me.data?.permissions.includes(p) ?? false;
@@ -267,6 +269,16 @@ export default function StudentPage() {
               </div>
             )}
           </Panel>
+        )}
+
+        {can('student_documents.read') && (
+          <DocumentsPanel
+            path={`/students/${id}/documents`}
+            decisionPath={(doc) => `/students/${id}/documents/${doc}/decision`}
+            kinds={studentDocumentKinds.map((k) => ({ value: k, label: d(k) }))}
+            classification="CONFIDENTIAL"
+            canManage={can('student_documents.manage')}
+          />
         )}
 
         {current && <AttendancePanel studentId={id} academicYearId={current.academicYearId} year={current.year} />}
