@@ -15,6 +15,11 @@
   --radius-panel: 8px;
 }
 
+/* Keep anything scrolled into view clear of the sticky header and footer. */
+html {
+  scroll-padding: 4rem 0 3rem;
+}
+
 body {
   background: var(--color-ground);
   color: var(--color-ink);

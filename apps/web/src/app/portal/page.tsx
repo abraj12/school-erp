@@ -57,12 +57,12 @@ export default function PortalPage() {
   const error = (me.error && !signedOut ? me.error : null) ?? children.error;
   const child = children.data?.items.find((x) => x.id === chosen) ?? children.data?.items[0];
   return (
-    <div className="min-h-dvh">
-      <header className="flex items-center justify-between bg-board px-5 py-3 text-white">
+    <div className="flex min-h-dvh flex-col">
+      <header className="sticky top-0 z-30 flex items-center justify-between bg-board px-5 py-3 text-white">
         <h1 className="text-lg font-semibold">{t('portal.title')}</h1>
         <Button variant="secondary" onClick={() => signOut.mutate()}>{t('auth.signOut')}</Button>
       </header>
-      <main className="mx-auto flex max-w-xl flex-col gap-6 p-4">
+      <main className="mx-auto flex w-full max-w-xl flex-1 flex-col gap-6 p-4">
         {error ? (
           <LoadError error={error} retry={() => void qc.invalidateQueries()} />
         ) : !children.data ? (
@@ -105,6 +105,9 @@ export default function PortalPage() {
           </Panel>
         )}
       </main>
+      <footer className="sticky bottom-0 z-30 flex h-10 items-center justify-center border-t border-line bg-paper px-4 text-xs text-ink-soft print:hidden">
+        {t('app.footer')}
+      </footer>
     </div>
   );
 }

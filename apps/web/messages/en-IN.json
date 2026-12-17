@@ -1,7 +1,8 @@
 {
   "app": {
     "name": "School ERP",
-    "loading": "Loading"
+    "loading": "Loading",
+    "footer": "School ERP by ALGIONS AI LABS PRIVATE LIMITED"
   },
   "auth": {
     "signIn": "Sign in",

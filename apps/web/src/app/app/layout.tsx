@@ -101,15 +101,22 @@ export default function StaffLayout({ children }: { children: ReactNode }) {
   }
   const can = (p: string | readonly string[] | null) => p === null || (typeof p === 'string' ? [p] : p).some((k) => me.data.permissions.includes(k));
   return (
-    <div className="min-h-dvh md:grid md:grid-cols-[15rem_1fr]">
-      <div className="bg-board text-white print:hidden md:min-h-dvh">
-        <div className="px-5 py-4 text-lg font-semibold">{t('app.name')}</div>
-        <nav aria-label={t('nav.label')}>
-          <ul className="flex flex-wrap gap-1 px-2 pb-3 md:flex-col">
+    <div className="flex min-h-dvh flex-col">
+      <header className="sticky top-0 z-30 flex h-14 items-center justify-between gap-3 border-b border-board-strong bg-board px-4 text-white print:hidden md:px-5">
+        <div className="text-lg font-semibold">{t('app.name')}</div>
+        <div className="flex min-w-0 items-center gap-3">
+          <span className="truncate text-sm">{me.data.name}</span>
+          <Button variant="secondary" onClick={() => signOut.mutate()}>{t('auth.signOut')}</Button>
+        </div>
+      </header>
+      <div className="flex-1 md:grid md:grid-cols-[15rem_1fr]">
+        <div className="sticky top-14 z-20 bg-board text-white print:hidden md:static md:z-auto">
+        <nav aria-label={t('nav.label')} className="md:sticky md:top-14 md:max-h-[calc(100dvh-6rem)] md:overflow-y-auto">
+          <ul className="flex gap-1 overflow-x-auto p-2 md:flex-col md:overflow-x-visible">
             {items
               .filter((i) => can(i.permission))
               .map((i) => (
-                <li key={i.href}>
+                <li key={i.href} className="shrink-0">
                   <Link
                     href={i.href}
                     aria-current={pathname === i.href ? 'page' : undefined}
@@ -123,12 +130,12 @@ export default function StaffLayout({ children }: { children: ReactNode }) {
               ))}
           </ul>
         </nav>
-        <div className="px-5 pb-5">
-          <div className="mb-2 text-sm">{me.data.name}</div>
-          <Button variant="secondary" onClick={() => signOut.mutate()}>{t('auth.signOut')}</Button>
         </div>
+        <main className="min-w-0 p-4 md:p-8">{children}</main>
       </div>
-      <main className="min-w-0 p-4 md:p-8">{children}</main>
+      <footer className="sticky bottom-0 z-30 flex h-10 items-center justify-center border-t border-line bg-paper px-4 text-xs text-ink-soft print:hidden">
+        {t('app.footer')}
+      </footer>
     </div>
   );
 }
