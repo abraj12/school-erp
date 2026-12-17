@@ -5,6 +5,7 @@ import { useTranslations } from 'next-intl';
 import Link from 'next/link';
 import { useParams, useRouter } from 'next/navigation';
 import { useState } from 'react';
+import { Assessments, DocumentScan } from '@/components/admissions-extra';
 import { Button, Dialog, Field, FormError, LoadError, Loading, PageTitle, Panel, Select } from '@/components/ui';
 import { api } from '@/lib/api';
 import { useMe } from '@/lib/me';
@@ -33,7 +34,12 @@ export default function ApplicationPage() {
   const me = useMe();
   const can = (p: string) => me.data?.permissions.includes(p) ?? false;
   const [open, setOpen] = useState<Open | null>(null);
-  const q = useQuery({ queryKey: ['application', id], queryFn: () => api<ApplicationView>(`/applications/${id}`) });
+  const q = useQuery({
+    queryKey: ['application', id],
+    queryFn: () => api<ApplicationView>(`/applications/${id}`),
+    // Keep looking while an uploaded scan is waiting for its virus check.
+    refetchInterval: (x) => (x.state.data?.documents.some((doc) => doc.file?.scan === 'PENDING') ? 3000 : false),
+  });
   const act = useMutation({
     mutationFn: (v: { path: string; method?: string; body: unknown }) => api<{ studentId?: string }>(v.path, { method: v.method ?? 'POST', body: v.body }),
     onSuccess: async (res) => {
@@ -88,6 +94,7 @@ export default function ApplicationPage() {
                   {t(`to_${to}`)}
                 </Button>
               ))}
+              {(a.status === 'OFFERED' || a.status === 'ACCEPTED') && <a href={`/api/v1/applications/${id}/offer-letter.pdf`} download className="self-center text-sm text-board underline">{t('offerLetter')}</a>}
               {a.studentId && <Link href={`/app/students/${a.studentId}`} className="text-sm text-board underline">{t('viewStudent')}</Link>}
             </div>
             {!open && <div className="mt-3"><FormError error={act.error} /></div>}
@@ -113,11 +120,13 @@ export default function ApplicationPage() {
                   {can('applications.manage') && a.status !== 'REGISTERED' && d.verification !== 'VERIFIED' && (
                     <Button variant="secondary" onClick={() => act.mutate({ path: `/applications/${id}/documents/${d.documentTypeId}`, method: 'PUT', body: { verification: 'VERIFIED' } })}>{t('verify', { name: d.name })}</Button>
                   )}
+                  <DocumentScan applicationId={id} doc={d} canManage={can('applications.manage') && a.status !== 'REGISTERED'} />
                 </li>
               ))}
             </ul>
           )}
         </Panel>
+        <Assessments application={a} canManage={can('applications.manage')} />
       </div>
       <Dialog title={open === null ? '' : open.kind === 'register' ? t('registerTitle', { name: a.applicantName }) : t(`to_${open.to}`)} open={open !== null} onClose={() => setOpen(null)}>
         <form className="flex flex-col gap-4" onSubmit={(e) => { e.preventDefault(); submit(new FormData(e.currentTarget)); }}>

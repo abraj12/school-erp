@@ -88,10 +88,39 @@ export class EnquiriesService {
       include: { class: true, followups: { orderBy: { dueOn: 'asc' } } },
     });
     if (!e) throw errors.notFound();
+    const officer = e.assignedTo ? await this.db.user.findUnique({ where: { id: e.assignedTo }, include: { person: true } }) : null;
     return {
       ...item(e), contactEmail: e.contactEmail, lostReason: e.lostReason,
-      followups: e.followups.map((f) => ({ id: f.id, dueOn: day(f.dueOn), note: f.note })),
+      assignedTo: officer ? { id: officer.id, name: [officer.person.firstName, officer.person.lastName].filter(Boolean).join(' ') } : null,
+      followups: e.followups.map((f) => ({ id: f.id, dueOn: day(f.dueOn), note: f.note, done: f.doneAt !== null })),
     };
+  }
+
+  private handlesEnquiries() {
+    return { status: 'ACTIVE' as const, role: { permissions: { some: { permission: { key: 'enquiries.manage' } } } }, user: { status: 'ACTIVE' as const } };
+  }
+
+  async officers(): Promise<{ id: string; name: string }[]> {
+    const rows = await this.db.userRole.findMany({ where: this.handlesEnquiries(), distinct: ['userId'], include: { user: { include: { person: true } } } });
+    return rows.map((r) => ({ id: r.userId, name: [r.user.person.firstName, r.user.person.lastName].filter(Boolean).join(' ') })).sort((a, b) => a.name.localeCompare(b.name));
+  }
+
+  async assign(id: string, assignedTo: string | null, actor: Actor): Promise<EnquiryView> {
+    await this.db.$transaction(async (tx) => {
+      if (!(await tx.enquiry.count({ where: { id } }))) throw errors.notFound();
+      if (assignedTo && !(await tx.userRole.count({ where: { ...this.handlesEnquiries(), userId: assignedTo } }))) {
+        throw errors.rule('NOT_AN_OFFICER', 'Choose somebody who handles admission enquiries.');
+      }
+      await tx.enquiry.update({ where: { id }, data: { assignedTo, updatedBy: actor.userId } });
+      await audit(tx, actor, { action: 'enquiry.assigned', entityType: 'enquiry', entityId: id, after: { assignedTo } });
+    });
+    return this.get(id);
+  }
+
+  async completeFollowup(id: string, followupId: string, actor: Actor) {
+    const r = await this.db.enquiryFollowup.updateMany({ where: { id: followupId, enquiryId: id }, data: { doneAt: new Date(), updatedBy: actor.userId } });
+    if (r.count === 0) throw errors.notFound();
+    return { id: followupId };
   }
 
   async transition(id: string, input: In<typeof enquiryTransitionSchema>, actor: Actor): Promise<EnquiryView> {

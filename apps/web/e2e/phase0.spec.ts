@@ -1993,3 +1993,44 @@ test('a staff member is edited, a subject archived and brought back, and the stu
   const [file] = await Promise.all([page.waitForEvent('download'), page.getByRole('link', { name: 'Download list' }).click()]);
   expect(file.suggestedFilename()).toBe('students.csv');
 });
+
+test('a parent applies online, follows the application, and the office handles it', async ({ browser }) => {
+  await nav(page, 'Admissions');
+  await page.getByRole('button', { name: 'Add admission cycle' }).click();
+  await dialog(page).getByLabel('Name').fill('Online intake');
+  await dialog(page).getByLabel('Opens').fill(inIndia(-2));
+  await dialog(page).getByLabel('Closes').fill(inIndia(30));
+  await save(page);
+  await row(page, /Online intake/).getByRole('button', { name: 'Set seats' }).click();
+  await dialog(page).getByLabel('VII', { exact: true }).fill('3');
+  await save(page);
+  await expect(row(page, /Online intake.*Applications: 0/)).toBeVisible();
+
+  const context = await browser.newContext();
+  const home = await context.newPage();
+  try {
+    await home.goto('/apply');
+    await home.getByLabel("Child's first name").fill('Aanya');
+    await home.getByLabel("Child's date of birth").fill('2015-06-01');
+    await home.getByLabel('Your first name').fill('Neha');
+    await home.getByLabel('Your mobile number').fill('+919811112222');
+    await axe(home);
+    await home.getByRole('button', { name: 'Send application' }).click();
+    await home.getByRole('link', { name: 'Check the progress of this application' }).click();
+    await expect(home.getByText('The school has received the application.')).toBeVisible();
+    await axe(home);
+  } finally {
+    await context.close();
+  }
+
+  await page.reload();
+  await row(page, /Aanya/).getByRole('link').click();
+  await page.getByRole('button', { name: 'Add a test or interview' }).click();
+  await dialog(page).getByLabel('Date and time').fill(`${inIndia(5)}T10:00`);
+  await save(page);
+  await page.getByRole('button', { name: 'Record result' }).click();
+  await dialog(page).getByLabel('Score').fill('82');
+  await save(page);
+  await expect(page.getByText('Score: 82')).toBeVisible();
+  await axe(page);
+});

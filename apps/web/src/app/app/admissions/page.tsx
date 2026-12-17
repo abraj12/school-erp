@@ -5,6 +5,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useTranslations } from 'next-intl';
 import Link from 'next/link';
 import { useState } from 'react';
+import { FollowUp, Funnel } from '@/components/admissions-extra';
 import { TablePanel } from '@/components/table';
 import { Button, Dialog, Field, FormError, LoadError, Loading, PageTitle, Select } from '@/components/ui';
 import { api } from '@/lib/api';
@@ -25,6 +26,7 @@ export default function AdmissionsPage() {
   const me = useMe();
   const can = (p: string) => me.data?.permissions.includes(p) ?? false;
   const [open, setOpen] = useState<Open | null>(null);
+  const [following, setFollowing] = useState<EnquiryListItem | null>(null);
   const enquiries = useQuery({ queryKey: ['enquiries'], staleTime: 0, queryFn: () => api<Page<EnquiryListItem>>('/enquiries') });
   const applications = useQuery({ queryKey: ['applications'], enabled: can('applications.read'), queryFn: () => api<Page<ApplicationListItem>>('/applications') });
   const cycles = useQuery({ queryKey: ['admission-cycles'], enabled: can('applications.read'), queryFn: () => api<Page<AdmissionCycleView>>('/admission-cycles') });
@@ -87,6 +89,7 @@ export default function AdmissionsPage() {
               <span className="flex flex-wrap gap-2">
                 {e.status === 'NEW' && <Button variant="secondary" onClick={() => act.mutate({ path: `/enquiries/${e.id}/transitions`, body: { to: 'CONTACTED' } })}>{t('markContacted')}</Button>}
                 {e.status === 'CONTACTED' && <Button variant="secondary" onClick={() => act.mutate({ path: `/enquiries/${e.id}/transitions`, body: { to: 'VISIT_SCHEDULED' } })}>{t('scheduleVisit')}</Button>}
+                <Button variant="secondary" onClick={() => setFollowing(e)}>{t('followUp')}</Button>
                 <Button variant="secondary" onClick={() => show({ kind: 'convert', enquiry: e })}>{t('convert')}</Button>
                 <Button variant="secondary" onClick={() => show({ kind: 'close', enquiry: e })}>{t('close')}</Button>
               </span>
@@ -114,15 +117,17 @@ export default function AdmissionsPage() {
                 <Button variant="secondary" onClick={() => show({ kind: 'document' })}>{t('addDocumentType')}</Button>
               </div>
             )}
-            head={[t('cycleName'), t('opens'), t('closes'), t('seats'), t('actions')]}
+            head={[t('cycleName'), t('opens'), t('closes'), t('seats'), t('funnel'), t('actions')]}
             empty={t('noCycles')}
             rows={cycles.data.items.map((x) => ({ key: x.id, cells: [x.name, x.opensOn, x.closesOn,
               x.seats.length === 0 ? t('noSeats') : <ul key="s">{x.seats.map((s) => <li key={s.classId}>{t('seatLine', { className: s.className, taken: s.taken, seats: s.seats })}</li>)}</ul>,
+              <Funnel key="f" cycleId={x.id} />,
               can('admission_cycles.manage') && <Button variant="secondary" onClick={() => show({ kind: 'seats', cycle: x })}>{t('setSeats')}</Button>,
             ] }))}
           />
         )}
       </div>
+      <FollowUp enquiry={following} onClose={() => setFollowing(null)} />
       <Dialog title={title} open={open !== null} onClose={() => setOpen(null)}>
         <form className="flex flex-col gap-4" onSubmit={(e) => { e.preventDefault(); submit(new FormData(e.currentTarget)); }}>
           {open?.kind === 'enquiry' && (

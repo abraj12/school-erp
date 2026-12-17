@@ -1,5 +1,6 @@
-import { Body, Controller, Get, HttpCode, Param, ParseUUIDPipe, Post, Put, Query } from '@nestjs/common';
+import { Body, Controller, Get, HttpCode, Param, ParseUUIDPipe, Patch, Post, Put, Query } from '@nestjs/common';
 import {
+  applicationFileSchema, assignEnquirySchema, publicApplicationSchema, recordAssessmentSchema, trackApplicationSchema,
   applicationQuerySchema, applicationTransitionSchema, convertEnquirySchema, createApplicationSchema, createAssessmentSchema,
   createCycleSchema, createDocumentTypeSchema, createEnquirySchema, createFollowupSchema, enquiryQuerySchema,
   enquiryTransitionSchema, publicEnquirySchema, registerApplicationSchema, seatsSchema, verifyDocumentSchema,
@@ -37,6 +38,71 @@ export class AdmissionsController {
     // Same answer for a bot, a duplicate and a new enquiry, so the response teaches nothing.
     if (!company) await this.enquiries.capture({ ...fields, source: 'WEBSITE' }, actor);
     return { received: true };
+  }
+
+  @Public()
+  @Get('public/admission-options')
+  admissionOptions() {
+    return this.applications.publicOptions();
+  }
+
+  @Public()
+  @Post('public/applications')
+  async publicApplication(@Body(new Valid(publicApplicationSchema)) b: In<typeof publicApplicationSchema>, @Req() req: AppRequest, @CurrentActor() actor: Actor) {
+    await this.limiter.hit(`public-application:${req.ip}`, 5, 3600);
+    return this.applications.applyOnline(b, actor);
+  }
+
+  // The token travels in the body, so it stays out of access logs.
+  @Public()
+  @Post('public/applications/track')
+  @HttpCode(200)
+  async trackApplication(@Body(new Valid(trackApplicationSchema)) b: In<typeof trackApplicationSchema>, @Req() req: AppRequest) {
+    await this.limiter.hit(`application-track:${req.ip}`, 60, 3600);
+    return this.applications.track(b.token);
+  }
+
+  @RequirePermission('enquiries.manage')
+  @Get('enquiry-officers')
+  async officers() {
+    return { items: await this.enquiries.officers(), nextCursor: null };
+  }
+
+  @RequirePermission('enquiries.manage')
+  @Patch('enquiries/:id')
+  assignEnquiry(@Param('id', ParseUUIDPipe) id: string, @Body(new Valid(assignEnquirySchema)) b: In<typeof assignEnquirySchema>, @CurrentActor() actor: Actor) {
+    return this.enquiries.assign(id, b.assignedTo, actor);
+  }
+
+  @RequirePermission('enquiries.manage')
+  @Post('enquiries/:id/followups/:followupId/done')
+  @HttpCode(200)
+  followupDone(@Param('id', ParseUUIDPipe) id: string, @Param('followupId', ParseUUIDPipe) followupId: string, @CurrentActor() actor: Actor) {
+    return this.enquiries.completeFollowup(id, followupId, actor);
+  }
+
+  @RequirePermission('applications.read')
+  @Get('admission-cycles/:id/funnel')
+  funnel(@Param('id', ParseUUIDPipe) id: string) {
+    return this.applications.funnel(id);
+  }
+
+  @RequirePermission('applications.read')
+  @Get('applications/:id/offer-letter.pdf')
+  offerLetter(@Param('id', ParseUUIDPipe) id: string) {
+    return this.applications.offerLetter(id);
+  }
+
+  @RequirePermission('applications.manage')
+  @Patch('applications/:id/assessments/:assessmentId')
+  recordAssessment(@Param('id', ParseUUIDPipe) id: string, @Param('assessmentId', ParseUUIDPipe) assessmentId: string, @Body(new Valid(recordAssessmentSchema)) b: In<typeof recordAssessmentSchema>, @CurrentActor() actor: Actor) {
+    return this.applications.recordAssessment(id, assessmentId, b, actor);
+  }
+
+  @RequirePermission('applications.manage')
+  @Post('applications/:id/documents/:typeId/file')
+  attachDocument(@Param('id', ParseUUIDPipe) id: string, @Param('typeId', ParseUUIDPipe) typeId: string, @Body(new Valid(applicationFileSchema)) b: In<typeof applicationFileSchema>, @CurrentActor() actor: Actor) {
+    return this.applications.attachDocument(id, typeId, b.fileId, actor);
   }
 
   @RequirePermission('enquiries.read')

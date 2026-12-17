@@ -13,12 +13,12 @@ Everything still to be coded, from all phases, in the order it is being done. An
 - [x] Department heads
 
 ## Batch 2: admissions and front office
-- [ ] Public admission application form, with a tracking link
-- [ ] Document uploads on an application
-- [ ] Offer letters
-- [ ] Assessment screen for applicants
-- [ ] Enquiry follow-up screen and officer assignment
-- [ ] Admissions funnel report
+- [x] Public admission application form, with a tracking link
+- [x] Document uploads on an application
+- [x] Offer letters
+- [x] Assessment screen for applicants
+- [x] Enquiry follow-up screen and officer assignment
+- [x] Admissions funnel report
 
 ## Batch 3: fees and accounts
 - [ ] Screen for late-fee rules

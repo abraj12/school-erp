@@ -135,6 +135,8 @@ model Application {
   student          Student?          @relation(fields: [studentId], references: [id], onDelete: Restrict)
   decisionBy       String?           @map("decision_by") @db.Uuid
   decisionReason   String?           @map("decision_reason")
+  /// SHA-256 of the token in a parent's tracking link. Only set on applications sent in from the website.
+  trackingTokenHash String?          @unique @map("tracking_token_hash")
   createdAt        DateTime          @default(now()) @map("created_at") @db.Timestamptz(3)
   updatedAt        DateTime          @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(3)
   createdBy        String?           @map("created_by") @db.Uuid

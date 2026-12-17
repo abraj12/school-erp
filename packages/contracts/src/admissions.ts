@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import type { AttachedFileView } from './files.js';
 import { genders, guardianRelations } from './students.js';
 
 const name = z.string().trim().min(1).max(100);
@@ -69,6 +70,42 @@ export const createApplicationSchema = z.object({
   applicant: applicantSchema,
   guardians: z.array(applicantGuardianSchema).min(1).max(4),
 });
+export const publicApplicationSchema = z.object({
+  admissionCycleId: z.uuid(),
+  classId: z.uuid(),
+  applicant: applicantSchema,
+  guardian: applicantGuardianSchema,
+  /** Hidden from people. Anything that fills it in is a bot. */
+  company: z.string().max(500).optional(),
+});
+export const trackApplicationSchema = z.object({ token: z.string().min(20).max(200) });
+export interface AdmissionOptions {
+  cycles: { id: string; name: string; closesOn: string; classes: { id: string; name: string }[] }[];
+}
+export interface ApplicationReceipt {
+  applicationNo: string;
+  token: string;
+}
+export interface ApplicationProgress {
+  applicationNo: string;
+  child: string;
+  className: string;
+  /** Deliberately coarse: an offer, a waiting list and a refusal all read as DECIDED. */
+  progress: 'RECEIVED' | 'IN_REVIEW' | 'DECIDED' | 'ADMITTED' | 'CLOSED';
+}
+export const applicationFileSchema = z.object({ fileId: z.uuid() });
+export const recordAssessmentSchema = z.object({ score: z.number().min(0).max(9999).nullable(), remarks: text.nullable() }).partial();
+export const assignEnquirySchema = z.object({ assignedTo: z.uuid().nullable() });
+export interface FunnelView {
+  enquiries: number;
+  applications: number;
+  underReview: number;
+  offered: number;
+  accepted: number;
+  registered: number;
+  closed: number;
+  seats: number;
+}
 export const applicationTransitionSchema = z.object({
   to: z.enum(['SUBMITTED', 'UNDER_REVIEW', 'TEST_SCHEDULED', 'WAITLISTED', 'OFFERED', 'ACCEPTED', 'REJECTED', 'WITHDRAWN']),
   reason: text.optional(),
@@ -112,7 +149,8 @@ export interface EnquiryListItem {
 export interface EnquiryView extends EnquiryListItem {
   contactEmail: string | null;
   lostReason: string | null;
-  followups: { id: string; dueOn: string; note: string }[];
+  assignedTo: { id: string; name: string } | null;
+  followups: { id: string; dueOn: string; note: string; done: boolean }[];
 }
 export interface AdmissionCycleView {
   id: string;
@@ -137,7 +175,7 @@ export interface ApplicationView extends ApplicationListItem {
   offerExpiresOn: string | null;
   decisionReason: string | null;
   studentId: string | null;
-  documents: { documentTypeId: string; name: string; required: boolean; verification: 'PENDING' | 'VERIFIED' | 'REJECTED' }[];
+  documents: { documentTypeId: string; name: string; required: boolean; verification: 'PENDING' | 'VERIFIED' | 'REJECTED'; file: AttachedFileView | null }[];
   assessments: { id: string; kind: 'TEST' | 'INTERVIEW'; scheduledAt: string; score: number | null; remarks: string | null }[];
   guardianMatches: { index: number; guardianId: string; name: string }[];
 }

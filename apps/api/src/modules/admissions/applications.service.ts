@@ -1,5 +1,8 @@
-import { Inject, Injectable } from '@nestjs/common';
+import { Inject, Injectable, StreamableFile, type OnModuleInit } from '@nestjs/common';
+import { createHash, randomBytes } from 'node:crypto';
+import PDFDocument from 'pdfkit';
 import type {
+  AdmissionOptions, ApplicationProgress, ApplicationReceipt, FunnelView, publicApplicationSchema, recordAssessmentSchema,
   AdmissionCycleView, ApplicationListItem, ApplicationStatus, ApplicationView, DocumentTypeView,
   applicationQuerySchema, applicationTransitionSchema, createApplicationSchema, createAssessmentSchema,
   createCycleSchema, createDocumentTypeSchema, registerApplicationSchema, seatsSchema, verifyDocumentSchema,
@@ -13,7 +16,18 @@ import { DB } from '../../common/tokens.js';
 import { Prisma } from '../../generated/prisma/client.js';
 import { audit } from '../audit/index.js';
 import { day, istDate } from '../calendar/working-days.js';
+import { FilesService } from '../files/application/files.service.js';
 import { nextNumber } from '../platform/application/numbering.js';
+
+const FILE_OWNER = 'application_document';
+const hashToken = (token: string) => createHash('sha256').update(token).digest('hex');
+const PROGRESS: Record<ApplicationStatus, ApplicationProgress['progress']> = {
+  DRAFT: 'RECEIVED', SUBMITTED: 'RECEIVED',
+  UNDER_REVIEW: 'IN_REVIEW', TEST_SCHEDULED: 'IN_REVIEW',
+  WAITLISTED: 'DECIDED', OFFERED: 'DECIDED', REJECTED: 'DECIDED', EXPIRED: 'DECIDED',
+  ACCEPTED: 'ADMITTED', REGISTERED: 'ADMITTED',
+  WITHDRAWN: 'CLOSED',
+};
 
 type In<S extends z.ZodType> = z.output<S>;
 type Applicant = ApplicationView['applicant'];
@@ -41,11 +55,124 @@ const splitName = (full: string) => {
 };
 
 @Injectable()
-export class ApplicationsService {
+export class ApplicationsService implements OnModuleInit {
   constructor(
     @Inject(DB) private readonly db: Db,
     @Inject(CLOCK) private readonly clock: Clock,
+    private readonly files: FilesService,
   ) {}
+
+  onModuleInit() {
+    this.files.registerOwner(FILE_OWNER, (_id, auth) => Promise.resolve(auth.permissions.has('applications.read')));
+  }
+
+  /** What the public form may offer: cycles open today, and only the classes they have seats for. */
+  async publicOptions(): Promise<AdmissionOptions> {
+    const now = new Date(this.today());
+    const rows = await this.db.admissionCycle.findMany({
+      where: { opensOn: { lte: now }, closesOn: { gte: now } },
+      orderBy: { closesOn: 'asc' },
+      include: { seats: { where: { seats: { gt: 0 } }, include: { class: true }, orderBy: { class: { level: 'asc' } } } },
+    });
+    return {
+      cycles: rows.filter((c) => c.seats.length).map((c) => ({ id: c.id, name: c.name, closesOn: day(c.closesOn), classes: c.seats.map((s) => ({ id: s.class.id, name: s.class.name })) })),
+    };
+  }
+
+  async applyOnline(input: In<typeof publicApplicationSchema>, actor: Actor): Promise<ApplicationReceipt> {
+    const token = randomBytes(32).toString('base64url');
+    // A bot is told it succeeded, and nothing is kept.
+    if (input.company) return { applicationNo: 'APP-RECEIVED', token };
+    return this.db.$transaction(async (tx) => {
+      const cycle = await tx.admissionCycle.findUnique({ where: { id: input.admissionCycleId } });
+      if (!cycle) throw errors.notFound();
+      if (this.today() < day(cycle.opensOn) || this.today() > day(cycle.closesOn)) throw errors.rule('CYCLE_CLOSED', `${cycle.name} accepts applications from ${day(cycle.opensOn)} to ${day(cycle.closesOn)}.`);
+      if (!(await tx.admissionSeat.count({ where: { admissionCycleId: cycle.id, classId: input.classId, seats: { gt: 0 } } }))) {
+        throw errors.rule('CLASS_NOT_OFFERED', 'The school is not taking applications for that class at the moment.');
+      }
+      const created = await this.insert(tx, { admissionCycleId: input.admissionCycleId, classId: input.classId, applicant: input.applicant, guardians: [input.guardian] }, null, actor);
+      await tx.application.update({ where: { id: created.id }, data: { status: 'SUBMITTED', trackingTokenHash: hashToken(token) } });
+      return { applicationNo: created.applicationNo, token };
+    });
+  }
+
+  async track(token: string): Promise<ApplicationProgress> {
+    const a = await this.db.application.findUnique({ where: { trackingTokenHash: hashToken(token) }, include: { class: true } });
+    if (!a) throw errors.notFound();
+    return { applicationNo: a.applicationNo, child: (a.applicant as unknown as Applicant).firstName, className: a.class.name, progress: PROGRESS[this.statusOf(a)] };
+  }
+
+  async attachDocument(id: string, typeId: string, fileId: string, actor: Actor) {
+    return this.db.$transaction(async (tx) => {
+      const a = await this.lock(tx, id);
+      if (a.status === 'REGISTERED') throw errors.rule('ALREADY_REGISTERED', 'This applicant is already a student.');
+      if (!(await tx.documentType.count({ where: { id: typeId, appliesTo: 'STUDENT' } }))) throw errors.notFound();
+      const doc = await tx.applicationDocument.upsert({
+        where: { applicationId_documentTypeId: { applicationId: id, documentTypeId: typeId } },
+        create: { applicationId: id, documentTypeId: typeId, createdBy: actor.userId },
+        update: { verification: 'PENDING', updatedBy: actor.userId },
+        select: { id: true },
+      });
+      await this.files.attach(tx, fileId, { type: FILE_OWNER, id: doc.id, classification: 'CONFIDENTIAL' }, actor);
+      await tx.applicationDocument.update({ where: { id: doc.id }, data: { fileId } });
+      await audit(tx, actor, { action: 'application.document_attached', entityType: 'application', entityId: id, after: { documentTypeId: typeId } });
+      return { fileId };
+    });
+  }
+
+  async recordAssessment(id: string, assessmentId: string, input: In<typeof recordAssessmentSchema>, actor: Actor) {
+    return this.db.$transaction(async (tx) => {
+      const data = JSON.parse(JSON.stringify(input)) as { score?: number | null; remarks?: string | null };
+      const r = await tx.applicationAssessment.updateMany({ where: { id: assessmentId, applicationId: id }, data: { ...data, updatedBy: actor.userId } });
+      if (r.count === 0) throw errors.notFound();
+      await audit(tx, actor, { action: 'application.assessment_recorded', entityType: 'application', entityId: id, after: { assessmentId } });
+      return { id: assessmentId };
+    });
+  }
+
+  async offerLetter(id: string): Promise<StreamableFile> {
+    const a = await this.db.application.findUnique({ where: { id }, include: { class: true, admissionCycle: { include: { academicYear: true } } } });
+    if (!a) throw errors.notFound();
+    const status = this.statusOf(a);
+    if (status !== 'OFFERED' && status !== 'ACCEPTED') throw errors.rule('NO_OFFER', 'There is no offer letter for this application, because it has no offer that is still valid.');
+    const school = await this.db.schoolProfile.findFirst({ select: { name: true } });
+    const applicant = a.applicant as unknown as Applicant;
+    const guardian = (a.guardians as unknown as ApplicantGuardian[])[0];
+    const name = (p: { firstName: string; lastName?: string | undefined }) => [p.firstName, p.lastName].filter(Boolean).join(' ');
+    const date = (d: string) => new Intl.DateTimeFormat('en-IN', { dateStyle: 'long', timeZone: 'UTC' }).format(new Date(d));
+    const doc = new PDFDocument({ size: 'A4', margin: 64 });
+    const chunks: Buffer[] = [];
+    doc.on('data', (x: Buffer) => chunks.push(x));
+    const done = new Promise<Buffer>((resolve, reject) => {
+      doc.on('end', () => resolve(Buffer.concat(chunks)));
+      doc.on('error', reject);
+    });
+    doc.font('Helvetica-Bold').fontSize(16).text(school?.name ?? 'School', { align: 'center' }).moveDown(2);
+    doc.fontSize(13).text('Offer of admission').moveDown();
+    doc.font('Helvetica').fontSize(11).text(`Date: ${date(this.today())}`).text(`Application number: ${a.applicationNo}`).moveDown();
+    doc.text(`Dear ${guardian ? name(guardian) : 'Parent or guardian'},`).moveDown();
+    doc.text(`We are pleased to offer ${name(applicant)} a place in Class ${a.class.name} for the academic year ${a.admissionCycle.academicYear.name}.`).moveDown();
+    if (status === 'OFFERED' && a.offerExpiresOn) doc.text(`This offer is valid until ${date(day(a.offerExpiresOn))}. Please let the school office know your decision by that date.`).moveDown();
+    doc.text('Admission is completed once the required documents have been verified and the admission formalities are finished.').moveDown(3);
+    doc.text('Admissions office').text(school?.name ?? '');
+    doc.end();
+    return new StreamableFile(await done, { type: 'application/pdf', disposition: 'attachment; filename="offer-letter.pdf"' });
+  }
+
+  async funnel(cycleId: string): Promise<FunnelView> {
+    const cycle = await this.db.admissionCycle.findUnique({ where: { id: cycleId }, include: { seats: true } });
+    if (!cycle) throw errors.notFound();
+    const apps = await this.db.application.findMany({ where: { admissionCycleId: cycleId }, select: { status: true, offerExpiresOn: true } });
+    const count = (...statuses: ApplicationStatus[]) => apps.filter((a) => statuses.includes(this.statusOf(a))).length;
+    return {
+      enquiries: await this.db.enquiry.count({ where: { academicYearId: cycle.academicYearId } }),
+      applications: apps.length,
+      underReview: count('SUBMITTED', 'UNDER_REVIEW', 'TEST_SCHEDULED', 'WAITLISTED'),
+      offered: count('OFFERED'), accepted: count('ACCEPTED'), registered: count('REGISTERED'),
+      closed: count('REJECTED', 'WITHDRAWN', 'EXPIRED'),
+      seats: cycle.seats.reduce((s, x) => s + x.seats, 0),
+    };
+  }
 
   private today() {
     return istDate(this.clock.now());
@@ -147,13 +274,13 @@ export class ApplicationsService {
   async get(id: string, auth: AuthContext): Promise<ApplicationView> {
     const a = await this.db.application.findUnique({
       where: { id },
-      include: { class: true, documents: true, assessments: { orderBy: { scheduledAt: 'asc' } } },
+      include: { class: true, documents: { include: { file: true } }, assessments: { orderBy: { scheduledAt: 'asc' } } },
     });
     if (!a) throw errors.notFound();
     const applicant = a.applicant as unknown as Applicant;
     const guardians = a.guardians as unknown as ApplicantGuardian[];
     const types = await this.db.documentType.findMany({ where: { appliesTo: 'STUDENT' }, orderBy: { name: 'asc' } });
-    const state = new Map(a.documents.map((d) => [d.documentTypeId, d.verification]));
+    const state = new Map(a.documents.map((d) => [d.documentTypeId, d]));
     const matches: ApplicationView['guardianMatches'] = [];
     if (a.status !== 'REGISTERED' && auth.permissions.has('guardians.read')) {
       for (const [index, g] of guardians.entries()) {
@@ -166,7 +293,7 @@ export class ApplicationsService {
       className: a.class.name, status: this.statusOf(a), admissionCycleId: a.admissionCycleId, classId: a.classId,
       applicant, guardians, offerExpiresOn: a.offerExpiresOn ? day(a.offerExpiresOn) : null,
       decisionReason: a.decisionReason, studentId: a.studentId,
-      documents: types.map((t) => ({ documentTypeId: t.id, name: t.name, required: t.required, verification: state.get(t.id) ?? 'PENDING' })),
+      documents: types.map((t) => ({ documentTypeId: t.id, name: t.name, required: t.required, verification: state.get(t.id)?.verification ?? 'PENDING', file: ((f) => (f ? { id: f.id, name: f.originalName, scan: f.scanStatus } : null))(state.get(t.id)?.file) })),
       assessments: a.assessments.map((x) => ({ id: x.id, kind: x.kind, scheduledAt: x.scheduledAt.toISOString(), score: x.score === null ? null : Number(x.score), remarks: x.remarks })),
       guardianMatches: matches,
     };
@@ -263,6 +390,9 @@ export class ApplicationsService {
       const a = await this.lock(tx, id);
       if (a.status === 'REGISTERED') throw errors.rule('ALREADY_REGISTERED', 'This applicant is already a student.');
       if (!(await tx.documentType.count({ where: { id: typeId, appliesTo: 'STUDENT' } }))) throw errors.notFound();
+      if (verification === 'VERIFIED' && (await tx.applicationDocument.count({ where: { applicationId: id, documentTypeId: typeId, file: { scanStatus: { not: 'CLEAN' } } } }))) {
+        throw errors.rule('FILE_NOT_READY', 'The uploaded scan has not passed its virus check, so this document cannot be verified yet.');
+      }
       await tx.applicationDocument.upsert({
         where: { applicationId_documentTypeId: { applicationId: id, documentTypeId: typeId } },
         create: { applicationId: id, documentTypeId: typeId, verification, createdBy: actor.userId },
