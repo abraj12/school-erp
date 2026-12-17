@@ -334,7 +334,8 @@
     "g_OTHER": "Other",
     "g_UNDISCLOSED": "Not recorded",
     "contactLocked": "This person signs in with this mobile number or email address, so they cannot be changed here.",
-    "editGuardianHelp": "A change to the name or contact details applies to all of this guardian’s children at the school."
+    "editGuardianHelp": "A change to the name or contact details applies to all of this guardian’s children at the school.",
+    "phoneLocked": "This person has been invited to the parent portal, so their mobile number cannot be changed here. You can still correct the email address, then invite them again."
   },
   "staff": {
     "title": "Staff",

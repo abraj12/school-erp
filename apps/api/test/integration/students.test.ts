@@ -344,7 +344,7 @@ describe('editing details', () => {
   test("a guardian's name, contact details and relation can be corrected", async () => {
     const res = await edit({ firstName: 'Sudesh', phone: '+919876511111', email: 'sudesh@example.test', relation: 'LEGAL_GUARDIAN', pickupAllowed: true });
     expect(res.status).toBe(200);
-    expect(await guardian()).toMatchObject({ firstName: 'Sudesh', lastName: 'Rao', phone: '+919876511111', email: 'sudesh@example.test', relation: 'LEGAL_GUARDIAN', pickupAllowed: true, isPrimary: true, contactLocked: false });
+    expect(await guardian()).toMatchObject({ firstName: 'Sudesh', lastName: 'Rao', phone: '+919876511111', email: 'sudesh@example.test', relation: 'LEGAL_GUARDIAN', pickupAllowed: true, isPrimary: true, emailLocked: false, phoneLocked: false });
   });
 
   test('contact details can be cleared', async () => {
@@ -407,7 +407,7 @@ describe('editing details', () => {
 
     test('their name and relation still can, and resending unchanged contact details is fine', async () => {
       expect((await edit({ firstName: 'Sudesh', relation: 'OTHER', phone: '+919876500000', email: 'suresh@example.test' })).status).toBe(200);
-      expect(await guardian()).toMatchObject({ firstName: 'Sudesh', relation: 'OTHER', contactLocked: true });
+      expect(await guardian()).toMatchObject({ firstName: 'Sudesh', relation: 'OTHER', emailLocked: true, phoneLocked: true });
     });
   });
 
@@ -432,6 +432,45 @@ describe('editing details', () => {
       expect(user).toMatchObject({ loginIdentifier: 'right@example.test', status: 'INVITED' });
       expect(await t.db.authToken.count({ where: { userId: user.id, purpose: 'INVITE', consumedAt: null } })).toBe(1);
     });
+  });
+
+  describe('while an invitation is waiting to be accepted', () => {
+    beforeEach(async () => {
+      expect((await invite()).status).toBe(200);
+    });
+
+    test.each([{ phone: '+919999999999' }, { phone: null }])('the mobile number cannot be changed (%p), because it will become a way to sign in', async (body) => {
+      const res = await edit(body);
+      expect(res.status).toBe(422);
+      expect(res.body.error.code).toBe('GUARDIAN_HAS_ACCOUNT');
+      expect((await person()).primaryPhone).toBe('+919876500000');
+    });
+
+    test('only the mobile number is shown as locked', async () => {
+      expect(await guardian()).toMatchObject({ emailLocked: false, phoneLocked: true });
+    });
+
+    test('an email correction that races the parent accepting is refused', async () => {
+      const user = await t.db.user.findUniqueOrThrow({ where: { loginIdentifier: 'suresh@example.test' } });
+      let editing!: Promise<{ status: number }>;
+      await t.db.$transaction(async (tx) => {
+        // What accepting does: consume the link, then activate the account.
+        await tx.authToken.updateMany({ where: { userId: user.id }, data: { consumedAt: new Date() } });
+        await tx.user.update({ where: { id: user.id }, data: { status: 'ACTIVE', passwordHash: 'set-by-the-parent' } });
+        editing = edit({ email: 'attacker@example.test' }).then((res) => res);
+        await new Promise((r) => setTimeout(r, 3000));
+      }, { timeout: 20_000 });
+      expect((await editing).status).toBe(422);
+      expect((await person()).email).toBe('suresh@example.test');
+      expect((await t.db.user.findUniqueOrThrow({ where: { id: user.id } })).loginIdentifier).toBe('suresh@example.test');
+    }, 60_000);
+  });
+
+  test("a mobile number that somebody else signs in with cannot be given to a guardian", async () => {
+    await t.db.person.updateMany({ where: { user: { loginIdentifier: 'teacher@school.test' } }, data: { primaryPhone: '+919822222222' } });
+    const res = await edit({ phone: '+919822222222' });
+    expect(res.status).toBe(409);
+    expect((await person()).primaryPhone).toBe('+919876500000');
   });
 
   test('an address that another account signs in with is refused', async () => {

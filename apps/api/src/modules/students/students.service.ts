@@ -36,17 +36,18 @@ const listItem = (s: { id: string; admissionNo: string; status: StudentStatus; p
   status: s.status,
 });
 /**
- * Password resets are sent to a person's email and OTP sign-in matches their mobile number, so once
- * somebody has an account, changing either would hand the account to whoever made the change. The one
- * exception is a parent invitation that was never accepted, usually because the address was mistyped.
+ * Password resets are sent to a person's email and OTP sign-in matches their mobile number, so changing
+ * either on somebody with an account would hand the account to whoever made the change. The one exception
+ * is the email on a parent invitation that was never accepted, usually because it was mistyped: correcting
+ * it revokes the link that was sent. The mobile number is locked from the moment the account exists.
  */
-const contactLocked = (p: {
+const contactLocks = (p: {
   employee: { id: string } | null;
   user: { status: string; passwordHash: string | null; roles: { role: { key: string } }[] } | null;
 }) => {
-  if (p.employee) return true;
-  if (!p.user) return false;
-  return !(p.user.status === 'INVITED' && !p.user.passwordHash && p.user.roles.every((r) => r.role.key === 'PARENT'));
+  const phoneLocked = !!p.employee || !!p.user;
+  const unacceptedParent = !!p.user && p.user.status === 'INVITED' && !p.user.passwordHash && p.user.roles.every((r) => r.role.key === 'PARENT');
+  return { phoneLocked, emailLocked: phoneLocked && (!!p.employee || !unacceptedParent) };
 };
 const personData = (input: In<typeof updateStudentSchema>) => ({
   ...(input.firstName !== undefined ? { firstName: input.firstName } : {}),
@@ -137,7 +138,7 @@ export class StudentsService {
       portalAccess: l.portalAccess,
       pickupAllowed: l.pickupAllowed,
       isFeePayer: l.isFeePayer,
-      contactLocked: contactLocked(l.guardian.person),
+      ...contactLocks(l.guardian.person),
     }));
     const siblings = links.length
       ? await this.db.student.findMany({
@@ -301,6 +302,10 @@ export class StudentsService {
         const { personId } = found.guardian;
         // Held so that an invitation cannot create an account for this person between our checks and our write.
         await tx.$executeRaw`SELECT 1 FROM persons WHERE id = ${personId}::uuid FOR UPDATE`;
+        // Accepting an invitation locks the token and then the account. Taking both in the same order means
+        // an acceptance in flight finishes first and is seen below, or waits and finds its link revoked.
+        await tx.$executeRaw`SELECT 1 FROM auth_tokens t JOIN users u ON u.id = t.user_id WHERE u.person_id = ${personId}::uuid ORDER BY t.id FOR UPDATE OF t`;
+        await tx.$executeRaw`SELECT 1 FROM users WHERE person_id = ${personId}::uuid FOR UPDATE`;
         const person = await tx.person.findUniqueOrThrow({
           where: { id: personId },
           include: { employee: { select: { id: true } }, user: { include: { roles: { include: { role: true } } } } },
@@ -310,8 +315,12 @@ export class StudentsService {
         const phoneChanged = input.phone !== undefined && input.phone !== person.primaryPhone;
         const user = person.user;
         if (emailChanged || phoneChanged) {
-          if (contactLocked(person)) {
+          const locks = contactLocks(person);
+          if ((emailChanged && locks.emailLocked) || (phoneChanged && locks.phoneLocked)) {
             throw errors.rule('GUARDIAN_HAS_ACCOUNT', 'This person signs in with these contact details, so their email and mobile number cannot be changed here.');
+          }
+          if (phoneChanged && input.phone && (await tx.user.count({ where: { personId: { not: personId }, person: { primaryPhone: input.phone } } }))) {
+            throw errors.conflict('USER_EXISTS', 'Another account already signs in with this mobile number. Check that this is the right guardian record.');
           }
           if (user && emailChanged) {
             if (!input.email) throw errors.rule('GUARDIAN_HAS_ACCOUNT', 'This person has been invited to the parent portal. Enter their correct email address.');

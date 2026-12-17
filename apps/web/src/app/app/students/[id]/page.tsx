@@ -391,9 +391,9 @@ export default function StudentPage() {
                   <option key={r} value={r}>{t(r)}</option>
                 ))}
               </Select>
-              <Field label={t('phone')} name="phone" type="tel" placeholder="+919876543210" defaultValue={editing.phone ?? ''} disabled={editing.contactLocked} />
-              <Field label={t('email')} name="email" type="email" defaultValue={editing.email ?? ''} disabled={editing.contactLocked} />
-              {editing.contactLocked && <p className="text-sm text-ink-soft">{t('contactLocked')}</p>}
+              <Field label={t('phone')} name="phone" type="tel" placeholder="+919876543210" defaultValue={editing.phone ?? ''} disabled={editing.phoneLocked} />
+              <Field label={t('email')} name="email" type="email" defaultValue={editing.email ?? ''} disabled={editing.emailLocked} />
+              {editing.phoneLocked && <p className="text-sm text-ink-soft">{t(editing.emailLocked ? 'contactLocked' : 'phoneLocked')}</p>}
               {(['isPrimary', 'pickupAllowed', 'isFeePayer'] as const).map((k) => (
                 <label key={k} className="flex items-center gap-2 text-sm">
                   <input type="checkbox" name={k} defaultChecked={editing[k]} className="size-5 accent-board" />

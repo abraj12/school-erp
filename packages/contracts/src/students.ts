@@ -94,8 +94,9 @@ export interface StudentGuardianView {
   portalAccess: boolean;
   pickupAllowed: boolean;
   isFeePayer: boolean;
-  /** They have an account, so their email and mobile number are sign-in details and cannot be edited by staff. */
-  contactLocked: boolean;
+  /** Set when the field is, or will become, a way to sign in to their account, so staff cannot edit it. */
+  emailLocked: boolean;
+  phoneLocked: boolean;
 }
 export interface StudentView extends StudentListItem {
   admittedOn: string;
