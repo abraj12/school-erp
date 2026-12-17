@@ -2,6 +2,8 @@ import { defineConfig } from '@playwright/test';
 
 export default defineConfig({
   testDir: 'e2e',
+  // In CI, failures are also written as annotations on the run.
+  reporter: process.env.CI ? [['github'], ['list']] : 'list',
   fullyParallel: false,
   workers: 1,
   timeout: 90_000,
