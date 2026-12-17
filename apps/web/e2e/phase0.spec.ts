@@ -1,6 +1,7 @@
 import { AxeBuilder } from '@axe-core/playwright';
 import { expect, test, type Browser, type BrowserContext, type Page } from '@playwright/test';
 import { generate } from 'otplib';
+import writeExcelFile from 'write-excel-file/node';
 
 test.describe.configure({ mode: 'serial' });
 
@@ -1716,4 +1717,62 @@ test('a card reader is added, and its secret is shown once', async () => {
   expect(await page.content()).not.toContain(secret);
   const forged = await page.request.post('/api/v1/ingest/device-events', { data: { deviceId: '00000000-0000-7000-8000-000000000000', timestamp: 0, eventId: 'forged-event', cardNo: 'x', occurredAt: new Date().toISOString(), signature: 'a'.repeat(64) } });
   expect(forged.status()).toBeGreaterThanOrEqual(400);
+});
+
+// Bringing a school's existing records in.
+
+const xlsx = async (rows: (string | Date)[][]) => ({
+  name: 'school-records.xlsx',
+  mimeType: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+  buffer: await writeExcelFile(rows.map((r) => r.map((value) => (value instanceof Date ? { value, type: Date, format: 'dd/mm/yyyy' } : value)))).toBuffer(),
+});
+
+test('students are imported from an Excel file, after the mistakes in it are fixed', async () => {
+  await nav(page, 'Import data');
+  await page.getByLabel('Academic year').selectOption({ label: 'This year' });
+  const [template] = await Promise.all([page.waitForEvent('download'), page.getByRole('link', { name: 'Download template' }).click()]);
+  expect(template.suggestedFilename()).toBe('students-template.xlsx');
+
+  const headings = ['Admission number', 'First name', 'Last name', 'Date of birth', 'Admission date', 'Class', 'Section', 'Guardian 1 name', 'Guardian 1 relation', 'Guardian 1 phone'];
+  const ishaan = ['OLD-0412', 'Ishaan', 'Deshmukh', new Date('2014-06-14'), '01/04/2024', 'VII', 'C', 'Sunil Deshmukh', 'Father', '98220 55501'];
+  const tara = ['OLD-0413', 'Tara', 'Deshmukh', '02/11/2015', '01/04/2024', 'VII', 'Z', 'Sunil Deshmukh', 'Father', '98220 55501'];
+  const file = page.getByTestId('students-file');
+  await file.setInputFiles(await xlsx([headings, ishaan, tara]));
+  await expect(page.getByRole('heading', { name: '1 problem to fix. Nothing has been saved.' })).toBeVisible();
+  await expect(row(page, /3.*Section.*There is no section VII Z/)).toBeVisible();
+  await expect(page.getByRole('button', { name: /^Import \d/ })).toHaveCount(0);
+  await axe(page);
+
+  await file.setInputFiles(await xlsx([headings, ishaan, tara.map((v, i) => (i === 6 ? 'C' : v))]));
+  await expect(page.getByText('The file is fine. 2 students will be added.')).toBeVisible();
+  await page.getByRole('button', { name: 'Import 2 students' }).click();
+  await expect(page.getByText('2 students imported.')).toBeVisible();
+
+  await file.setInputFiles(await xlsx([headings, ishaan]));
+  await expect(page.getByText('There is nobody new in this file. 1 is already in the system', { exact: false })).toBeVisible();
+
+  await nav(page, 'Students');
+  await page.getByRole('link', { name: 'Ishaan Deshmukh' }).click();
+  await expect(page.getByText('OLD-0412').first()).toBeVisible();
+  await expect(page.getByRole('row', { name: /This year/ })).toContainText('VII C');
+  await expect(page.getByRole('row', { name: /Sunil Deshmukh/ })).toContainText('+919822055501');
+  await expect(page.getByRole('link', { name: 'Tara Deshmukh' })).toBeVisible();
+});
+
+test('staff are imported from an Excel file', async () => {
+  await nav(page, 'Import data');
+  await page.getByLabel('What are you importing?').selectOption('staff');
+  const file = page.getByTestId('staff-file');
+  await file.setInputFiles(await xlsx([['First name', 'Department'], ['Ramesh', 'Mathematics']]));
+  await expect(page.getByRole('alert').filter({ hasText: 'The file is missing these columns: Staff code' })).toBeVisible();
+
+  await file.setInputFiles(await xlsx([
+    ['Staff code', 'First name', 'Last name', 'Department', 'Designation', 'Category', 'Employment', 'Joining date'],
+    ['T-07', 'Ramesh', 'Joshi', 'Mathematics', 'PGT Mathematics', 'Teaching', 'Permanent', '01/06/2019'],
+  ]));
+  await page.getByRole('button', { name: 'Import 1 person' }).click();
+  await expect(page.getByText('1 person imported.')).toBeVisible();
+  await axe(page);
+  await nav(page, 'Staff');
+  await expect(row(page, /T-07.*Ramesh Joshi.*PGT Mathematics/)).toBeVisible();
 });

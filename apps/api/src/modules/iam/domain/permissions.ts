@@ -18,6 +18,7 @@ export const PERMISSIONS = {
   'files.upload': 'Upload files',
   'storage.read': 'See storage usage',
   'timetables.read': 'See bell schedules and timetables',
+  'data.import': 'Import students and staff in bulk from a spreadsheet',
   'attendance_devices.manage': 'Add card and fingerprint readers and see their events',
   'ai.use': 'Ask for AI-drafted summaries and approve or reject them',
   'conversations.review': 'Read a parent and teacher conversation, with a recorded reason, and hide messages',

@@ -41,7 +41,7 @@ Where the project stands against [30. Production Readiness Checklist](30-product
 | Item | State |
 |---|---|
 | Mobile app for Android and iPhone | Not written. The server side for it exists |
-| Data import from the school's current records | Not built |
+| Data import from the school's current records | Students, guardians and staff: built (Import data screen), not yet tried with the school's real files. Opening fee balances: not built |
 | Load testing against the targets in doc 30 | Not done |
 | Independent penetration test | Not done; needs an outside firm |
 | Rollback rehearsal for a release | Not done; needs the servers |

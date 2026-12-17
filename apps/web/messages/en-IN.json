@@ -83,7 +83,8 @@
     "onlineLearning": "Online learning",
     "website": "Website and photos",
     "more": "Labs, reviews and reports",
-    "insights": "Insights and devices"
+    "insights": "Insights and devices",
+    "dataImport": "Import data"
   },
   "home": {
     "greeting": "Hello, {name}",
@@ -2120,5 +2121,37 @@
     "person": "Person",
     "card": "Card",
     "unknownCard": "Unknown card"
+  },
+  "dataImport": {
+    "title": "Import data",
+    "help": "Bring students and staff in from a spreadsheet. The file is checked first, and nothing is saved until you press Import. No messages are sent and no logins are created.",
+    "what": "What are you importing?",
+    "students": "Students",
+    "staff": "Staff",
+    "year": "Academic year",
+    "noYear": "Add an academic year, its classes and its sections under Academics first.",
+    "studentsTitle": "Students and their guardians",
+    "staffTitle": "Staff",
+    "step1": "Download the template and open it in Excel.",
+    "studentsStep2": "One student per row. Admission number, first name and admission date are needed; the rest can be left empty. Classes and sections must already exist under Academics. Write dates like 14/06/2014. Brothers and sisters are linked when their guardian has the same name and phone number.",
+    "staffStep2": "One person per row. Departments must already exist under Staff. Category is Teaching, Non-teaching or Support. Employment is Permanent, Probation, Contract or Part time. Write dates like 01/06/2019.",
+    "step3": "Choose the file here. You will see any problems, row by row, before anything is saved.",
+    "template": "Download template",
+    "choose": "Choose Excel file",
+    "working": "Working through the file…",
+    "unreadable": "This file could not be read. It needs to be an Excel workbook ending in .xlsx.",
+    "missingColumns": "The file is missing these columns: {columns}. Check the headings in the first row against the template.",
+    "noRows": "The file has headings and no rows underneath them.",
+    "problems": "{count, plural, one {# problem to fix. Nothing has been saved.} other {# problems to fix. Nothing has been saved.}}",
+    "row": "Row in Excel",
+    "column": "Column",
+    "problem": "What to fix",
+    "alreadyHere": "{count, plural, one {# is already in the system and will be left as it is.} other {# are already in the system and will be left as they are.}}",
+    "studentsReady": "{count, plural, =0 {There is nobody new in this file.} one {The file is fine. # student will be added.} other {The file is fine. # students will be added.}}",
+    "staffReady": "{count, plural, =0 {There is nobody new in this file.} one {The file is fine. # person will be added.} other {The file is fine. # people will be added.}}",
+    "studentsImport": "{count, plural, one {Import # student} other {Import # students}}",
+    "staffImport": "{count, plural, one {Import # person} other {Import # people}}",
+    "studentsDone": "{count, plural, =0 {Nobody new to add.} one {# student imported.} other {# students imported.}}",
+    "staffDone": "{count, plural, =0 {Nobody new to add.} one {# person imported.} other {# people imported.}}"
   }
 }

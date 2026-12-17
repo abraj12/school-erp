@@ -21,6 +21,7 @@
     "react": "~19.3.1",
     "react-dom": "~19.3.1",
     "react-hook-form": "^7.93.0",
+    "read-excel-file": "^9.3.29",
     "zod": "4.6.7"
   },
   "devDependencies": {
@@ -35,6 +36,7 @@
     "otplib": "^13.6.0",
     "tailwindcss": "~4.3.5",
     "testcontainers": "^12.2.3",
-    "typescript": "6.0.3"
+    "typescript": "6.0.3",
+    "write-excel-file": "^4.1.17"
   }
 }

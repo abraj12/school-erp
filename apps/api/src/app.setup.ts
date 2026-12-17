@@ -1,6 +1,7 @@
 import { RequestMethod, type INestApplication } from '@nestjs/common';
 import { API_PREFIX } from '@erp/contracts';
 import cookieParser from 'cookie-parser';
+import { json } from 'express';
 import type { NextFunction, Response } from 'express';
 import helmet from 'helmet';
 import { randomUUID } from 'node:crypto';
@@ -21,6 +22,10 @@ export function configureApp(app: INestApplication): void {
   });
   app.use(helmet());
   app.use(cookieParser());
+  // A school's spreadsheet is far larger than the 100 KB every other request is held to.
+  // Wrapped: Nest skips registering its own body parser for every route if it finds a middleware named jsonParser.
+  const largeJson = json({ limit: '10mb' });
+  app.use(`/${API_PREFIX}/imports`, (req: AppRequest, res: Response, next: NextFunction) => largeJson(req, res, next));
   app.setGlobalPrefix(API_PREFIX, {
     exclude: [
       { path: 'health/live', method: RequestMethod.GET },

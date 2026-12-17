@@ -101,7 +101,7 @@ Notes:
 
 | Module | Works (backend + screens, tested) | Still missing |
 |---|---|---|
-| M001 Student Management | Register, search, allocate, section change, status lifecycle, profile with class history and attendance | Photo, documents, house, category, roll numbers, import/export, merge, edit screen, exit-clearance checks |
+| M001 Student Management | Register, search, allocate, section change, status lifecycle, profile with class history and attendance | Photo, documents, house, category, roll numbers, export, merge, edit screen, exit-clearance checks |
 | M002 Admission Management | Cycles, seats with concurrency-safe offers, applications, review and approval split by role, required-document checklist, registration with consent | Public application form and tracking link, document uploads, admission-fee payment (Phase 2), offer letters, assessment screen (API exists), funnel report |
 | M003 Parent Management | Guardians on the student profile, siblings, portal invitation by email | Guardian list and edit |
 | M004 Academic Year Management | Create, lifecycle, single active year, closed years read-only, promotion lists with Principal approval and retryable execution, year changeover | Clone, close checklist |
@@ -193,6 +193,14 @@ Phases 0-3 are listed per module in the table above. From Phase 4 on, gaps are l
 - Readers mark staff present and log gate taps. No check-out times, late detection, or student attendance from taps.
 - AI: the gateway, review queue and monthly cap exist. **No provider is connected and the feature is off** (OD-07). No screen for drafts yet.
 - Attendance patterns are fixed rules (5 days in a row, 3+ absences on one weekday). Fee forecast is the median of past months.
+
+## Data import
+
+Students (with up to two guardians each) and staff can be imported from .xlsx at `/app/admin/import` (`data.import`, School Administrator only). The file is checked first and goes in as one transaction or not at all; admission numbers and staff codes are the keys, so a re-upload skips existing people. No messages are sent and no logins, portal access or pickup permission are created. Not covered: fee balances, attendance history, marks, roll numbers, .xls or .csv files. Tested by `data-import.test.ts` and two end-to-end tests; **not yet tried with a file from the school's real records**.
+
+## Known issues
+
+- Gallery photo upload fails for any photo over about 75 KB: the API's default 100 KB request limit applies to `POST /albums/:id/photos` (confirmed 17 Dec 2026, returns 413).
 
 ## Database migrations
 
