@@ -67,12 +67,12 @@ Everything still to be coded, from all phases, in the order it is being done. An
 - [x] Trips scheduled automatically each day (school days only; a bus that is not fit is left out and the manager told; the worker repeats it every ten minutes)
 - [x] Late-start and lost-signal alerts (late after ten minutes, quiet after five; once each, to the manager and the crew; the worker watches every minute)
 - [x] Fleet map for the transport manager (relative plot with no map provider, plus a link per bus to a street map on request)
-- [ ] Hostel room transfers
-- [ ] Hostel outing and leave passes
-- [ ] Hostel deposits
-- [ ] Roll-call deadline alerts
-- [ ] Hostel complaints routed to the warden; inspections
-- [ ] Mess rebates
+- [x] Hostel room transfers (same hostel; the old bed is free from the date of the move; audited)
+- [x] Hostel outing and leave passes (the warden asks and the parent agrees in the portal, or the parent asks; the warden records going and returning; overdue is shown; the roll call says where a child on leave is expected)
+- [x] Hostel deposits (held and posted to the books as money owed back; refunded after check-out with the Principal's approval, less a stated deduction recorded as damage recovered)
+- [x] Roll-call deadline alerts (07:30, 18:30 and 21:30 are built-in deadlines, not yet a setting; sent once a day to the wardens and the Principal)
+- [x] Hostel complaints routed to the warden; inspections
+- [x] Mess rebates (the Principal agrees; days away come off a pro-rated meal charge; cannot reach into a month already billed)
 
 ## Batch 8: engagement, insights and admin
 - [ ] Achievements form

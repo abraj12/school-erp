@@ -477,6 +477,7 @@ model HostelInspection {
   safety      Int
   maintenance Int
   notes       String?
+  /// The person who walked through.
   inspectorId String   @map("inspector_id") @db.Uuid
   createdAt   DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
   updatedAt   DateTime @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(3)

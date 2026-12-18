@@ -17,6 +17,8 @@ export interface FormSpec {
   title: string;
   fields: FieldSpec[];
   path: string;
+  /** For a form whose address depends on what was chosen in it. */
+  pathOf?: (v: Values) => string;
   method?: 'POST' | 'PUT' | 'PATCH';
   body: (v: Values) => unknown;
   submit?: string;
@@ -61,7 +63,7 @@ export function useForms() {
               e.preventDefault();
               const form = new FormData(e.currentTarget);
               const values: Values = Object.fromEntries(spec.fields.map((f) => [f.name, String(form.get(f.name) ?? '')]));
-              save.mutate({ path: spec.path, method: spec.method ?? 'POST', body: spec.body(values) });
+              save.mutate({ path: spec.pathOf ? spec.pathOf(values) : spec.path, method: spec.method ?? 'POST', body: spec.body(values) });
             }}
           >
             {spec.fields.map((f) =>

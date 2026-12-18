@@ -17,7 +17,7 @@ import { Approvals } from '../finance/approvals.js';
 import { post } from '../finance/ledger.js';
 import { Authenticated, RequirePermission } from '../iam/http/decorators.js';
 import { NotificationsService } from '../notifications/notifications.service.js';
-import { fullName, isUniqueViolation, list, myEmployee, peopleWith } from '../operations/shared.js';
+import { fullName, isUniqueViolation, list, peopleWith } from '../operations/shared.js';
 import { emit } from '../platform/events/outbox.js';
 
 type In<S extends z.ZodType> = z.output<S>;
@@ -357,9 +357,8 @@ export class Hostels implements OnModuleInit {
   async inspect(hostelId: string, input: In<typeof hostelInspectionSchema>, auth: AuthContext) {
     const hostel = await this.db.hostel.findFirst({ where: { id: hostelId, ...this.scope(auth) } });
     if (!hostel) throw errors.notFound();
-    const me = await myEmployee(this.db, auth.personId);
     const row = await this.db.hostelInspection.create({
-      data: { hostelId, inspectedOn: new Date(input.date), area: input.area, cleanliness: input.cleanliness, safety: input.safety, maintenance: input.maintenance, notes: input.notes ?? null, inspectorId: me.id, createdBy: auth.userId },
+      data: { hostelId, inspectedOn: new Date(input.date), area: input.area, cleanliness: input.cleanliness, safety: input.safety, maintenance: input.maintenance, notes: input.notes ?? null, inspectorId: auth.personId, createdBy: auth.userId },
       select: { id: true },
     });
     if (Math.min(input.cleanliness, input.safety, input.maintenance) <= 2) {
@@ -376,8 +375,8 @@ export class Hostels implements OnModuleInit {
   async inspections(hostelId: string, auth: AuthContext): Promise<HostelInspectionView[]> {
     await this.assertHostel(this.db, hostelId, auth);
     const rows = await this.db.hostelInspection.findMany({ where: { hostelId }, orderBy: [{ inspectedOn: 'desc' }, { id: 'desc' }], take: 100 });
-    const staff = await this.db.employee.findMany({ where: { id: { in: [...new Set(rows.map((r) => r.inspectorId))] } }, include: { person: true } });
-    const names = new Map(staff.map((e) => [e.id, fullName(e.person)]));
+    const people = await this.db.person.findMany({ where: { id: { in: [...new Set(rows.map((r) => r.inspectorId))] } } });
+    const names = new Map(people.map((p) => [p.id, fullName(p)]));
     return rows.map((r) => ({
       id: r.id, date: r.inspectedOn.toISOString().slice(0, 10), area: r.area, cleanliness: r.cleanliness, safety: r.safety, maintenance: r.maintenance, notes: r.notes,
       inspector: names.get(r.inspectorId) ?? '', needsAttention: Math.min(r.cleanliness, r.safety, r.maintenance) <= 2,

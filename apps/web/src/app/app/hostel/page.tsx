@@ -4,6 +4,7 @@ import { rollCallMarks } from '@erp/contracts';
 import { useQuery } from '@tanstack/react-query';
 import { useTranslations } from 'next-intl';
 import { useState } from 'react';
+import { Deposits, HostelComplaints, Inspections, Leaves } from '@/components/hostel-extras';
 import { opts, useForms } from '@/components/ops';
 import { TablePanel } from '@/components/table';
 import { Button, FormError, LoadError, Loading, PageTitle, Panel, Select } from '@/components/ui';
@@ -48,7 +49,7 @@ function RollCall({ hostelId }: { hostelId: string }) {
           <ul className="divide-y divide-line">
             {call.residents.map((r) => (
               <li key={r.admissionId} className="flex flex-wrap items-center justify-between gap-2 py-2 text-sm">
-                <span className="font-semibold">{r.student}</span>
+                <span className="font-semibold">{r.student}{r.expected && <span className="ml-2 font-normal text-ink-soft">{t('expected', { where: t(`expected_${r.expected}`) })}</span>}</span>
                 <select aria-label={t('whereIs', { name: r.student })} className="min-h-10 rounded-control border border-[#8495a6] bg-paper px-2" value={marks[r.admissionId] ?? ''} onChange={(e) => setMarks({ ...marks, [r.admissionId]: e.target.value })}>
                   <option value="">{t('notMarked')}</option>
                   {rollCallMarks.map((m) => <option key={m} value={m}>{t(m)}</option>)}
@@ -103,6 +104,11 @@ function House({ hostel, f, options }: { hostel: HostelView; f: Forms; options: 
               body: (v) => ({ bedId: v.bed, from: v.from }),
             })}>{t('giveBed')}</Button>}
             {r.status === 'APPROVED' && <Button variant="secondary" onClick={() => f.act(`/hostel-admissions/${r.id}/check-in`)}>{t('checkIn')}</Button>}
+            {r.status === 'ACTIVE' && free.length > 0 && <Button variant="secondary" aria-label={t('moveNamed', { name: r.student })} onClick={() => f.show({
+              title: t('moveTitle', { name: r.student }), path: `/hostel-admissions/${r.id}/transfer`,
+              fields: [{ name: 'bed', label: t('newBed'), options: free.map((b) => ({ value: b.id, label: b.label })) }, { name: 'from', label: t('fromDate'), type: 'date', value: today() }],
+              body: (v) => ({ bedId: v.bed, from: v.from }),
+            })}>{t('moveBed')}</Button>}
             {r.status === 'ACTIVE' && <Button variant="secondary" onClick={() => f.act(`/hostel-admissions/${r.id}/check-out`)}>{t('checkOut')}</Button>}
             {r.status === 'ACTIVE' && <Button variant="secondary" onClick={() => setVisitorsOf(r)}>{t('whoMayVisit')}</Button>}
           </span>,
@@ -117,6 +123,9 @@ function House({ hostel, f, options }: { hostel: HostelView; f: Forms; options: 
         />
       )}
       {hostel.residents > 0 && <RollCall key={hostel.id} hostelId={hostel.id} />}
+      <Leaves hostelId={hostel.id} f={f} residents={residents.data.items} />
+      <Deposits hostelId={hostel.id} f={f} residents={residents.data.items} />
+      <Inspections hostelId={hostel.id} f={f} />
     </>
   );
 }
@@ -164,6 +173,7 @@ export default function HostelPage() {
           </Select></div>
         )}
         {operate && hostel && options.data && <House key={hostel.id} hostel={hostel} f={f} options={options.data} />}
+        {operate && hostel && <HostelComplaints f={f} />}
       </div>
       {f.ui}
     </>

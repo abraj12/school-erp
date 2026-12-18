@@ -4,6 +4,7 @@ import { mealKinds } from '@erp/contracts';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useTranslations } from 'next-intl';
 import { useState } from 'react';
+import { Rebates } from '@/components/mess-rebates';
 import { opts, paiseOf, useForms } from '@/components/ops';
 import { TablePanel } from '@/components/table';
 import { Button, FormError, LoadError, Loading, PageTitle, Panel, Select } from '@/components/ui';
@@ -115,6 +116,7 @@ export default function MessPage() {
           })}>{t('addTillItem')}</Button></div>
         </div>
       )}
+      <div className="mt-6"><Rebates f={f} students={students.data.items} /></div>
       {f.ui}
     </>
   );

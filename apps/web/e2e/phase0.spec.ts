@@ -1866,6 +1866,69 @@ test('a child moves into the hostel only after the Principal and the parent have
   await axe(page);
 });
 
+test('hostel leave needs the parent, deposits are held, beds move, inspections are recorded and a rebate waits for the Principal', async ({ browser }) => {
+  const local = (minutes: number) => new Date(Date.now() + minutes * 60_000 + 330 * 60_000).toISOString().slice(0, 16);
+  await nav(page, 'Hostel');
+  await page.getByRole('button', { name: 'Ask for a leave' }).click();
+  await dialog(page).getByLabel('Child').selectOption({ label: 'Divya' });
+  await dialog(page).getByLabel('From').fill(local(-30));
+  await dialog(page).getByLabel('Until').fill(local(240));
+  await dialog(page).getByLabel('Where to').fill('Market');
+  await dialog(page).getByLabel('Reason').fill('Buying stationery');
+  await save(page);
+  await expect(row(page, /Divya.*Market.*Waiting for the parent/)).toBeVisible();
+
+  const home = await signedIn(browser, 'ramesh@example.test');
+  try {
+    await home.tab.getByRole('button', { name: /^Agree to the leave from/ }).click();
+    await expect(home.tab.getByText('Agreed').first()).toBeVisible();
+    await axe(home.tab);
+  } finally {
+    await home.context.close();
+  }
+  await page.reload();
+  await row(page, /Divya.*Market.*Agreed/).getByRole('button', { name: 'Mark Divya as gone out' }).click();
+  await expect(row(page, /Divya.*Market.*Out/)).toBeVisible();
+  await row(page, /Divya.*Market/).getByRole('button', { name: 'Mark Divya as back' }).click();
+  await expect(row(page, /Divya.*Market.*Back/)).toBeVisible();
+
+  await page.getByRole('button', { name: 'Take a deposit' }).click();
+  await dialog(page).getByLabel('Child').selectOption({ label: 'Divya' });
+  await dialog(page).getByLabel('Amount (rupees)').fill('5000');
+  await save(page);
+  await expect(row(page, /Divya.*₹5,000.00.*Held/)).toBeVisible();
+  await row(page, /Divya.*₹5,000.00/).getByRole('button', { name: 'Give back the deposit of Divya' }).click();
+  await save(page);
+  await expect(dialog(page).getByText('A deposit is refunded once the child has left the hostel.')).toBeVisible();
+  await dialog(page).getByRole('button', { name: 'Cancel' }).click();
+
+  await page.getByRole('button', { name: 'Record an inspection' }).click();
+  await dialog(page).getByLabel('Area inspected').fill('Block B, first floor');
+  await dialog(page).getByLabel('Upkeep (1 to 5)').fill('2');
+  await save(page);
+  await expect(row(page, /Block B, first floor.*Needs attention/)).toBeVisible();
+
+  await page.getByRole('button', { name: 'Add a bed' }).click();
+  await dialog(page).getByLabel('Room').fill('B-205');
+  await dialog(page).getByLabel('Bed number').fill('1');
+  await save(page);
+  await page.getByRole('button', { name: 'Move Divya to another bed' }).click();
+  await dialog(page).getByLabel('New bed').selectOption({ label: 'B-205 / 1' });
+  await save(page);
+  await expect(row(page, /Divya.*Living here.*B-205 \/ 1/)).toBeVisible();
+  await axe(page);
+
+  await nav(page, 'Transport');
+  await expect(page.getByText('No bus is running right now.')).toBeVisible();
+
+  await nav(page, 'Mess and canteen');
+  await page.getByRole('button', { name: 'Add a rebate' }).click();
+  await dialog(page).getByLabel('Child').selectOption({ label: (await dialog(page).getByLabel('Child').locator('option', { hasText: 'Divya' }).innerText()).trim() });
+  await dialog(page).getByLabel('Reason').fill('Home leave');
+  await save(page);
+  await expect(row(page, /Divya.*Home leave.*Waiting for the Principal/)).toBeVisible();
+});
+
 test('the canteen till takes a cash sale', async () => {
   await nav(page, 'Mess and canteen');
   await page.getByRole('button', { name: 'Add a mess or canteen' }).click();

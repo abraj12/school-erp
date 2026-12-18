@@ -1,11 +1,47 @@
 'use client';
-import type { ChildBus, ChildHostel, ChildMenuItem, Page } from '@erp/contracts';
+import type { ChildBus, ChildHostel, ChildMenuItem, HostelLeaveView, Page } from '@erp/contracts';
 import { useQuery } from '@tanstack/react-query';
 import { useTranslations } from 'next-intl';
 import { useForms } from '@/components/ops';
 import { Button, Panel } from '@/components/ui';
 import { api } from '@/lib/api';
-import { dateTime } from '@/lib/learning';
+import { dateTime, inIndia } from '@/lib/learning';
+
+type Forms = ReturnType<typeof useForms>;
+
+/** A child's outings and home leave: the parent agrees to what the warden asks for, or asks for one themselves. */
+function ChildLeaves({ admissionId, studentId, f }: { admissionId: string; studentId: string; f: Forms }) {
+  const t = useTranslations('hostelcare');
+  const q = useQuery({ queryKey: ['child-hostel-leaves', studentId], queryFn: () => api<Page<HostelLeaveView>>(`/me/children/${studentId}/hostel-leaves`) });
+  return (
+    <>
+      <h3 className="mt-5 text-sm font-semibold">{t('leaves')}</h3>
+      {q.data && q.data.items.length === 0 && <p className="mt-1 text-sm text-ink-soft">{t('noLeaves')}</p>}
+      <ul className="mt-1 divide-y divide-line text-sm">
+        {q.data?.items.map((l) => (
+          <li key={l.id} className="flex flex-wrap items-center justify-between gap-2 py-2">
+            <span>{t(l.kind)}: {dateTime.format(new Date(l.fromAt))} – {dateTime.format(new Date(l.untilAt))}, {l.destination}<span className="ml-2 text-ink-soft">{l.overdue ? t('overdue') : t(`leave_${l.status}`)}</span></span>
+            {l.status === 'REQUESTED' && (
+              <span className="flex gap-2">
+                <Button variant="secondary" aria-label={t('agreeNamed', { when: dateTime.format(new Date(l.fromAt)) })} onClick={() => f.act(`/me/hostel-leaves/${l.id}/decision`, { approve: true })}>{t('agree')}</Button>
+                <Button variant="secondary" aria-label={t('refuseNamed', { when: dateTime.format(new Date(l.fromAt)) })} onClick={() => f.act(`/me/hostel-leaves/${l.id}/decision`, { approve: false })}>{t('refuseLeave')}</Button>
+              </span>
+            )}
+          </li>
+        ))}
+      </ul>
+      <Button variant="secondary" className="mt-2" onClick={() => f.show({
+        title: t('askLeave'), path: `/me/hostel-admissions/${admissionId}/leaves`,
+        fields: [
+          { name: 'kind', label: t('kind'), options: [{ value: 'OUTING', label: t('OUTING') }, { value: 'HOME_LEAVE', label: t('HOME_LEAVE') }] },
+          { name: 'from', label: t('from'), type: 'datetime-local' }, { name: 'until', label: t('until'), type: 'datetime-local' },
+          { name: 'where', label: t('destination') }, { name: 'why', label: t('reason') },
+        ],
+        body: (v) => ({ kind: v.kind, fromAt: inIndia(v.from!), untilAt: inIndia(v.until!), destination: v.where, reason: v.why }),
+      })}>{t('askLeave')}</Button>
+    </>
+  );
+}
 
 /** Each panel appears only if it has something to say: most families use neither the hostel nor the bus. */
 export function Residential({ studentId }: { studentId: string }) {
@@ -35,6 +71,7 @@ export function Residential({ studentId }: { studentId: string }) {
             </div>
           )}
           {h.consent && <p className="mt-2 text-sm text-ink-soft">{t('youConsented')}</p>}
+          {h.status === 'ACTIVE' && <ChildLeaves admissionId={h.id} studentId={studentId} f={f} />}
           {(h.status === 'APPROVED' || h.status === 'ACTIVE') && (
             <>
               <h3 className="mt-5 text-sm font-semibold">{t('whoMayVisit')}</h3>
