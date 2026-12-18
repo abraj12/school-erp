@@ -1,5 +1,6 @@
 import { Inject, Injectable, Logger } from '@nestjs/common';
 import type { contactCodeSchema } from '@erp/contracts';
+import * as argon2 from 'argon2';
 import { randomInt } from 'node:crypto';
 import type { z } from 'zod';
 import { CLOCK, type Clock } from '../../../common/clock.js';
@@ -11,6 +12,7 @@ import { DB } from '../../../common/tokens.js';
 import { audit } from '../../audit/index.js';
 import { MESSENGER, type Messenger } from '../infra/messenger.js';
 import { RateLimiter } from '../infra/rate-limiter.js';
+import { SessionsService } from './sessions.service.js';
 
 type Change = z.output<typeof contactCodeSchema>;
 const WINDOW_MIN = 15;
@@ -27,10 +29,16 @@ export class ContactService {
     @Inject(MESSENGER) private readonly messenger: Messenger,
     private readonly crypto: FieldCrypto,
     private readonly limiter: RateLimiter,
+    private readonly sessions: SessionsService,
   ) {}
 
   private normal(c: Change) {
     return c.kind === 'EMAIL' ? c.value.trim().toLowerCase() : c.value;
+  }
+
+  /** Challenges are kept per person, so one parent's request can never cancel or answer another's. */
+  private key(personId: string, value: string) {
+    return `${personId}:${value}`;
   }
 
   private mac(personId: string, value: string, code: string) {
@@ -55,8 +63,8 @@ export class ContactService {
     const code = String(randomInt(0, 1_000_000)).padStart(6, '0');
     const purpose = change.kind === 'EMAIL' ? 'VERIFY_EMAIL' : 'VERIFY_PHONE';
     await this.db.$transaction([
-      this.db.otpChallenge.updateMany({ where: { destination: value, purpose, consumedAt: null }, data: { consumedAt: this.clock.now() } }),
-      this.db.otpChallenge.create({ data: { destination: value, purpose, codeHash: this.mac(auth.personId, value, code), expiresAt: new Date(this.clock.now().getTime() + 5 * 60_000) } }),
+      this.db.otpChallenge.updateMany({ where: { destination: this.key(auth.personId, value), purpose, consumedAt: null }, data: { consumedAt: this.clock.now() } }),
+      this.db.otpChallenge.create({ data: { destination: this.key(auth.personId, value), purpose, codeHash: this.mac(auth.personId, value, code), expiresAt: new Date(this.clock.now().getTime() + 5 * 60_000) } }),
     ]);
     try {
       await this.messenger.send({
@@ -69,16 +77,23 @@ export class ContactService {
     return { sent: true };
   }
 
-  async verify(auth: AuthContext, change: Change & { code: string }, actor: Actor): Promise<{ changed: true }> {
+  async verify(auth: AuthContext, change: Change & { code: string; currentPassword: string }, actor: Actor): Promise<{ changed: true }> {
     await this.assertAllowed(auth.personId);
+    // Changing the email or number changes how this account can be reached and signed in to, so the password is asked for again.
+    await this.limiter.hit(`contact-verify:${auth.personId}`, 10, WINDOW_MIN);
+    const account = await this.db.user.findUnique({ where: { personId: auth.personId }, select: { id: true, passwordHash: true } });
+    if (!account?.passwordHash || !(await argon2.verify(account.passwordHash, change.currentPassword))) {
+      throw errors.rule('PASSWORD_WRONG', 'That password is not right.');
+    }
     const value = this.normal(change);
     const purpose = change.kind === 'EMAIL' ? 'VERIFY_EMAIL' : 'VERIFY_PHONE';
     const bad = () => errors.rule('CODE_INVALID', 'That code is not right, or it has expired. Ask for a new one.');
-    const challenge = await this.db.otpChallenge.findFirst({ where: { destination: value, purpose, consumedAt: null, expiresAt: { gt: this.clock.now() } } });
+    const challenge = await this.db.otpChallenge.findFirst({ where: { destination: this.key(auth.personId, value), purpose, consumedAt: null, expiresAt: { gt: this.clock.now() } } });
     if (!challenge) throw bad();
     const counted = await this.db.otpChallenge.updateMany({ where: { id: challenge.id, consumedAt: null, attempts: { lt: 5 } }, data: { attempts: { increment: 1 } } });
     if (counted.count === 0 || !safeEqual(challenge.codeHash, this.mac(auth.personId, value, change.code))) throw bad();
-    const oldEmail = await this.db.$transaction(async (tx) => {
+    const before = await this.db.person.findUniqueOrThrow({ where: { id: auth.personId }, select: { email: true, primaryPhone: true } });
+    await this.db.$transaction(async (tx) => {
       const used = await tx.otpChallenge.updateMany({ where: { id: challenge.id, consumedAt: null }, data: { consumedAt: this.clock.now() } });
       if (used.count === 0) throw bad();
       const person = await tx.person.findUniqueOrThrow({ where: { id: auth.personId }, include: { user: true } });
@@ -97,14 +112,22 @@ export class ContactService {
       }
       // What changed is recorded, not the values: they are personal details.
       await audit(tx, actor, { action: 'person.contact_changed', entityType: 'person', entityId: person.id, after: { kind: change.kind } });
-      return change.kind === 'EMAIL' ? person.email : null;
+      // Anything that could be used from the old details stops working, and every other device is signed out.
+      await tx.authToken.updateMany({ where: { userId: account.id, consumedAt: null }, data: { consumedAt: this.clock.now() } });
+      await this.sessions.revokeAll(tx, account.id, 'CONTACT_CHANGED', auth.sessionId);
     });
-    if (oldEmail && oldEmail.toLowerCase() !== value) {
-      await this.messenger.send({
-        channel: 'EMAIL', to: oldEmail, subject: 'Your school email address was changed',
-        text: 'The email address for your school account was changed. If this was not you, contact the school office straight away.',
-      }).catch((e: unknown) => new Logger('ContactService').error(`Notice to the old address was not sent: ${e instanceof Error ? e.message : String(e)}`));
-    }
+    // Both the old and the current contacts are told, so a change nobody asked for is noticed.
+    const what = change.kind === 'EMAIL' ? 'email address' : 'mobile number';
+    const notice = `The ${what} for your school account was changed. If this was not you, contact the school office straight away.`;
+    const told = new Set<string>();
+    const tell = async (channel: 'EMAIL' | 'SMS', to: string | null) => {
+      if (!to || to.toLowerCase() === value.toLowerCase() || told.has(`${channel}:${to}`)) return;
+      told.add(`${channel}:${to}`);
+      await this.messenger.send({ channel, to, subject: 'Your school contact details were changed', text: notice })
+        .catch((e: unknown) => new Logger('ContactService').error(`Notice of a contact change was not sent: ${e instanceof Error ? e.message : String(e)}`));
+    };
+    await tell('EMAIL', before.email);
+    await tell('SMS', before.primaryPhone);
     return { changed: true };
   }
 }

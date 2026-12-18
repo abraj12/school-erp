@@ -1902,6 +1902,7 @@ test('a meeting day is set, a teacher publishes times, a parent books one, and t
     await dialog(p).getByRole('button', { name: 'Send code' }).click();
     await expect(dialog(p)).toContainText('+919812300002');
     await dialog(p).getByLabel('Code you received').fill('000000');
+    await dialog(p).getByLabel('Your password').fill(password);
     await dialog(p).getByRole('button', { name: 'Confirm change' }).click();
     await expect(dialog(p).getByRole('alert')).toContainText('not right');
     let code = '';

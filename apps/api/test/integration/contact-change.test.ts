@@ -20,7 +20,7 @@ beforeEach(async () => {
 });
 
 const ask = (c: Client, kind: 'EMAIL' | 'PHONE', value: string) => c.post('/me/contact/code').send({ kind, value });
-const verify = (c: Client, kind: 'EMAIL' | 'PHONE', value: string, code: string) => c.post('/me/contact/verify').send({ kind, value, code });
+const verify = (c: Client, kind: 'EMAIL' | 'PHONE', value: string, code: string, currentPassword: string = PASSWORD) => c.post('/me/contact/verify').send({ kind, value, code, currentPassword });
 const codeSentTo = (to: string) => /\b(\d{6})\b/.exec(t.mail.sent.filter((m) => m.to === to).at(-1)?.text ?? '')?.[1] ?? '';
 const login = (identifier: string) => t.http().post('/api/v1/auth/login').set('Origin', ORIGIN).send({ identifier, password: PASSWORD, client: 'web' });
 
@@ -76,6 +76,38 @@ describe('changing an email address', () => {
     expect((await ask(parent, 'EMAIL', 'try4@example.test')).status).toBe(429);
   });
 
+  test('the password is asked for again, and a wrong one changes nothing', async () => {
+    ok(await ask(parent, 'EMAIL', NEW));
+    const code = codeSentTo(NEW);
+    const res = await verify(parent, 'EMAIL', NEW, code, 'not my password');
+    expect(res.status).toBe(422);
+    expect(res.body.error.code).toBe('PASSWORD_WRONG');
+    expect((await login(OLD)).status).toBe(200);
+    ok(await verify(parent, 'EMAIL', NEW, code));
+  });
+
+  test('every other signed-in device is signed out, and the one used stays in', async () => {
+    const laptop = await signIn(t, OLD);
+    ok(await ask(parent, 'EMAIL', NEW));
+    ok(await verify(parent, 'EMAIL', NEW, codeSentTo(NEW)));
+    expect((await laptop.get('/me')).status).toBe(401);
+    expect((await parent.get('/me')).status).toBe(200);
+  });
+
+  test('a reset link sent before the change no longer works', async () => {
+    const token = (await t.db.authToken.create({ data: { userId: (await t.db.user.findFirstOrThrow({ where: { loginIdentifier: OLD } })).id, purpose: 'PASSWORD_RESET', tokenHash: 'abc', expiresAt: new Date(Date.now() + 3_600_000) } })).id;
+    ok(await ask(parent, 'EMAIL', NEW));
+    ok(await verify(parent, 'EMAIL', NEW, codeSentTo(NEW)));
+    expect((await t.db.authToken.findUniqueOrThrow({ where: { id: token } })).consumedAt).not.toBeNull();
+  });
+
+  test('another parent asking for a code for the same address cannot cancel mine', async () => {
+    ok(await ask(parent, 'EMAIL', NEW));
+    const mine = codeSentTo(NEW);
+    ok(await ask(other, 'EMAIL', NEW));
+    ok(await verify(parent, 'EMAIL', NEW, mine));
+  });
+
   test('a malformed address is refused', async () => {
     expect((await ask(parent, 'EMAIL', 'not-an-email')).status).toBe(400);
   });
@@ -90,6 +122,14 @@ describe('changing a mobile number', () => {
     expect(code).toMatch(/^\d{6}$/);
     ok(await verify(parent, 'PHONE', NEW, code));
     expect((await t.db.person.findFirstOrThrow({ where: { email: OLD } })).primaryPhone).toBe(NEW);
+  });
+
+  test('the old number and the email on file are told about the change', async () => {
+    await t.db.person.updateMany({ where: { email: OLD }, data: { primaryPhone: '+919800000001' } });
+    ok(await ask(parent, 'PHONE', NEW));
+    ok(await verify(parent, 'PHONE', NEW, codeSentTo(NEW)));
+    expect(t.mail.sent.some((m) => m.channel === 'SMS' && m.to === '+919800000001' && m.text.includes('changed'))).toBe(true);
+    expect(t.mail.sent.some((m) => m.channel === 'EMAIL' && m.to === OLD && m.text.includes('changed'))).toBe(true);
   });
 
   test('a number without a country code is refused', async () => {

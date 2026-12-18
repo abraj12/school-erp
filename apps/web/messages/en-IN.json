@@ -2535,7 +2535,7 @@
   },
   "contact": {
     "title": "Your contact details",
-    "help": "A code is sent to the new address or number, so only you can change it.",
+    "help": "A code is sent to the new address or number, and your password is asked for, so only you can change it. You will be signed out on your other devices.",
     "changeEmail": "Change my email address",
     "changePhone": "Change my mobile number",
     "newEmail": "New email address",
@@ -2544,6 +2544,7 @@
     "codeSent": "If that is a valid new contact, a 6-digit code has been sent to {to}. It works for 5 minutes.",
     "code": "Code you received",
     "confirm": "Confirm change",
-    "changed": "Your contact details were updated."
+    "changed": "Your contact details were updated.",
+    "password": "Your password"
   }
 }

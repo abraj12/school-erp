@@ -21,7 +21,7 @@ export function ContactDetails() {
     onSuccess: (_d, v) => setValue(v.value),
   });
   const verify = useMutation({
-    mutationFn: (v: { kind: Kind; value: string; code: string }) => api('/me/contact/verify', { method: 'POST', body: v }),
+    mutationFn: (v: { kind: Kind; value: string; code: string; currentPassword: string }) => api('/me/contact/verify', { method: 'POST', body: v }),
     onSuccess: async () => {
       close();
       setDone(true);
@@ -51,9 +51,10 @@ export function ContactDetails() {
           </form>
         )}
         {kind && waiting && (
-          <form className="flex flex-col gap-4" onSubmit={(e) => { e.preventDefault(); verify.mutate({ kind, value, code: String(new FormData(e.currentTarget).get('code')).trim() }); }}>
+          <form className="flex flex-col gap-4" onSubmit={(e) => { e.preventDefault(); const f = new FormData(e.currentTarget); verify.mutate({ kind, value, code: String(f.get('code')).trim(), currentPassword: String(f.get('currentPassword')) }); }}>
             <p className="text-sm">{t('codeSent', { to: value })}</p>
             <Field label={t('code')} name="code" inputMode="numeric" autoComplete="one-time-code" required />
+            <Field label={t('password')} name="currentPassword" type="password" autoComplete="current-password" required />
             <FormError error={verify.error} />
             <div className="flex justify-end gap-2">
               <Button variant="secondary" onClick={close}>{c('cancel')}</Button>

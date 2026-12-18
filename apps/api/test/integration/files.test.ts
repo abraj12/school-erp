@@ -144,8 +144,8 @@ test.each([
 });
 
 test('uploads need the files.upload permission', async () => {
-  await t.createUser('parent@home.test', ['PARENT']);
-  const parent = await signIn(t, 'parent@home.test');
+  await t.createUser('student@home.test', ['STUDENT']);
+  const parent = await signIn(t, 'student@home.test');
   const res = await parent.post('/files/upload-intents')
     .send({ name: 'a.pdf', mimeType: 'application/pdf', sizeBytes: 10, classification: 'INTERNAL' });
   expect(res.status).toBe(403);
