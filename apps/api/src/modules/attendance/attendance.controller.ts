@@ -1,7 +1,7 @@
 import { Body, Controller, Get, HttpCode, Param, ParseUUIDPipe, Post, Put, Query } from '@nestjs/common';
 import {
   attendanceHistoryQuerySchema, attendanceSectionsQuerySchema, correctRecordSchema, createLeaveRequestSchema,
-  leaveDecisionSchema, openRegisterSchema, saveRecordsSchema,
+  leaveDecisionSchema, lowAttendanceQuerySchema, monthlyQuerySchema, openRegisterSchema, saveRecordsSchema,
 } from '@erp/contracts';
 import type { z } from 'zod';
 import { Auth, CurrentActor, type Actor, type AuthContext } from '../../common/request-context.js';
@@ -85,6 +85,18 @@ export class AttendanceController {
   @Get('me/teaching/today')
   teachingToday(@Auth() ctx: AuthContext) {
     return this.attendance.teachingToday(ctx.personId);
+  }
+
+  @RequirePermission('attendance.read', { scopes })
+  @Get('attendance/monthly')
+  monthly(@Query(new Valid(monthlyQuerySchema)) q: In<typeof monthlyQuerySchema>, @Auth() ctx: AuthContext) {
+    return this.attendance.monthly(q.sectionId, q.month, ctx);
+  }
+
+  @RequirePermission('attendance.read')
+  @Get('attendance/low')
+  async low(@Query(new Valid(lowAttendanceQuerySchema)) q: In<typeof lowAttendanceQuerySchema>) {
+    return { items: await this.attendance.low(q.academicYearId, q.below, q.sectionId), nextCursor: null };
   }
 
   @RequirePermission('attendance.correct')

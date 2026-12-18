@@ -1,6 +1,6 @@
 import { Inject, Injectable } from '@nestjs/common';
 import type {
-  AttendanceBoardRow, AttendanceHistoryView, AttendanceStatus, AttendanceSectionView, LeaveRequestView, RegisterView,
+  AttendanceBoardRow, AttendanceHistoryView, LowAttendanceRow, MonthlyRegisterView, AttendanceStatus, AttendanceSectionView, LeaveRequestView, RegisterView,
   TeachingToday, saveRecordsSchema, correctRecordSchema, createLeaveRequestSchema, leaveDecisionSchema,
 } from '@erp/contracts';
 import type { z } from 'zod';
@@ -220,6 +220,97 @@ export class AttendanceService {
       academicYearId, workingDays, unrecordedDays, counts, days,
       percent: workingDays === 0 ? null : Math.round((attended / workingDays) * 1000) / 10,
     };
+  }
+
+  /** The same percentage as the student's own history: a working day with no register counts against them. */
+  private percentOf(statuses: (AttendanceStatus | null)[], leave: 'ABSENT' | 'PRESENT' | 'EXCLUDED'): { workingDays: number; percent: number | null } {
+    let workingDays = 0;
+    let attended = 0;
+    for (const status of statuses) {
+      if (status === null) {
+        workingDays++;
+        continue;
+      }
+      if (status === 'ON_LEAVE' || status === 'EXCUSED') {
+        if (leave === 'EXCLUDED') continue;
+        if (leave === 'PRESENT') attended++;
+      }
+      workingDays++;
+      if (status === 'PRESENT' || status === 'LATE') attended++;
+      if (status === 'HALF_DAY') attended += 0.5;
+    }
+    return { workingDays, percent: workingDays === 0 ? null : Math.round((attended / workingDays) * 1000) / 10 };
+  }
+
+  /** Students against the working days of one month, from submitted registers. */
+  async monthly(sectionId: string, month: string, auth: AuthContext): Promise<MonthlyRegisterView> {
+    const section = await this.db.section.findFirst({
+      where: { id: sectionId, ...this.sectionScope(auth, 'attendance.read') },
+      include: { class: true, academicYear: { include: { sessionConfig: true } } },
+    });
+    if (!section) throw errors.notFound();
+    const first = `${month}-01`;
+    const next = new Date(Date.UTC(Number(month.slice(0, 4)), Number(month.slice(5)), 1));
+    const last = day(new Date(next.getTime() - 86_400_000));
+    const now = day(today(this.clock));
+    const from = first > day(section.academicYear.startsOn) ? first : day(section.academicYear.startsOn);
+    const to = [last, now, day(section.academicYear.endsOn)].reduce((a, b) => (a < b ? a : b));
+    const dates = from > to ? [] : await workingDates(this.db, { academicYearId: section.academicYearId, stage: section.class.stage, from, to });
+    const leave = section.academicYear.sessionConfig?.leaveTreatment ?? 'EXCLUDED';
+    const enrollments = await this.db.enrollment.findMany({
+      where: { sectionId, status: 'ACTIVE', student: { status: 'ACTIVE' } },
+      include: {
+        student: { include: { person: true } },
+        attendance: { where: { register: { submittedAt: { not: null }, voidedAt: null, date: { gte: new Date(first), lte: new Date(to < first ? first : to) } } }, include: { register: true } },
+      },
+      orderBy: [{ student: { person: { firstName: 'asc' } } }, { id: 'asc' }],
+    });
+    const rows = enrollments.map((e) => {
+      const recorded = new Map(e.attendance.map((r) => [day(r.register.date), r.status]));
+      const days: Record<string, AttendanceStatus | null> = {};
+      for (const d of dates) days[d] = recorded.get(d) ?? null;
+      const statuses = dates.filter((d) => d !== now || days[d] !== null).map((d) => days[d]!);
+      const count = (...of: AttendanceStatus[]) => statuses.filter((x) => x !== null && of.includes(x)).length;
+      return {
+        enrollmentId: e.id, firstName: e.student.person.firstName, lastName: e.student.person.lastName, admissionNo: e.student.admissionNo,
+        days, present: count('PRESENT'), absent: count('ABSENT'), late: count('LATE'), onLeave: count('ON_LEAVE', 'EXCUSED'),
+        percent: this.percentOf(statuses, leave).percent,
+      };
+    });
+    return { sectionId, class: section.class.name, section: section.name, month, dates, rows };
+  }
+
+  /** Students whose attendance so far this year is below the threshold, lowest first. */
+  async low(academicYearId: string, below: number, sectionId?: string): Promise<LowAttendanceRow[]> {
+    const config = await this.db.sessionConfig.findUnique({ where: { academicYearId } });
+    if (!config) throw errors.notFound();
+    const enrollments = await this.db.enrollment.findMany({
+      where: { academicYearId, status: 'ACTIVE', student: { status: 'ACTIVE' }, ...(sectionId ? { sectionId } : {}) },
+      include: {
+        student: { include: { person: true } },
+        section: { include: { class: true } },
+        attendance: { where: { register: { submittedAt: { not: null }, voidedAt: null } }, include: { register: { select: { date: true } } } },
+      },
+    });
+    const year = await this.db.academicYear.findUniqueOrThrow({ where: { id: academicYearId } });
+    const now = day(today(this.clock));
+    const calendars = new Map<string, string[]>();
+    const rows: LowAttendanceRow[] = [];
+    for (const e of enrollments) {
+      const stage = e.section.class.stage;
+      if (!calendars.has(stage)) calendars.set(stage, await workingDates(this.db, { academicYearId, stage, from: day(year.startsOn), to: now }));
+      const recorded = new Map(e.attendance.map((a) => [day(a.register.date), a.status]));
+      const lastDay = e.leftOn ? day(new Date(e.leftOn.getTime() - 86_400_000)) : now;
+      const dates = calendars.get(stage)!.filter((d) => d >= day(e.joinedOn) && d <= lastDay);
+      const statuses = dates.filter((d) => d !== now || recorded.has(d)).map((d) => recorded.get(d) ?? null);
+      const { workingDays, percent } = this.percentOf(statuses, config.leaveTreatment);
+      if (percent === null || percent >= below) continue;
+      rows.push({
+        studentId: e.studentId, firstName: e.student.person.firstName, lastName: e.student.person.lastName, admissionNo: e.student.admissionNo,
+        class: e.section.class.name, section: e.section.name, workingDays, absent: statuses.filter((x) => x === 'ABSENT').length, percent,
+      });
+    }
+    return rows.sort((a, b) => a.percent - b.percent || a.firstName.localeCompare(b.firstName));
   }
 
   async teachingToday(personId: string): Promise<TeachingToday> {

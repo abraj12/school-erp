@@ -5,11 +5,13 @@ import { useQuery } from '@tanstack/react-query';
 import { useTranslations } from 'next-intl';
 import { useState } from 'react';
 import { TablePanel } from '@/components/table';
+import { ModerationDialog, RanksDialog, SeatingDialog } from '@/components/exam-extras';
 import { Button, Dialog, Field, FormError, LoadError, Loading, PageTitle, Panel, Select } from '@/components/ui';
 import { api } from '@/lib/api';
 import { list, useCan, useSend, useYear } from '@/lib/learning';
 
 const NEXT: Partial<Record<ExamStatus, ExamStatus>> = { DRAFT: 'SCHEDULED', SCHEDULED: 'IN_PROGRESS', IN_PROGRESS: 'MARKS_ENTRY', MARKS_ENTRY: 'MODERATION', MODERATION: 'APPROVED' };
+type Extra = { kind: 'moderate' | 'ranks' | 'seating'; exam: ExamView };
 type Open = { kind: 'exam' } | { kind: 'paper'; exam: ExamView } | { kind: 'completion'; exam: ExamView } | { kind: 'classSubject' } | { kind: 'scheme' };
 type MarkStatus = NonNullable<MarkRowView['status']>;
 type Draft = { status: MarkStatus; marks: string };
@@ -109,9 +111,11 @@ function MyPapers() {
 export default function ExamsPage() {
   const t = useTranslations('exams');
   const c = useTranslations('common');
+  const x = useTranslations('examExtras');
   const can = useCan();
   const { years, yearId } = useYear();
   const [open, setOpen] = useState<Open | null>(null);
+  const [extra, setExtra] = useState<Extra | null>(null);
   const act = useSend(() => setOpen(null));
   const on = yearId !== '';
   const exams = useQuery({ queryKey: ['exams', yearId], enabled: on, queryFn: list<ExamView>(`/exams?academicYearId=${yearId}`) });
@@ -162,6 +166,11 @@ export default function ExamsPage() {
                 {e.status === 'DRAFT' && <Button variant="secondary" onClick={() => show({ kind: 'paper', exam: e })}>{t('addPaper')}</Button>}
                 {NEXT[e.status] && <Button variant="secondary" onClick={() => act.mutate({ path: `/exams/${e.id}/transitions`, body: { to: NEXT[e.status] } })}>{t(`to${NEXT[e.status]}`)}</Button>}
                 {e.papers.length > 0 && <Button variant="secondary" onClick={() => show({ kind: 'completion', exam: e })}>{t('progress')}</Button>}
+                {e.papers.length > 0 && e.status !== 'MARKS_ENTRY' && e.status !== 'MODERATION' && e.status !== 'APPROVED' && e.status !== 'PUBLISHED' && e.status !== 'REVOKED' && (
+                  <Button variant="secondary" onClick={() => setExtra({ kind: 'seating', exam: e })}>{x('seating')}</Button>
+                )}
+                {(e.status === 'MODERATION' || e.status === 'APPROVED' || e.status === 'PUBLISHED') && <Button variant="secondary" onClick={() => setExtra({ kind: 'ranks', exam: e })}>{x('ranks')}</Button>}
+                {e.status === 'MODERATION' && can('marks.moderate') && <Button variant="secondary" onClick={() => setExtra({ kind: 'moderate', exam: e })}>{x('moderate')}</Button>}
               </span>
             ),
           ] }))}
@@ -187,6 +196,9 @@ export default function ExamsPage() {
           />
         )}
       </div>
+      {extra?.kind === 'moderate' && <ModerationDialog examId={extra.exam.id} name={extra.exam.name} onClose={() => setExtra(null)} />}
+      {extra?.kind === 'ranks' && <RanksDialog examId={extra.exam.id} name={extra.exam.name} onClose={() => setExtra(null)} />}
+      {extra?.kind === 'seating' && <SeatingDialog examId={extra.exam.id} name={extra.exam.name} canPrint={extra.exam.status !== 'DRAFT'} onClose={() => setExtra(null)} />}
       <Dialog title={open ? titles[open.kind] : ''} open={open !== null} onClose={() => setOpen(null)}>
         {open?.kind === 'completion' ? (
           <>

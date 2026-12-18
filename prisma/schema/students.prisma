@@ -65,6 +65,7 @@ model Student {
 
 model Enrollment {
   marks          Mark[]
+  examSeats      ExamSeat[]
   reportCards    ReportCard[]
   submissions    HomeworkSubmission[]
   promotionItems PromotionItem[]

@@ -295,9 +295,16 @@ test('the office declares a holiday', async () => {
 test('the office sees the submitted register on the board', async () => {
   await page.getByRole('link', { name: 'Attendance', exact: true }).click();
   await page.getByLabel('Date').fill(schoolDay);
-  const row = page.getByRole('row', { name: /VII C/ });
+  const row = page.getByRole('row', { name: /VII C.*Submitted/ });
   await expect(row).toContainText('Submitted');
   await expect(row.getByRole('cell').last()).toHaveText('1');
+
+  // The month at a glance, and who is falling behind.
+  await page.getByLabel('Month').fill(schoolDay.slice(0, 7));
+  const month = page.getByRole('table', { name: /Attendance of VII C/ });
+  await expect(month.getByRole('row', { name: /Divya/ })).toContainText('A');
+  await expect(page.getByRole('row', { name: /Divya.*VII C/ }).last()).toContainText('%');
+  await noSeriousA11yViolations();
 });
 
 test('the absence shows on the student record', async () => {
@@ -936,7 +943,7 @@ test('study material stays hidden until the teacher shows it to parents', async 
   await expect(p.getByRole('link', { name: 'Mathematics: Fractions explained' })).toBeVisible();
 });
 
-test('an exam is scheduled and the teacher enters the marks', async () => {
+test('an exam is scheduled and the teacher enters the marks', async ({ browser }) => {
   await nav(page, 'Calendar');
   await page.getByLabel('Academic year').selectOption({ label: 'This year' });
   await page.getByRole('button', { name: 'Add term' }).click();
@@ -987,7 +994,20 @@ test('an exam is scheduled and the teacher enters the marks', async () => {
   await dialog(page).getByLabel('Maximum marks').fill('80');
   await dialog(page).getByLabel('Marks needed to pass').fill('27');
   await save(page);
-  for (const step of ['Publish date sheet', 'Start exam', 'Open marks entry']) {
+  await exam.getByRole('button', { name: 'Publish date sheet' }).click();
+  await expect(exam.getByRole('button', { name: 'Publish date sheet' })).toHaveCount(0);
+
+  // Seating, and the admit cards that carry it.
+  await exam.getByRole('button', { name: 'Seating' }).click();
+  await dialog(page).getByLabel(/H1, Assembly hall/).check();
+  await dialog(page).getByRole('button', { name: 'Plan seating' }).click();
+  await expect(dialog(page).getByRole('row', { name: /H1.*Divya/ })).toBeVisible();
+  await axe(page);
+  const [admit] = await Promise.all([page.waitForEvent('download'), dialog(page).getByRole('link', { name: 'Download admit cards for this class' }).click()]);
+  expect(await admit.failure()).toBeNull();
+  await dialog(page).getByRole('button', { name: 'Close' }).click();
+
+  for (const step of ['Start exam', 'Open marks entry']) {
     await exam.getByRole('button', { name: step }).click();
     await expect(exam.getByRole('button', { name: step })).toHaveCount(0);
   }
@@ -1002,11 +1022,36 @@ test('an exam is scheduled and the teacher enters the marks', async () => {
   await expect(t.getByRole('status')).toContainText('Marks saved.');
   await axe(t);
 
-  for (const step of ['Close marks entry', 'Approve marks']) {
-    await exam.getByRole('button', { name: step }).click();
-    await expect(exam.getByRole('button', { name: step })).toHaveCount(0);
+  await exam.getByRole('button', { name: 'Close marks entry' }).click();
+  await expect(exam.getByRole('button', { name: 'Close marks entry' })).toHaveCount(0);
+
+  // Moderation: look over the marks and record why one was checked.
+  // The administrator cannot change marks; the examination coordinator can.
+  await expect(exam.getByRole('button', { name: 'Review marks' })).toHaveCount(0);
+  const coordinator = await staffMember(browser, 'esha@school.test', 'Esha', 'Examination Coordinator');
+  try {
+    const c = coordinator.tab;
+    await nav(c, 'Exams');
+    await row(c, /Final exam/).getByRole('button', { name: 'Review marks' }).click();
+    await expect(dialog(c).getByRole('row', { name: /Divya.*60\/80/ })).toBeVisible();
+    await dialog(c).getByRole('button', { name: 'Change marks for Divya' }).click();
+    await dialog(c).getByLabel('Why is it being changed?').fill('Re-added the script; no change.');
+    await save(c);
+    await expect(dialog(c).getByText('Re-added the script; no change.')).toBeVisible();
+    await dialog(c).getByRole('button', { name: 'Close' }).click();
+  } finally {
+    await coordinator.context.close();
   }
+
+  await nav(page, 'Exams');
+  await exam.getByRole('button', { name: 'Approve marks' }).click();
+  await expect(exam.getByRole('button', { name: 'Approve marks' })).toHaveCount(0);
   await expect(exam).toContainText('Approved');
+
+  await exam.getByRole('button', { name: 'Rank list' }).click();
+  await dialog(page).getByLabel('Class').selectOption({ label: 'VII' });
+  await expect(dialog(page).getByRole('row', { name: /1.*Divya.*60\/80.*75%/ })).toBeVisible();
+  await dialog(page).getByRole('button', { name: 'Close' }).click();
 });
 
 test('a report card is calculated, approved and published, and only then seen at home', async () => {

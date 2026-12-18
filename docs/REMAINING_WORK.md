@@ -34,12 +34,12 @@ Everything still to be coded, from all phases, in the order it is being done. An
 ## Batch 4: academics
 - [x] File attachments on homework
 - [x] File uploads for study material
-- [ ] Marks moderation screen
-- [ ] Exam seating and admit cards
-- [ ] Rank lists
+- [x] Marks moderation screen
+- [x] Exam seating and admit cards
+- [x] Rank lists
 - [x] Attachments on circulars and announcements
 - [x] Edit an event; per-class audience on screen
-- [ ] Monthly attendance register and low-attendance report
+- [x] Monthly attendance register and low-attendance report
 
 ## Batch 5: parents, students and communication
 - [ ] Student sign-in

@@ -158,6 +158,48 @@ export interface MarkRowView {
   marks: number | null;
   revision: number | null;
 }
+export const paperFilterQuery = z.object({ paperId: z.uuid().optional() });
+export const rankQuery = z.object({ classId: z.uuid() });
+export const seatingSchema = z.object({
+  roomIds: z.array(z.uuid()).min(1).max(60).refine((r) => new Set(r).size === r.length, 'A room is listed twice.'),
+});
+export const admitCardQuery = z.object({ classId: z.uuid(), sectionId: z.uuid().optional() });
+export interface SeatView {
+  roomId: string;
+  room: string;
+  seatNo: number;
+  enrollmentId: string;
+  firstName: string;
+  lastName: string | null;
+  admissionNo: string;
+  class: string;
+  section: string;
+}
+export interface ModerationRow {
+  id: string;
+  paperId: string;
+  subject: string;
+  class: string;
+  section: string;
+  firstName: string;
+  lastName: string | null;
+  admissionNo: string;
+  status: 'PRESENT' | 'ABSENT' | 'EXEMPT' | 'MALPRACTICE';
+  marks: number | null;
+  maxMarks: number;
+  note: string | null;
+}
+export interface RankRow {
+  rank: number;
+  enrollmentId: string;
+  firstName: string;
+  lastName: string | null;
+  admissionNo: string;
+  section: string;
+  total: number;
+  maxTotal: number;
+  percent: number;
+}
 export interface MarksPaperView {
   paperId: string;
   exam: string;

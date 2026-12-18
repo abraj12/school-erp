@@ -4,6 +4,7 @@ import { attendanceStatuses } from '@erp/contracts';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useTranslations } from 'next-intl';
 import { useState } from 'react';
+import { LowAttendance, MonthlyRegister } from '@/components/attendance-reports';
 import { TablePanel } from '@/components/table';
 import { Button, Dialog, Field, FormError, LoadError, Loading, PageTitle, Panel, Select } from '@/components/ui';
 import { api } from '@/lib/api';
@@ -191,6 +192,8 @@ export default function AttendancePage() {
         </Panel>
       )}
       {schoolWide && <Board date={date} />}
+      <MonthlyRegister date={date} />
+      {schoolWide && <LowAttendance />}
     </>
   );
 }

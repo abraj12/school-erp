@@ -258,10 +258,33 @@ model Exam {
   updatedBy      String?      @map("updated_by") @db.Uuid
 
   papers ExamPaper[]
+  seats  ExamSeat[]
 
   @@index([academicYearId])
   @@index([termId])
   @@map("exams")
+}
+
+/// Where a student sits for an exam: one seat per student, one student per seat.
+model ExamSeat {
+  id           String     @id @default(dbgenerated("uuidv7()")) @db.Uuid
+  examId       String     @map("exam_id") @db.Uuid
+  exam         Exam       @relation(fields: [examId], references: [id], onDelete: Cascade)
+  enrollmentId String     @map("enrollment_id") @db.Uuid
+  enrollment   Enrollment @relation(fields: [enrollmentId], references: [id], onDelete: Restrict)
+  roomId       String     @map("room_id") @db.Uuid
+  room         Room       @relation(fields: [roomId], references: [id], onDelete: Restrict)
+  seatNo       Int        @map("seat_no")
+  createdAt    DateTime   @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt    DateTime   @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(3)
+  createdBy    String?    @map("created_by") @db.Uuid
+  updatedBy    String?    @map("updated_by") @db.Uuid
+
+  @@unique([examId, enrollmentId])
+  @@unique([examId, roomId, seatNo])
+  @@index([roomId])
+  @@index([enrollmentId])
+  @@map("exam_seats")
 }
 
 model ExamPaper {

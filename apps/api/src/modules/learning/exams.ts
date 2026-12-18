@@ -1,8 +1,8 @@
 import { Body, Controller, Get, HttpCode, Inject, Injectable, Param, ParseUUIDPipe, Post, Put, Query } from '@nestjs/common';
 import {
   classSubjectSchema, examPaperSchema, examSchema, examTransitionSchema, gradingSchemeSchema, moderateMarkSchema,
-  saveMarksSchema, sectionQuery, setGradingSchemeSchema, yearQuerySchema,
-  type ClassSubjectView, type CompletionRow, type ExamStatus, type ExamView, type GradingSchemeView, type MarkRowView, type MarksPaperView,
+  paperFilterQuery, rankQuery, saveMarksSchema, sectionQuery, setGradingSchemeSchema, yearQuerySchema,
+  type ClassSubjectView, type CompletionRow, type ExamStatus, type ExamView, type GradingSchemeView, type MarkRowView, type MarksPaperView, type ModerationRow, type RankRow,
 } from '@erp/contracts';
 import type { z } from 'zod';
 import { CLOCK, type Clock } from '../../common/clock.js';
@@ -285,6 +285,61 @@ export class Exams {
     });
   }
 
+  /** Every mark of an exam, for the moderator to review. */
+  async moderationList(examId: string, paperId?: string): Promise<ModerationRow[]> {
+    if (!(await this.db.exam.count({ where: { id: examId } }))) throw errors.notFound();
+    const rows = await this.db.mark.findMany({
+      where: { examPaper: { examId, ...(paperId ? { id: paperId } : {}) } },
+      include: {
+        examPaper: { include: { classSubject: { include: { subject: true, class: true } } } },
+        enrollment: { include: { section: true, student: { include: { person: true } } } },
+      },
+    });
+    return rows
+      .map((m) => ({
+        id: m.id, paperId: m.examPaperId, subject: m.examPaper.classSubject.subject.name, class: m.examPaper.classSubject.class.name,
+        section: m.enrollment.section.name, firstName: m.enrollment.student.person.firstName, lastName: m.enrollment.student.person.lastName,
+        admissionNo: m.enrollment.student.admissionNo, status: m.status, marks: m.marks === null ? null : Number(m.marks),
+        maxMarks: m.examPaper.maxMarks, note: m.moderationNote,
+      }))
+      .sort((a, b) => a.subject.localeCompare(b.subject) || a.section.localeCompare(b.section) || a.firstName.localeCompare(b.firstName));
+  }
+
+  /**
+   * The class ranked by percentage over the papers each student sat. An exempt paper is left out of both their
+   * total and the maximum; absence and malpractice count as zero. Equal percentages share a rank.
+   */
+  async ranks(examId: string, classId: string): Promise<RankRow[]> {
+    const exam = await this.db.exam.findUnique({ where: { id: examId }, select: { status: true } });
+    if (!exam) throw errors.notFound();
+    if (!(['MODERATION', 'APPROVED', 'PUBLISHED'] as ExamStatus[]).includes(exam.status)) {
+      throw errors.rule('NOT_READY', 'Ranks are available once the exam reaches moderation.');
+    }
+    const marks = await this.db.mark.findMany({
+      where: { examPaper: { examId, classSubject: { classId } }, enrollment: { status: 'ACTIVE' } },
+      include: { examPaper: true, enrollment: { include: { section: true, student: { include: { person: true } } } } },
+    });
+    const byStudent = new Map<string, RankRow>();
+    for (const m of marks) {
+      if (m.status === 'EXEMPT') continue;
+      const e = m.enrollment;
+      const row = byStudent.get(e.id) ?? {
+        rank: 0, enrollmentId: e.id, firstName: e.student.person.firstName, lastName: e.student.person.lastName,
+        admissionNo: e.student.admissionNo, section: e.section.name, total: 0, maxTotal: 0, percent: 0,
+      };
+      row.total += m.status === 'PRESENT' && m.marks !== null ? Number(m.marks) : 0;
+      row.maxTotal += m.examPaper.maxMarks;
+      byStudent.set(e.id, row);
+    }
+    const rows = [...byStudent.values()].filter((r) => r.maxTotal > 0);
+    for (const r of rows) r.percent = Math.round((r.total / r.maxTotal) * 10_000) / 100;
+    rows.sort((a, b) => b.percent - a.percent || a.firstName.localeCompare(b.firstName));
+    rows.forEach((r, i) => {
+      r.rank = i > 0 && rows[i - 1]!.percent === r.percent ? rows[i - 1]!.rank : i + 1;
+    });
+    return rows;
+  }
+
   async moderate(markId: string, input: In<typeof moderateMarkSchema>, actor: Actor) {
     return this.db.$transaction(async (tx) => {
       const m = await tx.mark.findUnique({ where: { id: markId }, include: { examPaper: { include: { exam: true } } } });
@@ -380,6 +435,18 @@ export class ExamsController {
   @Put('exam-papers/:id/marks')
   save(@Param('id', ParseUUIDPipe) id: string, @Body(new Valid(saveMarksSchema)) b: In<typeof saveMarksSchema>, @Auth() ctx: AuthContext, @CurrentActor() actor: Actor) {
     return this.exams.save(id, b, ctx, actor);
+  }
+
+  @RequirePermission('marks.moderate')
+  @Get('exams/:id/marks')
+  async moderationList(@Param('id', ParseUUIDPipe) id: string, @Query(new Valid(paperFilterQuery)) q: In<typeof paperFilterQuery>) {
+    return list(await this.exams.moderationList(id, q.paperId));
+  }
+
+  @RequirePermission('exams.manage')
+  @Get('exams/:id/ranks')
+  async ranks(@Param('id', ParseUUIDPipe) id: string, @Query(new Valid(rankQuery)) q: In<typeof rankQuery>) {
+    return list(await this.exams.ranks(id, q.classId));
   }
 
   @RequirePermission('marks.moderate')

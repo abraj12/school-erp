@@ -40,6 +40,44 @@ export interface AttendanceHistoryView {
   counts: Record<AttendanceStatus, number>;
   days: { date: string; status: AttendanceStatus | null }[];
 }
+export const monthlyQuerySchema = z.object({ sectionId: z.uuid(), month: z.string().regex(/^\d{4}-(0[1-9]|1[0-2])$/, 'Give the month as YYYY-MM.') });
+export const lowAttendanceQuerySchema = z.object({
+  academicYearId: z.uuid(),
+  below: z.coerce.number().min(1).max(100).default(75),
+  sectionId: z.uuid().optional(),
+});
+export interface MonthlyRegisterView {
+  sectionId: string;
+  class: string;
+  section: string;
+  month: string;
+  /** The working days of the month so far. */
+  dates: string[];
+  rows: {
+    enrollmentId: string;
+    firstName: string;
+    lastName: string | null;
+    admissionNo: string;
+    /** Null where no register was submitted, or the student was not in the section that day. */
+    days: Record<string, AttendanceStatus | null>;
+    present: number;
+    absent: number;
+    late: number;
+    onLeave: number;
+    percent: number | null;
+  }[];
+}
+export interface LowAttendanceRow {
+  studentId: string;
+  firstName: string;
+  lastName: string | null;
+  admissionNo: string;
+  class: string;
+  section: string;
+  workingDays: number;
+  absent: number;
+  percent: number;
+}
 export interface AttendanceBoardRow {
   sectionId: string;
   class: string;
