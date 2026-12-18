@@ -1,4 +1,5 @@
 import { ComplaintEscalation } from './modules/operations/complaint-escalation.js';
+import type { HostelWatch } from './modules/residential/hostel-watch.js';
 import type { TripAutomation } from './modules/residential/trip-automation.js';
 import { StaffDocumentReminders } from './modules/operations/staff-document-reminders.js';
 import { ScheduledAnnouncements } from './modules/announcements/scheduled.js';
@@ -27,7 +28,7 @@ function connectionFrom(redisUrl: string) {
 }
 
 export async function startWorker(
-  deps: { db: Db; redisUrl: string; files: FilesService; notifications: NotificationsService; alerts: AbsenceAlerts; reminders?: Reminders; online?: OnlinePayments; reports?: ScheduledReports; scheduled?: ScheduledAnnouncements; documents?: StaffDocumentReminders; complaints?: ComplaintEscalation; trips?: TripAutomation },
+  deps: { db: Db; redisUrl: string; files: FilesService; notifications: NotificationsService; alerts: AbsenceAlerts; reminders?: Reminders; online?: OnlinePayments; reports?: ScheduledReports; scheduled?: ScheduledAnnouncements; documents?: StaffDocumentReminders; complaints?: ComplaintEscalation; trips?: TripAutomation; hostels?: HostelWatch },
   options: { pollMs: number } = { pollMs: 1000 },
 ) {
   const log = new Logger('Worker');
@@ -117,6 +118,7 @@ export async function startWorker(
     deps.scheduled?.publishDue().catch((e: unknown) => log.error(`scheduled announcements failed: ${String(e)}`));
     deps.notifications.releaseHeld().catch((e: unknown) => log.error(`releasing held messages failed: ${String(e)}`));
     deps.trips?.watch().catch((e: unknown) => log.error(`trip watch failed: ${String(e)}`));
+    deps.hostels?.rollCalls().catch((e: unknown) => log.error(`roll call watch failed: ${String(e)}`));
   }, 60 * 1000);
   // Today's trips are made as soon as the worker is up and then checked every ten minutes; making them is safe to repeat.
   const makeTrips = () => deps.trips?.schedule().catch((e: unknown) => log.error(`trip scheduling failed: ${String(e)}`));

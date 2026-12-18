@@ -1,4 +1,5 @@
 import { ComplaintEscalation } from './modules/operations/complaint-escalation.js';
+import { HostelWatch } from './modules/residential/hostel-watch.js';
 import { TripAutomation } from './modules/residential/trip-automation.js';
 import { StaffDocumentReminders } from './modules/operations/staff-document-reminders.js';
 import { ScheduledAnnouncements } from './modules/announcements/scheduled.js';
@@ -23,6 +24,6 @@ export function startWorkerFor(app: INestApplicationContext) {
     alerts: app.get(AbsenceAlerts),
     reminders: app.get(Reminders), reports: app.get(ScheduledReports),
     online: app.get(OnlinePayments),
-    scheduled: app.get(ScheduledAnnouncements), documents: app.get(StaffDocumentReminders), complaints: app.get(ComplaintEscalation), trips: app.get(TripAutomation),
+    scheduled: app.get(ScheduledAnnouncements), documents: app.get(StaffDocumentReminders), complaints: app.get(ComplaintEscalation), trips: app.get(TripAutomation), hostels: app.get(HostelWatch),
   });
 }
