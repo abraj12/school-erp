@@ -50,6 +50,7 @@ model Department {
 }
 
 model Employee {
+  ptmSlots PtmSlot[]
   conversationEmployee        Conversation[]        @relation("Conversation_employee")
   classTeacherOf              Section[]             @relation("Section_classTeacher")
   headOf                      Department[]          @relation("Department_head")

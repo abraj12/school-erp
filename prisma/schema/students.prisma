@@ -24,6 +24,7 @@ enum GuardianRelation {
 }
 
 model Student {
+  ptmSlots PtmSlot[]
   conversationStudent        Conversation[]        @relation("Conversation_student")
   lessonProgressStudent      LessonProgress[]      @relation("LessonProgress_student")
   assessmentAttemptStudent   AssessmentAttempt[]   @relation("AssessmentAttempt_student")

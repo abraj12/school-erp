@@ -6,6 +6,7 @@ enum Gender {
 }
 
 model Person {
+  ptmBookings PtmSlot[]
   announcementAcks           AnnouncementAck[]
   notificationPreference     NotificationPreference?
   conversationGuardianPerson Conversation[] @relation("Conversation_guardianPerson")

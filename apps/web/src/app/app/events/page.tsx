@@ -3,6 +3,7 @@ import type { ClassView, EventView, Page } from '@erp/contracts';
 import { useQuery } from '@tanstack/react-query';
 import { useTranslations } from 'next-intl';
 import { useState } from 'react';
+import { PtmDays } from '@/components/ptm';
 import { TablePanel } from '@/components/table';
 import { Button, Dialog, Field, FormError, LoadError, Loading, PageTitle, Select } from '@/components/ui';
 import { api } from '@/lib/api';
@@ -47,6 +48,7 @@ export default function EventsPage() {
       <PageTitle help={t('help')}>{t('title')}</PageTitle>
       <div className="flex flex-col gap-6">
         {!open && <FormError error={act.error} />}
+        <PtmDays yearId={yearId} />
         <TablePanel
           title={t('list')}
           action={yearId && <Button onClick={() => start(null)}>{t('add')}</Button>}

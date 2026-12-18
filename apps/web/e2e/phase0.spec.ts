@@ -1858,6 +1858,48 @@ test('a parent writes to their child\'s teacher and gets an answer', async ({ br
   }
 });
 
+
+test('a meeting day is set, a teacher publishes times, a parent books one, and the teacher keeps notes', async ({ browser }) => {
+  await nav(page, 'Events');
+  await page.getByRole('button', { name: 'Add a meeting day' }).click();
+  await dialog(page).getByLabel('Name').fill('Term 2 meetings');
+  await dialog(page).getByLabel('Date').fill(inIndia(9));
+  await save(page);
+  await expect(page.getByText('Term 2 meetings')).toBeVisible();
+
+  const home = await signedIn(browser, 'ramesh@example.test');
+  const teacher6 = await signedIn(browser, 'kavya@school.test');
+  try {
+    const t = teacher6.tab;
+    await nav(t, 'Messages');
+    await t.getByRole('button', { name: 'Publish my free times' }).click();
+    await dialog(t).getByLabel('First slot starts at').fill('10:00');
+    await dialog(t).getByLabel('Minutes for each slot').fill('15');
+    await dialog(t).getByLabel('Number of slots').fill('3');
+    await save(t);
+    await expect(t.getByText('10:00 to 10:15')).toBeVisible();
+
+    const p = home.tab;
+    await p.reload();
+    await p.getByRole('button', { name: 'Book 10:15 with Kavya Nair' }).click();
+    await expect(p.getByRole('button', { name: 'Give up 10:15 with Kavya Nair' })).toBeVisible();
+    await expect(p.getByRole('button', { name: 'Book 10:30 with Kavya Nair' })).toBeVisible();
+    await axe(p);
+
+    await t.reload();
+    await expect(t.getByText('booked for Divya')).toBeVisible();
+    await t.getByRole('button', { name: 'Notes on Divya' }).click();
+    await dialog(t).getByLabel('Notes (staff only)').fill('Agreed a reading plan for fractions.');
+    await save(t);
+    await expect(t.getByText('Agreed a reading plan for fractions.')).toBeVisible();
+    await axe(t);
+    await p.reload();
+    await expect(p.getByText('Agreed a reading plan')).toHaveCount(0);
+  } finally {
+    await home.context.close();
+    await teacher6.context.close();
+  }
+});
 test('an online test is taken at home and the score stays hidden until the teacher shows it', async ({ browser }) => {
   const teacher6 = await signedIn(browser, 'kavya@school.test');
   const home = await signedIn(browser, 'ramesh@example.test');

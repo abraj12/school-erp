@@ -8,7 +8,7 @@ export type Values = Record<string, string>;
 export interface FieldSpec {
   name: string;
   label: string;
-  type?: 'text' | 'number' | 'date' | 'month' | 'datetime-local' | 'textarea' | 'checkbox';
+  type?: 'text' | 'number' | 'date' | 'month' | 'time' | 'datetime-local' | 'textarea' | 'checkbox';
   options?: { value: string; label: string }[];
   optional?: boolean;
   value?: string;

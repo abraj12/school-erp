@@ -7,6 +7,7 @@ import { useEffect, useState } from 'react';
 import { Fees } from '@/components/portal-fees';
 import { LibraryBooks, ParentComplaints } from '@/components/portal-campus';
 import { NotificationSettings, Notices } from '@/components/portal-notices';
+import { PtmBooking } from '@/components/ptm';
 import { LeaveRequests } from '@/components/portal-leave';
 import { Learning, UpcomingCalendar } from '@/components/portal-learning';
 import { ChildEngagement, SharedAlbums } from '@/components/portal-engagement';
@@ -82,6 +83,7 @@ export default function PortalPage() {
             )}
             <Child key={child.id} child={child} />
             {!studentOnly && <LeaveRequests key={`leave-${child.id}`} studentId={child.id} />}
+            {!studentOnly && <PtmBooking key={`ptm-${child.id}`} studentId={child.id} />}
             {!studentOnly && <Fees key={`fees-${child.id}`} studentId={child.id} />}
             <Learning key={`learning-${child.id}`} studentId={child.id} student={studentOnly} />
             {!studentOnly && (

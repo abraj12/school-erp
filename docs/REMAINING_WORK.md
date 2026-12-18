@@ -47,7 +47,7 @@ Everything still to be coded, from all phases, in the order it is being done. An
 - [x] Leave requests by parents
 - [ ] Parents changing their own email or mobile, with verification
 - [x] Attachments on messages (replies in the screen; starting a thread with a file works through the API)
-- [ ] Parent-teacher meeting slots
+- [x] Parent-teacher meeting slots (reminders the day before are not built)
 - [x] Notification preferences and quiet hours
 - [x] Scheduled announcements and acknowledgements
 

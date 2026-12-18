@@ -9,6 +9,25 @@ const fileIds = z.array(z.uuid()).max(3).refine((v) => new Set(v).size === v.len
 export const startConversationSchema = z.object({ studentId: z.uuid(), employeeId: z.uuid(), body: text, fileIds });
 export const messageSchema = z.object({ body: text, fileIds });
 export const moderationReasonSchema = z.object({ reason: z.string().trim().min(3).max(500) });
+export const ptmEventSchema = z.object({ academicYearId: z.uuid(), name: z.string().trim().min(1).max(150), date: z.iso.date() });
+export const ptmSlotsSchema = z.object({
+  startsAt: z.iso.datetime({ offset: true }),
+  minutes: z.int().min(5).max(60),
+  count: z.int().min(1).max(20).default(1),
+});
+export const bookSlotSchema = z.object({ studentId: z.uuid() });
+export const slotNotesSchema = z.object({ notes: z.string().trim().min(1).max(2000) });
+export interface PtmEventView {
+  id: string;
+  name: string;
+  date: string;
+}
+export interface TeacherPtmView extends PtmEventView {
+  slots: { id: string; startsAt: string; endsAt: string; student: string | null; guardian: string | null; notes: string | null }[];
+}
+export interface ChildPtmEvent extends PtmEventView {
+  teachers: { employeeId: string; name: string; slots: { id: string; startsAt: string; endsAt: string; free: boolean; mine: boolean }[] }[];
+}
 export interface TeacherOption {
   id: string;
   name: string;

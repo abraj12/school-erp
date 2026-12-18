@@ -2509,5 +2509,28 @@
     "quietUntil": "Quiet until",
     "quietHelp": "Texts and phone alerts wait until the quiet hours end. Leave both empty for no quiet hours.",
     "saved": "Saved."
+  },
+  "ptm": {
+    "title": "Parent-teacher meetings",
+    "days": "Parent-teacher meeting days",
+    "addDay": "Add a meeting day",
+    "name": "Name",
+    "date": "Date",
+    "noDays": "No meeting days yet.",
+    "publish": "Publish my free times",
+    "publishFor": "Free times for {name}",
+    "firstSlot": "First slot starts at",
+    "minutes": "Minutes for each slot",
+    "howMany": "Number of slots",
+    "bookedBy": "booked for {student} by {guardian}",
+    "free": "free",
+    "addNotes": "Notes on {student}",
+    "notesFor": "Notes on the meeting about {student}",
+    "notes": "Notes (staff only)",
+    "cancelSlot": "Cancel the {time} slot",
+    "meetTeachers": "Meet your child's teachers",
+    "book": "Book {time} with {teacher}",
+    "release": "Give up {time} with {teacher}",
+    "taken": "(taken)"
   }
 }

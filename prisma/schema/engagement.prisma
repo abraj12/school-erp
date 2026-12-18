@@ -310,3 +310,48 @@ model ReportSchedule {
   @@unique([userId, report])
   @@map("report_schedules")
 }
+
+/// A day set aside for parent-teacher meetings.
+model PtmEvent {
+  id             String       @id @default(dbgenerated("uuidv7()")) @db.Uuid
+  academicYearId String       @map("academic_year_id") @db.Uuid
+  academicYear   AcademicYear @relation(fields: [academicYearId], references: [id], onDelete: Restrict)
+  name           String
+  date           DateTime     @db.Date
+  createdAt      DateTime     @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt      DateTime     @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(3)
+  createdBy      String?      @map("created_by") @db.Uuid
+  updatedBy      String?      @map("updated_by") @db.Uuid
+
+  slots PtmSlot[]
+
+  @@index([academicYearId])
+  @@map("ptm_events")
+}
+
+/// One time a teacher is free to meet a parent. Booked by one guardian for one child.
+model PtmSlot {
+  id             String    @id @default(dbgenerated("uuidv7()")) @db.Uuid
+  ptmEventId     String    @map("ptm_event_id") @db.Uuid
+  ptmEvent       PtmEvent  @relation(fields: [ptmEventId], references: [id], onDelete: Restrict)
+  employeeId     String    @map("employee_id") @db.Uuid
+  employee       Employee  @relation(fields: [employeeId], references: [id], onDelete: Restrict)
+  startsAt       DateTime  @map("starts_at") @db.Timestamptz(3)
+  endsAt         DateTime  @map("ends_at") @db.Timestamptz(3)
+  studentId      String?   @map("student_id") @db.Uuid
+  student        Student?  @relation(fields: [studentId], references: [id], onDelete: Restrict)
+  bookedByPersonId String? @map("booked_by_person_id") @db.Uuid
+  bookedBy       Person?   @relation(fields: [bookedByPersonId], references: [id], onDelete: Restrict)
+  bookedAt       DateTime? @map("booked_at") @db.Timestamptz(3)
+  /// The teacher's own notes: for staff only, never shown to the family.
+  notes          String?
+  cancelledAt    DateTime? @map("cancelled_at") @db.Timestamptz(3)
+  createdAt      DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt      DateTime  @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(3)
+  createdBy      String?   @map("created_by") @db.Uuid
+  updatedBy      String?   @map("updated_by") @db.Uuid
+
+  @@index([ptmEventId, employeeId])
+  @@index([studentId])
+  @@map("ptm_slots")
+}

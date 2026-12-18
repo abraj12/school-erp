@@ -14,6 +14,7 @@ enum ClassStage {
 }
 
 model AcademicYear {
+  ptmEvents PtmEvent[]
   hostelAdmissionAcademicYear HostelAdmission[]  @relation("HostelAdmission_academicYear")
   classSubjects               ClassSubject[]
   periodTemplates             PeriodTemplate[]
