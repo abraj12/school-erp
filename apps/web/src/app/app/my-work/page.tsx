@@ -1,8 +1,9 @@
 'use client';
-import type { DutyView, InventoryItemView, MyLeave, Page, PayslipView, VisitView, WorkOrderView, ComplaintListItem, LoanView } from '@erp/contracts';
+import type { StaffDocumentView, DutyView, InventoryItemView, MyLeave, Page, PayslipView, VisitView, WorkOrderView, ComplaintListItem, LoanView } from '@erp/contracts';
 import { complaintCategories, staffAttendanceStatuses } from '@erp/contracts';
 import { useQuery } from '@tanstack/react-query';
 import { useTranslations } from 'next-intl';
+import { useDownload } from '@/components/documents';
 import { TablePanel } from '@/components/table';
 import { Button, LoadError, Loading, PageTitle } from '@/components/ui';
 import { api, ApiError } from '@/lib/api';
@@ -22,11 +23,17 @@ function own<T>(path: string) {
   };
 }
 
+function MyDocumentFile({ id, name }: { id: string; name: string }) {
+  const download = useDownload();
+  return <Button variant="secondary" aria-label={`Download ${name}`} onClick={() => download.mutate(id)}>{name}</Button>;
+}
+
 export default function MyWorkPage() {
   const t = useTranslations('ops');
   const f = useForms();
   const leave = useQuery({ queryKey: ['my-leave'], queryFn: own<MyLeave>('/me/leave') });
   const slips = useQuery({ queryKey: ['my-payslips'], queryFn: own<Page<PayslipView>>('/me/payslips') });
+  const docs = useQuery({ queryKey: ['my-documents'], queryFn: list<StaffDocumentView>('/me/documents'), retry: false });
   const duties = useQuery({ queryKey: ['my-duties'], queryFn: list<DutyView>('/me/duties') });
   const visits = useQuery({ queryKey: ['my-visits'], queryFn: list<VisitView>('/me/visits') });
   const repairs = useQuery({ queryKey: ['my-work-orders'], queryFn: list<WorkOrderView>('/me/work-orders') });
@@ -75,6 +82,16 @@ export default function MyWorkPage() {
             empty={t('noLeave')}
             rows={leave.data.requests.map((r) => ({ key: r.id, cells: [r.type, r.fromDate, r.toDate, r.days, t(r.status),
               (r.status === 'PENDING' || r.status === 'APPROVED') && <Button key="c" variant="secondary" onClick={() => f.act(`/staff-leave-requests/${r.id}/cancel`)}>{t('cancelLeaveFor', { date: r.fromDate })}</Button>,
+            ] }))}
+          />
+        )}
+        {docs.data && docs.data.items.length > 0 && (
+          <TablePanel
+            title={t('myDocuments')}
+            head={[t('docKind'), t('docRef'), t('docExpires'), t('docStatus'), t('docFile')]}
+            empty={t('noMyDocuments')}
+            rows={docs.data.items.map((d) => ({ key: d.id, cells: [d.kind, d.reference ?? '', d.expiresOn ?? t('docNoExpiry'), t(`doc${d.status}`),
+              d.file && d.file.scan === 'CLEAN' ? <MyDocumentFile key="f" id={d.file.id} name={d.file.name} /> : d.file ? d.file.scan : '',
             ] }))}
           />
         )}

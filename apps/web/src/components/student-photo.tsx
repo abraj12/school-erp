@@ -9,13 +9,13 @@ import { api } from '@/lib/api';
 
 const TYPES = ['image/jpeg', 'image/png', 'image/webp'];
 
-export function StudentPhoto({ studentId, name, canManage }: { studentId: string; name: string; canManage: boolean }) {
+export function StudentPhoto({ studentId, name, canManage, base = '/students' }: { studentId: string; name: string; canManage: boolean; base?: '/students' | '/employees' }) {
   const t = useTranslations('photo');
   const c = useTranslations('common');
   const qc = useQueryClient();
   const [open, setOpen] = useState<'add' | 'remove' | null>(null);
-  const path = `/students/${studentId}/photo`;
-  const key = ['student-photo', studentId];
+  const path = `${base}/${studentId}/photo`;
+  const key = ['photo', base, studentId];
   const q = useQuery({
     queryKey: key,
     queryFn: () => api<StudentPhotoView>(path),

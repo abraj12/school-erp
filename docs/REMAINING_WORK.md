@@ -55,8 +55,8 @@ Everything still to be coded, from all phases, in the order it is being done. An
 - [x] Payslip PDF
 - [x] PF, ESI, professional tax and TDS as configurable rules (the school supplies the rates; no rates are built in)
 - [x] Leave accrual, carry-forward and cancelling approved leave (HR cancels through the API; no HR screen to pick a request yet)
-- [ ] Staff see their own documents; document expiry reminders
-- [ ] Staff photos on ID cards
+- [x] Staff see their own documents; document expiry reminders
+- [x] Staff photos on ID cards
 - [ ] Resume uploads and interview scoring screen
 - [ ] Library reservations, lost-book charge, fine waiver
 - [ ] Automatic escalation of overdue complaints

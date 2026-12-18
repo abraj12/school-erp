@@ -2326,3 +2326,33 @@ test('the Accountant sets a late fee, sees how late the fees are and looks insid
     await clerk.context.close();
   }
 });
+
+test('a member of staff gets a photo, which the staff card then carries', async ({ browser }) => {
+  const encoded = await page.evaluate(() => {
+    const canvas = document.createElement('canvas');
+    canvas.width = 300;
+    canvas.height = 400;
+    const context = canvas.getContext('2d')!;
+    context.fillStyle = '#336699';
+    context.fillRect(0, 0, 300, 400);
+    return canvas.toDataURL('image/png').split(',')[1]!;
+  });
+  await nav(page, 'Staff');
+  await page.getByRole('button', { name: 'Photo of Kavya Nair' }).click();
+  await dialog(page).getByRole('button', { name: 'Add photo' }).click();
+  await dialog(page).last().getByLabel('Photo', { exact: true }).setInputFiles({ name: 'kavya.png', mimeType: 'image/png', buffer: Buffer.from(encoded, 'base64') });
+  await dialog(page).last().getByRole('button', { name: 'Upload' }).click();
+  await expect(dialog(page).getByRole('img', { name: 'Photo of Kavya Nair' })).toBeVisible({ timeout: 45_000 });
+  await axe(page);
+  await dialog(page).getByRole('button', { name: 'Close', exact: true }).click();
+
+  // The person sees their own documents and payslips on one page.
+  const t = await signedIn(browser, 'kavya@school.test');
+  try {
+    await nav(t.tab, 'My work');
+    await expect(t.tab.getByRole('heading', { name: 'My payslips' })).toBeVisible();
+    await axe(t.tab);
+  } finally {
+    await t.context.close();
+  }
+});

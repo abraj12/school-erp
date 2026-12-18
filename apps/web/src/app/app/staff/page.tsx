@@ -5,6 +5,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useTranslations } from 'next-intl';
 import { useState, type ReactNode } from 'react';
 import { opts, useForms } from '@/components/ops';
+import { StudentPhoto } from '@/components/student-photo';
 import { Button, Dialog, Field, FormError, LoadError, Loading, PageTitle, Panel, Select } from '@/components/ui';
 import { api } from '@/lib/api';
 import { useMe } from '@/lib/me';
@@ -52,6 +53,7 @@ export default function StaffPage() {
   const can = (p: string) => me.data?.permissions.includes(p) ?? false;
   const [open, setOpen] = useState<Open | null>(null);
   const [leaving, setLeaving] = useState<EmployeeView | null>(null);
+  const [photoOf, setPhotoOf] = useState<EmployeeView | null>(null);
   const exit = useMutation({
     mutationFn: (f: FormData) => api(`/employees/${leaving!.id}/exit`, { method: 'POST', body: { exitedOn: f.get('exitedOn'), reason: f.get('reason') } }),
     onSuccess: async () => {
@@ -166,6 +168,7 @@ export default function StaffPage() {
             can('employees.manage') && e.status !== 'EXITED' && (
               <span className="flex flex-wrap gap-2">
                 <Button variant="secondary" aria-label={t('editNamed', { name: fullName(e) })} onClick={() => editPerson(e)}>{t('edit')}</Button>
+                <Button variant="secondary" aria-label={t('photoOf', { name: fullName(e) })} onClick={() => setPhotoOf(e)}>{t('photo')}</Button>
                 <Button variant="secondary" onClick={() => { exit.reset(); setLeaving(e); }}>{t('exit')}</Button>
               </span>
             ),
@@ -203,6 +206,14 @@ export default function StaffPage() {
       </div>
 
       {forms.ui}
+      <Dialog title={photoOf ? t('photoNamed', { name: fullName(photoOf) }) : ''} open={photoOf !== null} onClose={() => setPhotoOf(null)}>
+        {photoOf && (
+          <div className="flex flex-col gap-4">
+            <StudentPhoto base="/employees" studentId={photoOf.id} name={fullName(photoOf)} canManage />
+            <div className="flex justify-end"><Button variant="secondary" onClick={() => setPhotoOf(null)}>{c('close')}</Button></div>
+          </div>
+        )}
+      </Dialog>
       <Dialog title={leaving ? t('exitTitle', { name: fullName(leaving) }) : ''} open={leaving !== null} onClose={() => setLeaving(null)}>
         <form className="flex flex-col gap-4" onSubmit={(e) => { e.preventDefault(); exit.mutate(new FormData(e.currentTarget)); }}>
           <p className="text-sm">{t('exitHelp')}</p>

@@ -200,6 +200,14 @@ describe('staff leave', () => {
       expect(await balance()).toBe(5);
     });
 
+    test('HR cannot cancel their own leave once it has started', async () => {
+      const user = await t.db.user.findFirstOrThrow({ where: { loginIdentifier: 'hr@school.test' } });
+      const dept = await t.db.department.findFirstOrThrow();
+      const own = await t.db.employee.create({ data: { personId: user.personId, employeeCode: 'EMP-HR', departmentId: dept.id, designation: 'HR', category: 'NON_TEACHING', employment: 'PERMANENT', joinedOn: new Date(day(-500)) } });
+      const r = await t.db.staffLeaveRequest.create({ data: { employeeId: own.id, leaveTypeId: casual, fromDate: new Date(day(-1)), toDate: new Date(day(-1)), days: 1, reason: 'Unwell', status: 'APPROVED' } });
+      expect((await cancel(r.id, hr)).body.error.code).toBe('LEAVE_STARTED');
+    });
+
     test('nobody else can cancel it, and a cancelled request cannot be cancelled again', async () => {
       const { id } = await approvedAhead(1);
       expect((await cancel(id, s.arun)).status).toBe(404);

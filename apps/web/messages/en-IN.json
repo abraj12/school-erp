@@ -418,7 +418,10 @@
     "archivedName": "{name} (archived)",
     "end": "End",
     "endAssignment": "End this class for {name}",
-    "lastDay": "Last day"
+    "lastDay": "Last day",
+    "photo": "Photo",
+    "photoOf": "Photo of {name}",
+    "photoNamed": "Photo of {name}"
   },
   "attendance": {
     "title": "Attendance",
@@ -1964,7 +1967,18 @@
     "carryTitle": "Carry unused days into the next year",
     "carryFrom": "Carry from the year",
     "carried": "Carried forward for {count} people.",
-    "carry": "Carries"
+    "carry": "Carries",
+    "myDocuments": "My documents",
+    "noMyDocuments": "The school has no documents of yours on record.",
+    "docKind": "Document",
+    "docRef": "Reference",
+    "docExpires": "Runs out on",
+    "docStatus": "State",
+    "docPENDING": "Waiting to be checked",
+    "docVERIFIED": "Checked",
+    "docREJECTED": "Not accepted",
+    "docNoExpiry": "No expiry date",
+    "docFile": "File"
   },
   "residential": {
     "transport": "Transport",

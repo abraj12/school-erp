@@ -7,7 +7,7 @@ import type { z } from 'zod';
 import { CLOCK, type Clock } from '../../common/clock.js';
 import type { Db } from '../../common/db.js';
 import { errors } from '../../common/errors.js';
-import { CurrentActor, type Actor } from '../../common/request-context.js';
+import { Auth, CurrentActor, type Actor, type AuthContext } from '../../common/request-context.js';
 import { DB } from '../../common/tokens.js';
 import { Valid } from '../../common/zod.js';
 import type { JobApplicationStatus } from '../../generated/prisma/client.js';
@@ -15,9 +15,9 @@ import { audit } from '../audit/index.js';
 import { istDate } from '../calendar/working-days.js';
 import { Approvals } from '../finance/approvals.js';
 import { FilesService } from '../files/application/files.service.js';
-import { RequirePermission } from '../iam/http/decorators.js';
+import { Authenticated, RequirePermission } from '../iam/http/decorators.js';
 import { StaffService } from '../staff/staff.service.js';
-import { fullName, isoDay, list } from './shared.js';
+import { fullName, isoDay, list, myEmployee } from './shared.js';
 
 type In<S extends z.ZodType> = z.output<S>;
 type To = In<typeof jobTransitionSchema>['to'];
@@ -42,7 +42,11 @@ export class Recruitment implements OnModuleInit {
   ) {}
 
   onModuleInit() {
-    this.files.registerOwner('staff_document', (_id, auth) => Promise.resolve(auth.permissions.has('staff_documents.manage')));
+    // The staff member the document is about can open it, besides the people who manage staff documents.
+    this.files.registerOwner('staff_document', async (id, auth) => {
+      if (auth.permissions.has('staff_documents.manage')) return true;
+      return (await this.db.staffDocument.count({ where: { id, employee: { personId: auth.personId } } })) > 0;
+    });
     this.approvals.register('JOB_OFFER', {
       approve: async (tx, c) => void (await tx.jobApplication.update({ where: { id: c.entityId }, data: { status: 'OFFERED', updatedBy: c.actor.userId } })),
       reject: async (tx, c) => void (await tx.jobApplication.update({ where: { id: c.entityId }, data: { status: 'REJECTED', updatedBy: c.actor.userId } })),
@@ -133,6 +137,12 @@ export class Recruitment implements OnModuleInit {
     return this.documentViews({ employeeId });
   }
 
+  /** Only the documents of the caller. A person who is not on the staff list has none to see. */
+  async mine(personId: string) {
+    const me = await myEmployee(this.db, personId);
+    return this.documentViews({ employeeId: me.id });
+  }
+
   expiring() {
     const today = Date.parse(istDate(this.clock.now()));
     return this.documentViews({ status: { not: 'REJECTED' }, expiresOn: { lte: new Date(today + 30 * 86_400_000) }, employee: { status: { in: ['ACTIVE', 'ON_NOTICE'] } } });
@@ -217,6 +227,12 @@ export class RecruitmentController {
   @Post('job-applications/:id/hire')
   hire(@Param('id', ParseUUIDPipe) id: string, @Body(new Valid(hireSchema)) b: In<typeof hireSchema>, @CurrentActor() actor: Actor) {
     return this.recruitment.hire(id, b, actor);
+  }
+
+  @Authenticated()
+  @Get('me/documents')
+  async mine(@Auth() ctx: AuthContext) {
+    return list(await this.recruitment.mine(ctx.personId));
   }
 
   @RequirePermission('staff_documents.manage')

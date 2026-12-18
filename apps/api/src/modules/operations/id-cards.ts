@@ -13,6 +13,7 @@ import type { IdCardKind } from '../../generated/prisma/client.js';
 import { audit } from '../audit/index.js';
 import { FilesService } from '../files/application/files.service.js';
 import { STUDENT_PHOTO } from '../students/student-photos.js';
+import { STAFF_PHOTO } from './staff-photos.js';
 import { istDate } from '../calendar/working-days.js';
 import { RequirePermission } from '../iam/http/decorators.js';
 import { fullName, isoDay, list, nextNumber } from './shared.js';
@@ -28,10 +29,12 @@ export class IdCards {
   ) {}
 
   /** The photo to print for each person: the newest one that has passed its virus check. */
-  private async photosOf(personIds: string[]): Promise<Map<string, string>> {
-    const students = await this.db.student.findMany({ where: { personId: { in: personIds } }, select: { id: true, personId: true } });
+  private async photosOf(kind: IdCardKind, personIds: string[]): Promise<Map<string, string>> {
+    const students = kind === 'STUDENT'
+      ? await this.db.student.findMany({ where: { personId: { in: personIds } }, select: { id: true, personId: true } })
+      : await this.db.employee.findMany({ where: { personId: { in: personIds } }, select: { id: true, personId: true } });
     const files = await this.db.file.findMany({
-      where: { ownerType: STUDENT_PHOTO, ownerId: { in: students.map((s) => s.id) }, scanStatus: 'CLEAN' },
+      where: { ownerType: kind === 'STUDENT' ? STUDENT_PHOTO : STAFF_PHOTO, ownerId: { in: students.map((s) => s.id) }, scanStatus: 'CLEAN' },
       orderBy: [{ linkedAt: 'asc' }, { id: 'asc' }],
       select: { id: true, ownerId: true },
     });
@@ -82,7 +85,7 @@ export class IdCards {
     const cards = await this.db.idCard.findMany({ where: { kind, status: 'ACTIVE' }, orderBy: { cardNo: 'asc' }, take: 500, include: { person: true } });
     if (cards.length === 0) throw errors.rule('NO_CARDS', 'There are no current cards to print. Issue them first.');
     const school = (await this.db.schoolProfile.findFirst({ select: { name: true } }))?.name ?? 'School';
-    const photos = kind === 'STUDENT' ? await this.photosOf(cards.map((c) => c.personId)) : new Map<string, string>();
+    const photos = await this.photosOf(kind, cards.map((c) => c.personId));
     const doc = new PDFDocument({ size: 'A4', margin: 36 });
     const chunks: Buffer[] = [];
     doc.on('data', (x: Buffer) => chunks.push(x));
@@ -104,7 +107,7 @@ export class IdCards {
         // Photo on the left; the text moves beside it and the code shrinks into the corner.
         doc.image(await this.files.jpeg(photo, 256, 320, actor), x + 12, y + 38, { width: 64, height: 80 });
         doc.fontSize(11).text(fullName(c.person), x + 84, y + 38, { width: w - 96, height: 28, ellipsis: true });
-        doc.font('Helvetica').fontSize(8).text('Student', x + 84, y + 70).text(c.cardNo, x + 84, y + 82).text(`Valid until ${isoDay(c.validUntil)}`, x + 84, y + 94);
+        doc.font('Helvetica').fontSize(8).text(kind === 'STUDENT' ? 'Student' : 'Staff', x + 84, y + 70).text(c.cardNo, x + 84, y + 82).text(`Valid until ${isoDay(c.validUntil)}`, x + 84, y + 94);
         doc.image(qr, x + w - 50, y + h - 46, { width: 40 });
       } else {
         doc.fontSize(12).text(fullName(c.person), x + 12, y + 50, { width: w - 100 });

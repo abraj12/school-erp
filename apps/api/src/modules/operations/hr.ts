@@ -237,7 +237,8 @@ export class StaffLeave {
       if (!own && !manager) throw errors.notFound();
       if (r.status !== 'PENDING' && r.status !== 'APPROVED') throw errors.rule('NOT_CANCELLABLE', `A request that is ${r.status.toLowerCase()} cannot be cancelled.`);
       if (r.status === 'APPROVED') {
-        if (!manager && isoDay(r.fromDate) <= istDate(this.clock.now())) throw errors.rule('LEAVE_STARTED', 'This leave has already started. Ask HR to cancel it.');
+        // A manager is held to the ordinary rule for their own leave: somebody else has to cancel it once it has started.
+        if ((own || !manager) && isoDay(r.fromDate) <= istDate(this.clock.now())) throw errors.rule('LEAVE_STARTED', 'This leave has already started. Ask somebody else in HR to cancel it.');
         const dates = leaveDates(isoDay(r.fromDate), isoDay(r.toDate));
         for (const d of dates) await assertMonthOpen(tx, d);
         await tx.staffAttendance.deleteMany({ where: { employeeId: r.employeeId, source: 'LEAVE', date: { in: dates.map((d) => new Date(d)) } } });
