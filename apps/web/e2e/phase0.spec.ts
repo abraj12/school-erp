@@ -2408,7 +2408,7 @@ test('a custom role is made from the list of permissions, and changed later', as
 test('the set-up guide and the integrations list say where the school stands', async () => {
   await nav(page, 'Set-up guide');
   await expect(page.getByRole('status')).toContainText(/\d+ of 8 steps done|Everything is set up/);
-  await expect(page.getByText('School profile', { exact: true })).toBeVisible();
+  await expect(page.getByRole('main').getByText('School profile', { exact: true })).toBeVisible();
   await axe(page);
   await nav(page, 'Integrations');
   const email = page.getByRole('listitem').filter({ hasText: 'Email (Resend)' });
