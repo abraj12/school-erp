@@ -107,7 +107,9 @@ export class GatePasses {
   }
 
   async byNumber(passNo: string): Promise<GatePassView | undefined> {
-    return (await this.views({ passNo }))[0];
+    // Only what the gate could act on: a number is easy to guess, and a waiting or refused pass says why the child leaves.
+    const now = this.clock.now();
+    return (await this.views({ passNo, OR: [{ status: 'APPROVED', validUntil: { gte: now } }, { status: 'USED_OUT', kind: 'STAFF_EXIT' }] }))[0];
   }
 
   /** The pass number as a QR code, for printing on the slip. */

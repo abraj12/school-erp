@@ -91,7 +91,8 @@ export class MaterialPasses {
   async scan(code: string): Promise<GateScanView> {
     const person = await this.people.byNumber(code);
     if (person) return { type: 'PERSON', pass: person };
-    const goods = await this.db.materialPass.findUnique({ where: { passNo: code } });
+    // Only goods the gate could act on, for the same reason as person passes.
+    const goods = await this.db.materialPass.findFirst({ where: { passNo: code, OR: [{ status: 'APPROVED', validUntil: { gte: this.clock.now() } }, { status: 'OUT' }] } });
     if (goods) return { type: 'MATERIAL', pass: view(goods) };
     throw errors.notFound();
   }

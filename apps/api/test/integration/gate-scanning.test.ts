@@ -40,6 +40,18 @@ describe('scanning a pass', () => {
     expect((await guard.get('/gate/scan').query({ code: 'hello' })).status).toBe(404);
   });
 
+  test('a pass that is not usable now is not shown to the gate: waiting, refused, expired or finished', async () => {
+    const waiting = await childPass();
+    expect((await guard.get('/gate/scan').query({ code: await numberOf('gatePass', waiting.id) })).status).toBe(404);
+    const goodsWaiting = ok(await goods());
+    expect((await guard.get('/gate/scan').query({ code: await numberOf('materialPass', goodsWaiting.id) })).status).toBe(404);
+    ok(await decide(goodsWaiting.id, false));
+    expect((await guard.get('/gate/scan').query({ code: await numberOf('materialPass', goodsWaiting.id) })).status).toBe(404);
+    const late = ok(await goods({ validFrom: hours(-5), validUntil: hours(-1) }));
+    ok(await decide(late.id));
+    expect((await guard.get('/gate/scan').query({ code: await numberOf('materialPass', late.id) })).status).toBe(404);
+  });
+
   test('only the people at the gate can scan', async () => {
     const { id } = await childPass();
     expect((await s.meera.get('/gate/scan').query({ code: await numberOf('gatePass', id) })).status).toBe(403);
