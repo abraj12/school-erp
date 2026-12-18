@@ -190,3 +190,13 @@ export interface ReportScheduleView {
   report: (typeof reportKinds)[number];
   weekday: number;
 }
+
+/** What a reviewer sees before choosing to read a conversation: who is talking and how much, never what was said. */
+export interface ReviewerThread {
+  id: string;
+  student: string;
+  parent: string;
+  teacher: string;
+  messages: number;
+  lastAt: string | null;
+}

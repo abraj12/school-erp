@@ -1,5 +1,5 @@
 import { Body, Controller, Get, HttpCode, Inject, Injectable, OnModuleInit, Param, ParseUUIDPipe, Post } from '@nestjs/common';
-import { messageSchema, moderationReasonSchema, startConversationSchema, type AttachedFileView, type ConversationListItem, type ConversationView, type TeacherOption } from '@erp/contracts';
+import { messageSchema, moderationReasonSchema, startConversationSchema, type AttachedFileView, type ConversationListItem, type ConversationView, type ReviewerThread, type TeacherOption } from '@erp/contracts';
 import type { z } from 'zod';
 import { CLOCK, type Clock } from '../../common/clock.js';
 import type { Db } from '../../common/db.js';
@@ -130,6 +130,18 @@ export class Messaging implements OnModuleInit {
     return this.add(id, body, fromStaff, fromStaff ? c.guardianPersonId : c.employee.personId, actor, fileIds);
   }
 
+  /** Who is talking to whom, and how much. The words are read only through `review`, which asks for a reason and is logged. */
+  async allThreads(): Promise<ReviewerThread[]> {
+    const rows = await this.db.conversation.findMany({
+      orderBy: { updatedAt: 'desc' }, take: 300,
+      include: { student: { include: { person: true } }, employee: { include: { person: true } }, guardianPerson: true, messageConversation: { where: { hiddenAt: null }, select: { createdAt: true }, orderBy: { id: 'desc' } } },
+    });
+    return rows.map((c) => ({
+      id: c.id, student: fullName(c.student.person), parent: fullName(c.guardianPerson), teacher: fullName(c.employee.person),
+      messages: c.messageConversation.length, lastAt: c.messageConversation[0]?.createdAt.toISOString() ?? null,
+    }));
+  }
+
   async review(id: string, reason: string, actor: Actor) {
     if (!(await this.db.conversation.count({ where: { id } }))) throw errors.notFound();
     await this.db.$transaction((tx) => audit(tx, actor, { action: 'conversation.reviewed', entityType: 'conversation', entityId: id, reason }));
@@ -179,6 +191,12 @@ export class MessagingController {
   @Post('me/conversations/:id/messages')
   reply(@Param('id', ParseUUIDPipe) id: string, @Body(new Valid(messageSchema)) b: In<typeof messageSchema>, @Auth() ctx: AuthContext, @CurrentActor() actor: Actor) {
     return this.messaging.reply(id, b.body, b.fileIds, ctx, actor);
+  }
+
+  @RequirePermission('conversations.review')
+  @Get('conversations')
+  async all() {
+    return list(await this.messaging.allThreads());
   }
 
   @RequirePermission('conversations.review')

@@ -73,6 +73,21 @@ describe('messages between a parent and a teacher', () => {
       expect(await t.db.auditEvent.count({ where: { action: 'conversation.reviewed', reason: 'Parent reported a rude reply' } })).toBe(1);
     });
 
+    test('the Principal can see which conversations exist without reading them, and nobody else can', async () => {
+      const rows = (await s.principal.get('/conversations')).body.items;
+      expect(rows).toEqual([expect.objectContaining({ id, student: 'Kiran', teacher: expect.stringContaining('Meera'), messages: 1 })]);
+      expect(JSON.stringify(rows)).not.toContain('Is there anything we can do');
+      expect(await t.db.auditEvent.count({ where: { action: 'conversation.reviewed' } })).toBe(0);
+      expect((await s.meera.get('/conversations')).status).toBe(403);
+      expect((await parent.get('/conversations')).status).toBe(403);
+    });
+
+    test('the count leaves out messages that have been hidden', async () => {
+      const m = await t.db.message.findFirstOrThrow();
+      ok(await s.principal.post(`/messages/${m.id}/hide`).send({ reason: 'Contains a phone number of another family' }));
+      expect((await s.principal.get('/conversations')).body.items[0].messages).toBe(0);
+    });
+
     test('a hidden message is gone for both sides', async () => {
       const m = await t.db.message.findFirstOrThrow();
       expect((await s.principal.post(`/messages/${m.id}/hide`).send({ reason: 'Contains a phone number of another family' })).status).toBe(200);

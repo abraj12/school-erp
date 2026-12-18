@@ -135,18 +135,16 @@ export class FilesService {
    */
   async clearAbandoned(olderThanDays: number): Promise<number> {
     const cutoff = new Date(this.clock.now().getTime() - olderThanDays * 86_400_000);
-    const files = await this.db.file.findMany({
-      where: {
-        ownerType: null, createdAt: { lt: cutoff },
-        profiles: { none: {} }, photos: { none: {} }, importSources: { none: {} }, importErrors: { none: {} }, personDocuments: { none: {} },
-        documentVersions: { none: {} }, applicationDocuments: { none: {} }, jobApplicationResume: { none: {} }, staffDocumentFile: { none: {} },
-      },
-      take: 200,
-    });
+    const abandoned = {
+      ownerType: null, createdAt: { lt: cutoff },
+      profiles: { none: {} }, photos: { none: {} }, importSources: { none: {} }, importErrors: { none: {} }, personDocuments: { none: {} },
+      documentVersions: { none: {} }, applicationDocuments: { none: {} }, jobApplicationResume: { none: {} }, staffDocumentFile: { none: {} },
+    };
+    const files = await this.db.file.findMany({ where: abandoned, take: 200 });
     let cleared = 0;
     for (const f of files) {
-      // Claimed first: whoever sets the marker removes the bytes.
-      const r = await this.db.file.updateMany({ where: { id: f.id, ownerType: null }, data: { ownerType: 'abandoned' } });
+      // Claimed first, with every condition checked again in the same statement: a file that was linked or used since the list was read is not taken.
+      const r = await this.db.file.updateMany({ where: { id: f.id, ...abandoned }, data: { ownerType: 'abandoned' } });
       if (r.count === 0) continue;
       await this.store.delete(this.config.S3_QUARANTINE_BUCKET, f.objectKey);
       await this.store.delete(this.config.S3_BUCKET, f.objectKey);
