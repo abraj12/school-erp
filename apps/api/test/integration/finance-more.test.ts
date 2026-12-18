@@ -194,6 +194,7 @@ describe('mess fees', () => {
     test('take the days away from a pro-rated charge', async () => {
       await structure([{ feeHeadId: mess, amount: R(3000), prorate: true }]);
       ok(await rebate());
+      await approveAll();
       await bill('2027-06');
       expect((await charged(kiran)).MESS).toBe(R(2000));
     });
@@ -201,8 +202,34 @@ describe('mess fees', () => {
     test('a month that is rebated in full is not charged', async () => {
       await structure([{ feeHeadId: mess, amount: R(3000), prorate: true }]);
       ok(await rebate({ from: '2027-06-01', until: '2027-06-30' }));
+      await approveAll();
       await bill('2027-06');
       expect((await charged(kiran)).MESS).toBeUndefined();
+    });
+
+    test('do not count until the Principal agrees, and not if they refuse', async () => {
+      await structure([{ feeHeadId: mess, amount: R(3000), prorate: true }]);
+      ok(await rebate());
+      const waiting = (await principal.get('/me/approvals')).body.items[0];
+      expect(waiting.summary).toContain('Meal rebate');
+      ok(await principal.post(`/approval-requests/${waiting.id}/decisions`).send({ decision: 'REJECT', comment: 'Not on the plan then' }));
+      await bill('2027-06');
+      expect((await charged(kiran)).MESS).toBe(R(3000));
+      expect((await messMgr.get('/mess/rebates')).body.items[0].status).toBe('REJECTED');
+    });
+
+    test('cannot be for more than three months, and are in the audit trail', async () => {
+      expect((await rebate({ from: '2027-04-01', until: '2027-09-30' })).body.error.code).toBe('REBATE_TOO_LONG');
+      const { id } = ok(await rebate());
+      expect(await t.db.auditEvent.count({ where: { action: 'meal_rebate.requested', entityId: id } })).toBe(1);
+    });
+
+    test('are checked again when the Principal agrees: a month billed in between is refused', async () => {
+      await structure([{ feeHeadId: mess, amount: R(3000), prorate: true }]);
+      ok(await rebate());
+      await bill('2027-06');
+      const waiting = (await principal.get('/me/approvals')).body.items.find((r: { process: string }) => r.process === 'MEAL_REBATE');
+      expect((await principal.post(`/approval-requests/${waiting.id}/decisions`).send({ decision: 'APPROVE' })).body.error.code).toBe('ALREADY_BILLED');
     });
 
     test('cannot reach back into a month that has been billed', async () => {

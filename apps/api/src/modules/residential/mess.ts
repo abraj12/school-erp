@@ -1,16 +1,18 @@
-import { Body, Controller, Get, Headers, HttpCode, Inject, Injectable, Param, ParseUUIDPipe, Post, Put } from '@nestjs/common';
+import { Body, Controller, Get, Headers, HttpCode, Inject, Injectable, Param, ParseUUIDPipe, Post, Put, type OnModuleInit } from '@nestjs/common';
 import {
   canteenItemSchema, canteenSaleSchema, mealRebateSchema, mealServeSchema, mealSubscriptionSchema, mealVenueSchema, menuSchema,
   type ChildMenuItem, type MealRebateView, type MealVenueView, type VenueToday,
 } from '@erp/contracts';
 import type { z } from 'zod';
 import { CLOCK, type Clock } from '../../common/clock.js';
-import type { Db } from '../../common/db.js';
+import type { Db, Tx } from '../../common/db.js';
 import { errors } from '../../common/errors.js';
 import { Auth, CurrentActor, type Actor, type AuthContext } from '../../common/request-context.js';
 import { DB } from '../../common/tokens.js';
 import { Valid } from '../../common/zod.js';
 import { istDate } from '../calendar/working-days.js';
+import { audit } from '../audit/index.js';
+import { Approvals } from '../finance/approvals.js';
 import { idempotent } from '../finance/idempotency.js';
 import { post } from '../finance/ledger.js';
 import { Authenticated, RequirePermission } from '../iam/http/decorators.js';
@@ -19,11 +21,37 @@ import { fullName, isoDay, isUniqueViolation, list } from '../operations/shared.
 type In<S extends z.ZodType> = z.output<S>;
 
 @Injectable()
-export class Mess {
+export class Mess implements OnModuleInit {
   constructor(
     @Inject(DB) private readonly db: Db,
     @Inject(CLOCK) private readonly clock: Clock,
+    private readonly approvals: Approvals,
   ) {}
+
+  onModuleInit() {
+    this.approvals.register('MEAL_REBATE', {
+      approve: async (tx, c) => {
+        const r = await tx.mealRebate.findUnique({ where: { id: c.entityId } });
+        if (!r || r.status !== 'PENDING') throw errors.rule('INVALID_TRANSITION', 'This rebate is no longer waiting for a decision.');
+        await this.assertNotBilled(tx, r.studentId, isoDay(r.fromDate), isoDay(r.untilDate));
+        await tx.mealRebate.update({ where: { id: r.id }, data: { status: 'APPROVED', updatedBy: c.actor.userId } });
+      },
+      reject: async (tx, c) => void (await tx.mealRebate.update({ where: { id: c.entityId }, data: { status: 'REJECTED', updatedBy: c.actor.userId } })),
+    });
+  }
+
+  /**
+   * Takes the same lock as an invoice run's approval, so a month cannot be billed while a rebate for it is being checked.
+   * What has been invoiced is changed by the Accountant, with the usual approval.
+   */
+  private async assertNotBilled(tx: Tx, studentId: string, from: string, until: string) {
+    await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext('invoice_run'))`;
+    const months: string[] = [];
+    for (let d = new Date(`${from.slice(0, 7)}-01`); d <= new Date(until); d = new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth() + 1, 1))) months.push(d.toISOString().slice(0, 7));
+    if (await tx.invoice.count({ where: { studentId, periodKey: { in: months }, status: { not: 'CANCELLED' }, lines: { some: { kind: 'CHARGE', feeHead: { kind: 'MESS' } } } } })) {
+      throw errors.rule('ALREADY_BILLED', 'Meals for part of these days have already been invoiced. Ask the Accountant to adjust that invoice.');
+    }
+  }
 
   private today() {
     return istDate(this.clock.now());
@@ -63,23 +91,22 @@ export class Mess {
     return this.db.mealSubscription.create({ data: { ...input, validFrom: new Date(input.validFrom), createdBy: actor.userId }, select: { id: true } });
   }
 
-  /**
-   * Days a child is away and should not be charged for meals. It cannot reach into a month that has already been billed:
-   * what has been invoiced is changed by the Accountant, with the usual approval.
-   */
+  /** Days a child is away and should not be charged for meals. The Principal agrees to it, since it lowers what the family pays. */
   async addRebate(input: In<typeof mealRebateSchema>, actor: Actor) {
-    if (!(await this.db.student.count({ where: { id: input.studentId, status: 'ACTIVE' } }))) throw errors.notFound();
-    const months: string[] = [];
-    for (let d = new Date(`${input.from.slice(0, 7)}-01`); d <= new Date(input.until); d = new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth() + 1, 1))) months.push(d.toISOString().slice(0, 7));
-    if (await this.db.invoice.count({ where: { studentId: input.studentId, periodKey: { in: months }, status: { not: 'CANCELLED' }, lines: { some: { kind: 'CHARGE', feeHead: { kind: 'MESS' } } } } })) {
-      throw errors.rule('ALREADY_BILLED', 'Meals for part of these days have already been invoiced. Ask the Accountant to adjust that invoice.');
-    }
-    return this.db.mealRebate.create({ data: { studentId: input.studentId, fromDate: new Date(input.from), untilDate: new Date(input.until), reason: input.reason, createdBy: actor.userId }, select: { id: true } });
+    if ((Date.parse(input.until) - Date.parse(input.from)) / 86_400_000 > 92) throw errors.rule('REBATE_TOO_LONG', 'A rebate can cover three months at most. Ask for another one after that.');
+    return this.db.$transaction(async (tx) => {
+      if (!(await tx.student.count({ where: { id: input.studentId, status: 'ACTIVE' } }))) throw errors.notFound();
+      await this.assertNotBilled(tx, input.studentId, input.from, input.until);
+      const r = await tx.mealRebate.create({ data: { studentId: input.studentId, fromDate: new Date(input.from), untilDate: new Date(input.until), reason: input.reason, createdBy: actor.userId }, select: { id: true } });
+      await this.approvals.submit(tx, { process: 'MEAL_REBATE', entityType: 'meal_rebate', entityId: r.id, summary: `Meal rebate from ${input.from} to ${input.until}: ${input.reason}`, actor });
+      await audit(tx, actor, { action: 'meal_rebate.requested', entityType: 'meal_rebate', entityId: r.id, after: { from: input.from, until: input.until } });
+      return r;
+    });
   }
 
   async rebates(): Promise<MealRebateView[]> {
     const rows = await this.db.mealRebate.findMany({ orderBy: { id: 'desc' }, take: 200, include: { student: { include: { person: true } } } });
-    return rows.map((r) => ({ id: r.id, student: fullName(r.student.person), from: isoDay(r.fromDate), until: isoDay(r.untilDate), reason: r.reason }));
+    return rows.map((r) => ({ id: r.id, student: fullName(r.student.person), from: isoDay(r.fromDate), until: isoDay(r.untilDate), reason: r.reason, status: r.status }));
   }
 
   async serve(input: In<typeof mealServeSchema>, actor: Actor) {

@@ -43,6 +43,8 @@ const CHAINS: Record<string, { role: string; upTo?: number }[]> = {
   REQUISITION: [{ role: 'PRINCIPAL' }, { role: 'VICE_PRINCIPAL' }],
   PURCHASE_ORDER: [{ role: 'PRINCIPAL' }],
   ASSET_DISPOSAL: [{ role: 'PRINCIPAL' }],
+  HOSTEL_DEPOSIT_REFUND: [{ role: 'PRINCIPAL' }],
+  MEAL_REBATE: [{ role: 'PRINCIPAL' }],
   VENDOR_BILL_MISMATCH: [{ role: 'PRINCIPAL' }],
   SCHOLARSHIP_AWARD: [{ role: 'PRINCIPAL' }, { role: 'VICE_PRINCIPAL' }],
   INVOICE_CANCEL: [{ role: 'PRINCIPAL' }],

@@ -219,6 +219,7 @@ model HostelAdmission {
   rollCallRecordAdmission     RollCallRecord[]      @relation("RollCallRecord_admission")
   hostelVisitorAllowAdmission HostelVisitorAllow[]  @relation("HostelVisitorAllow_admission")
   hostelLeaveAdmission        HostelLeave[]         @relation("HostelLeave_admission")
+  hostelDepositAdmission      HostelDeposit[]       @relation("HostelDeposit_admission")
   id                          String                @id @default(dbgenerated("uuidv7()")) @db.Uuid
   hostelId                    String                @map("hostel_id") @db.Uuid
   hostel                      Hostel                @relation("HostelAdmission_hostel", fields: [hostelId], references: [id], onDelete: Restrict)
@@ -487,6 +488,12 @@ model HostelInspection {
 }
 
 /// Days a child on the meal plan is away and not charged for meals.
+enum MealRebateStatus {
+  PENDING
+  APPROVED
+  REJECTED
+}
+
 model MealRebate {
   id        String   @id @default(dbgenerated("uuidv7()")) @db.Uuid
   studentId String   @map("student_id") @db.Uuid
@@ -494,6 +501,8 @@ model MealRebate {
   fromDate  DateTime @map("from_date") @db.Date
   untilDate DateTime @map("until_date") @db.Date
   reason    String
+  /// A rebate lowers what a family pays, so the Principal agrees to it before it counts.
+  status    MealRebateStatus @default(PENDING)
   createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
   updatedAt DateTime @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(3)
   createdBy String?  @map("created_by") @db.Uuid
@@ -501,4 +510,32 @@ model MealRebate {
 
   @@index([studentId, fromDate])
   @@map("meal_rebates")
+}
+
+enum HostelDepositStatus {
+  HELD
+  REFUND_REQUESTED
+  REFUNDED
+}
+
+/// The refundable deposit a hostel resident pays. It is owed back to the family and is posted to the books as such.
+model HostelDeposit {
+  id              String              @id @default(dbgenerated("uuidv7()")) @db.Uuid
+  admissionId     String              @map("admission_id") @db.Uuid
+  admission       HostelAdmission     @relation("HostelDeposit_admission", fields: [admissionId], references: [id], onDelete: Restrict)
+  amount          BigInt
+  method          PaymentMethod
+  receivedOn      DateTime            @map("received_on") @db.Date
+  status          HostelDepositStatus @default(HELD)
+  deduction       BigInt              @default(0)
+  deductionReason String?             @map("deduction_reason")
+  refunded        BigInt?
+  refundedOn      DateTime?           @map("refunded_on") @db.Date
+  createdAt       DateTime            @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt       DateTime            @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(3)
+  createdBy       String?             @map("created_by") @db.Uuid
+  updatedBy       String?             @map("updated_by") @db.Uuid
+
+  @@index([admissionId, status])
+  @@map("hostel_deposits")
 }

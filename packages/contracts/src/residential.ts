@@ -208,4 +208,24 @@ export interface MealRebateView {
   from: string;
   until: string;
   reason: string;
+  status: 'PENDING' | 'APPROVED' | 'REJECTED';
+}
+
+export const hostelDepositSchema = z.object({
+  amount: z.int().min(1).max(100_000_000),
+  method: z.enum(['CASH', 'CHEQUE', 'DD', 'BANK_TRANSFER', 'UPI_COUNTER', 'POS']),
+  receivedOn: date,
+});
+export const depositRefundSchema = z
+  .object({ deduction: z.int().min(0).max(100_000_000), reason: z.string().trim().min(3).max(300).optional() })
+  .refine((v) => v.deduction === 0 || v.reason !== undefined, { path: ['reason'], message: 'Say what the deduction is for.' });
+export interface HostelDepositView {
+  id: string;
+  student: string;
+  amount: number;
+  method: string;
+  receivedOn: string;
+  status: 'HELD' | 'REFUND_REQUESTED' | 'REFUNDED';
+  deduction: number;
+  refunded: number | null;
 }

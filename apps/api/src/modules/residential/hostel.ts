@@ -1,7 +1,7 @@
-import { Body, Controller, Get, HttpCode, Inject, Injectable, Param, ParseUUIDPipe, Post } from '@nestjs/common';
+import { Body, Controller, Get, HttpCode, Inject, Injectable, Param, ParseUUIDPipe, Post, type OnModuleInit } from '@nestjs/common';
 import {
-  assignBedSchema, bedSchema, hostelApplicationSchema, hostelDecisionSchema, hostelInspectionSchema, hostelLeaveSchema, hostelSchema, hostelVisitorSchema, openRollCallSchema, submitRollCallSchema, wardenSchema,
-  type BedView, type ChildHostel, type HostelInspectionView, type HostelLeaveView, type HostelOptions, type HostelView, type HostelVisitorView, type ResidentView, type RollCallView,
+  assignBedSchema, bedSchema, hostelApplicationSchema, depositRefundSchema, hostelDecisionSchema, hostelDepositSchema, hostelInspectionSchema, hostelLeaveSchema, hostelSchema, hostelVisitorSchema, openRollCallSchema, submitRollCallSchema, wardenSchema,
+  type BedView, type ChildHostel, type HostelDepositView, type HostelInspectionView, type HostelLeaveView, type HostelOptions, type HostelView, type HostelVisitorView, type ResidentView, type RollCallView,
 } from '@erp/contracts';
 import type { z } from 'zod';
 import { CLOCK, type Clock } from '../../common/clock.js';
@@ -13,6 +13,8 @@ import { Valid } from '../../common/zod.js';
 import type { Prisma } from '../../generated/prisma/client.js';
 import { audit } from '../audit/index.js';
 import { istDate } from '../calendar/working-days.js';
+import { Approvals } from '../finance/approvals.js';
+import { post } from '../finance/ledger.js';
 import { Authenticated, RequirePermission } from '../iam/http/decorators.js';
 import { NotificationsService } from '../notifications/notifications.service.js';
 import { fullName, isUniqueViolation, list, myEmployee, peopleWith } from '../operations/shared.js';
@@ -21,12 +23,31 @@ import { emit } from '../platform/events/outbox.js';
 type In<S extends z.ZodType> = z.output<S>;
 
 @Injectable()
-export class Hostels {
+export class Hostels implements OnModuleInit {
   constructor(
     @Inject(DB) private readonly db: Db,
     @Inject(CLOCK) private readonly clock: Clock,
     private readonly notifications: NotificationsService,
+    private readonly approvals: Approvals,
   ) {}
+
+  onModuleInit() {
+    this.approvals.register('HOSTEL_DEPOSIT_REFUND', {
+      approve: async (tx, c) => {
+        const d = await tx.hostelDeposit.findUnique({ where: { id: c.entityId } });
+        if (!d || d.status !== 'REFUND_REQUESTED') throw errors.rule('INVALID_TRANSITION', 'This deposit is no longer waiting to be refunded.');
+        const refunded = d.amount - d.deduction;
+        const date = istDate(this.clock.now());
+        await tx.$executeRaw`INSERT INTO ledger_accounts (code, name, type) VALUES ('HOSTEL_DEPOSITS', 'Hostel deposits held', 'LIABILITY'), ('HOSTEL_DAMAGE_RECOVERY', 'Hostel damage recovered', 'INCOME') ON CONFLICT (code) DO NOTHING`;
+        await post(tx, {
+          date, memo: 'Hostel deposit refunded', sourceType: 'hostel_deposit_refund', sourceId: d.id, userId: c.actor.userId,
+          lines: [{ account: 'HOSTEL_DEPOSITS', debit: Number(d.amount) }, { account: d.method === 'CASH' ? 'CASH' : 'BANK', credit: Number(refunded) }, { account: 'HOSTEL_DAMAGE_RECOVERY', credit: Number(d.deduction) }],
+        });
+        await tx.hostelDeposit.update({ where: { id: d.id }, data: { status: 'REFUNDED', refunded, refundedOn: new Date(date), updatedBy: c.actor.userId } });
+      },
+      reject: async (tx, c) => void (await tx.hostelDeposit.update({ where: { id: c.entityId }, data: { status: 'HELD', deduction: 0, deductionReason: null, updatedBy: c.actor.userId } })),
+    });
+  }
 
   private today() {
     return new Date(istDate(this.clock.now()));
@@ -284,6 +305,53 @@ export class Hostels {
     return rows.map((l) => this.leaveView(l));
   }
 
+  // ---- deposits
+
+  /** Takes a refundable deposit from a child who has a place. It is money owed back to the family, so it is posted as a liability. */
+  async takeDeposit(admissionId: string, input: In<typeof hostelDepositSchema>, auth: AuthContext, actor: Actor) {
+    return this.db.$transaction(async (tx) => {
+      await tx.$executeRaw`SELECT 1 FROM hostel_admissions WHERE id = ${admissionId}::uuid FOR UPDATE`;
+      const a = await this.admission(tx, admissionId, auth);
+      if (a.status === 'REJECTED' || a.status === 'CHECKED_OUT') throw errors.rule('INVALID_TRANSITION', 'A deposit is taken for a child who has, or is about to have, a place.');
+      if (await tx.hostelDeposit.count({ where: { admissionId, status: { in: ['HELD', 'REFUND_REQUESTED'] } } })) throw errors.rule('DEPOSIT_HELD', 'This child already has a deposit held.');
+      const d = await tx.hostelDeposit.create({ data: { admissionId, amount: input.amount, method: input.method, receivedOn: new Date(input.receivedOn), createdBy: actor.userId }, select: { id: true } });
+      await tx.$executeRaw`INSERT INTO ledger_accounts (code, name, type) VALUES ('HOSTEL_DEPOSITS', 'Hostel deposits held', 'LIABILITY') ON CONFLICT (code) DO NOTHING`;
+      await post(tx, {
+        date: input.receivedOn, memo: 'Hostel deposit received', sourceType: 'hostel_deposit', sourceId: d.id, userId: actor.userId,
+        lines: [{ account: input.method === 'CASH' ? 'CASH' : 'BANK', debit: input.amount }, { account: 'HOSTEL_DEPOSITS', credit: input.amount }],
+      });
+      await audit(tx, actor, { action: 'hostel_deposit.received', entityType: 'hostel_deposit', entityId: d.id, after: { amount: input.amount } });
+      return d;
+    });
+  }
+
+  async deposits(hostelId: string, auth: AuthContext): Promise<HostelDepositView[]> {
+    await this.assertHostel(this.db, hostelId, auth);
+    const rows = await this.db.hostelDeposit.findMany({ where: { admission: { hostelId } }, orderBy: { id: 'desc' }, take: 200, include: { admission: { include: { student: { include: { person: true } } } } } });
+    return rows.map((d) => ({
+      id: d.id, student: fullName(d.admission.student.person), amount: Number(d.amount), method: d.method, receivedOn: d.receivedOn.toISOString().slice(0, 10),
+      status: d.status, deduction: Number(d.deduction), refunded: d.refunded === null ? null : Number(d.refunded),
+    }));
+  }
+
+  /** Asks the Principal to give the deposit back, less any deduction, once the child has left. */
+  async requestRefund(id: string, input: In<typeof depositRefundSchema>, auth: AuthContext, actor: Actor) {
+    return this.db.$transaction(async (tx) => {
+      await tx.$executeRaw`SELECT 1 FROM hostel_deposits WHERE id = ${id}::uuid FOR UPDATE`;
+      const d = await tx.hostelDeposit.findFirst({ where: { id, admission: { hostel: this.scope(auth) } }, include: { admission: { include: { student: { include: { person: true } } } } } });
+      if (!d) throw errors.notFound();
+      if (d.status !== 'HELD') throw errors.conflict('REFUND_ALREADY_ASKED', 'A refund has already been asked for, or made.');
+      if (d.admission.status !== 'CHECKED_OUT') throw errors.rule('STILL_RESIDENT', 'A deposit is refunded once the child has left the hostel.');
+      if (input.deduction > Number(d.amount)) throw errors.rule('DEDUCTION_TOO_LARGE', 'The deduction cannot be more than the deposit.');
+      await tx.hostelDeposit.update({ where: { id }, data: { status: 'REFUND_REQUESTED', deduction: input.deduction, deductionReason: input.reason ?? null, updatedBy: actor.userId } });
+      await this.approvals.submit(tx, {
+        process: 'HOSTEL_DEPOSIT_REFUND', entityType: 'hostel_deposit', entityId: id, amount: Number(d.amount) - input.deduction, actor,
+        summary: `Return the hostel deposit of ${fullName(d.admission.student.person)}: ${Number(d.amount) - input.deduction} paise back${input.deduction ? `, ${input.deduction} paise kept (${input.reason})` : ''}`,
+      });
+      return { id, status: 'REFUND_REQUESTED' as const };
+    });
+  }
+
   // ---- inspections
 
   async inspect(hostelId: string, input: In<typeof hostelInspectionSchema>, auth: AuthContext) {
@@ -456,6 +524,25 @@ export class HostelController {
   @Get('hostel-admissions/:id/visitors')
   async visitors(@Param('id', ParseUUIDPipe) id: string, @Auth() ctx: AuthContext) {
     return list(await this.hostels.visitors(id, ctx));
+  }
+
+  @RequirePermission('hostels.operate')
+  @Post('hostel-admissions/:id/deposit')
+  takeDeposit(@Param('id', ParseUUIDPipe) id: string, @Body(new Valid(hostelDepositSchema)) b: In<typeof hostelDepositSchema>, @Auth() ctx: AuthContext, @CurrentActor() actor: Actor) {
+    return this.hostels.takeDeposit(id, b, ctx, actor);
+  }
+
+  @RequirePermission('hostels.operate')
+  @Get('hostels/:id/deposits')
+  async deposits(@Param('id', ParseUUIDPipe) id: string, @Auth() ctx: AuthContext) {
+    return list(await this.hostels.deposits(id, ctx));
+  }
+
+  @RequirePermission('hostels.operate')
+  @Post('hostel-deposits/:id/refund')
+  @HttpCode(200)
+  refund(@Param('id', ParseUUIDPipe) id: string, @Body(new Valid(depositRefundSchema)) b: In<typeof depositRefundSchema>, @Auth() ctx: AuthContext, @CurrentActor() actor: Actor) {
+    return this.hostels.requestRefund(id, b, ctx, actor);
   }
 
   @RequirePermission('hostels.operate')

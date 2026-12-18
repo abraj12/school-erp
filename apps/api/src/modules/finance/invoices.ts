@@ -83,7 +83,7 @@ async function serviceUsage(db: Db | Tx, students: { id: string; joined: string 
     db.mealSubscription.findMany({
       where: { studentId: { in: ids }, validFrom: { lte: last }, OR: [{ validUntil: null }, { validUntil: { gte: first } }] },
     }),
-    db.mealRebate.findMany({ where: { studentId: { in: ids }, fromDate: { lte: last }, untilDate: { gte: first } } }),
+    db.mealRebate.findMany({ where: { status: 'APPROVED', studentId: { in: ids }, fromDate: { lte: last }, untilDate: { gte: first } } }),
   ]);
   seats.sort((a, b) => (a.tripTemplate.direction === b.tripTemplate.direction ? 0 : a.tripTemplate.direction === 'PICKUP' ? -1 : 1));
 

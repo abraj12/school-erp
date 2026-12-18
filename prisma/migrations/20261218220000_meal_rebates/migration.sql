@@ -1,3 +1,6 @@
+-- CreateEnum
+CREATE TYPE "MealRebateStatus" AS ENUM ('PENDING', 'APPROVED', 'REJECTED');
+
 -- CreateTable
 CREATE TABLE "meal_rebates" (
     "id" UUID NOT NULL DEFAULT uuidv7(),
@@ -5,6 +8,7 @@ CREATE TABLE "meal_rebates" (
     "from_date" DATE NOT NULL,
     "until_date" DATE NOT NULL,
     "reason" TEXT NOT NULL,
+    "status" "MealRebateStatus" NOT NULL DEFAULT 'PENDING',
     "created_at" TIMESTAMPTZ(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
     "updated_at" TIMESTAMPTZ(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
     "created_by" UUID,
