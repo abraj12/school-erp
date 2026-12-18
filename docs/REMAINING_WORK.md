@@ -75,10 +75,10 @@ Everything still to be coded, from all phases, in the order it is being done. An
 - [x] Mess rebates (the Principal agrees; days away come off a pro-rated meal charge; cannot reach into a month already billed)
 
 ## Batch 8: engagement, insights and admin
-- [ ] Achievements form
-- [ ] Website menu, images and news
-- [ ] Principal's review screen for messages
-- [ ] Screen for AI drafts
+- [x] Achievements form (a teacher records one for a child they teach; the Vice Principal approves)
+- [x] Website menu, images and news (menu order and visibility per page; one picture per page, location data removed; news posts; public menu and news pages. The photo gallery stays for signed-in families only, because it shows children)
+- [x] Principal's review screen for messages (list shows who and how many, never the words; reading needs a reason and is logged; a message can be hidden)
+- [x] Screen for AI drafts (works when the school has switched a provider on; otherwise it says AI summaries are off. Not exercised in the browser tests because no provider is configured)
 - [ ] Check-out times and late detection from card readers
 - [ ] Report library with Excel and PDF export
 - [ ] Performance trends and class comparison

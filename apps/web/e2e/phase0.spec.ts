@@ -1943,7 +1943,6 @@ test('the canteen till takes a cash sale', async () => {
   await page.getByRole('button', { name: 'Paid in cash' }).click();
   await expect(page.getByRole('status').filter({ hasText: 'Sale recorded: ₹30.00' })).toBeVisible();
   await axe(page);
-  await principal.context.close();
 });
 
 // Phase 6: families and teachers, learning at home, and the public website.
@@ -1999,6 +1998,7 @@ test('a parent writes to their child\'s teacher and gets an answer', async ({ br
     await expect(dialog(head).getByText('Divya finds fractions hard.', { exact: false })).toHaveCount(0);
     await dialog(head).getByRole('button', { name: 'Close' }).click();
   } finally {
+    await principal.context.close();
     await home.context.close();
     await teacher6.context.close();
   }
