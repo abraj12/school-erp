@@ -143,6 +143,15 @@ describe('cancelling and notes', () => {
     ok(await kiranParent.post(`/me/ptm-slots/${slots[0]!.id}/book`).send({ studentId: s.kiran }));
   });
 
+  test('a booking cannot be given up once the meeting has started, or after notes were written', async () => {
+    t.clock.advanceMinutes(60 * 24 * 5 + 11 * 60);
+    expect((await kiranParent.post(`/me/ptm-slots/${slotId}/release`)).body.error.code).toBe('MEETING_HELD');
+    t.clock.reset();
+    ok(await s.meera.put(`/me/ptm-slots/${slotId}/notes`).send({ notes: 'Spoke about homework.' }));
+    expect((await kiranParent.post(`/me/ptm-slots/${slotId}/release`)).body.error.code).toBe('MEETING_HELD');
+    expect((await t.db.ptmSlot.findUniqueOrThrow({ where: { id: slotId } })).notes).toBe('Spoke about homework.');
+  });
+
   test('another teacher cannot cancel it', async () => {
     expect((await s.arun.post(`/me/ptm-slots/${slotId}/cancel`)).status).toBe(404);
   });

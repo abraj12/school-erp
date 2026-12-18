@@ -18,6 +18,11 @@ export const mfaConfirmSchema = z.object({ code: z.string().min(1).max(20) });
 export const changePasswordSchema = z.object({ currentPassword: password, newPassword: password });
 export const forgotPasswordSchema = z.object({ identifier });
 export const resetPasswordSchema = z.object({ token: z.string().min(10).max(200), newPassword: password });
+export const contactCodeSchema = z.discriminatedUnion('kind', [
+  z.object({ kind: z.literal('EMAIL'), value: z.email().max(200) }),
+  z.object({ kind: z.literal('PHONE'), value: z.string().regex(/^\+[1-9]\d{7,14}$/, 'Use the full number with country code, for example +919876543210') }),
+]);
+export const contactVerifySchema = z.intersection(contactCodeSchema, z.object({ code: z.string().trim().regex(/^\d{6}$/) }));
 export const otpRequestSchema = z.object({ phone });
 export const otpVerifySchema = z.object({ phone, code: z.string().min(1).max(10), client });
 

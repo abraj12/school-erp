@@ -171,14 +171,22 @@ export class Ptm {
   }
 
   async release(id: string, auth: AuthContext, actor: Actor) {
-    const r = await this.db.$transaction(async (tx) => {
+    // Still the child's guardian with portal access, or the booking is not theirs to give up.
+    const own = await this.db.ptmSlot.findFirst({ where: { id, bookedByPersonId: auth.personId, cancelledAt: null }, select: { studentId: true } });
+    if (!own?.studentId) throw errors.notFound();
+    await linkedChild(this.db, auth.personId, own.studentId);
+    return this.db.$transaction(async (tx) => {
       await tx.$executeRaw`SELECT 1 FROM ptm_slots WHERE id = ${id}::uuid FOR UPDATE`;
-      const u = await tx.ptmSlot.updateMany({ where: { id, bookedByPersonId: auth.personId, cancelledAt: null }, data: { studentId: null, bookedByPersonId: null, bookedAt: null, notes: null, updatedBy: actor.userId } });
-      if (u.count === 1) await audit(tx, actor, { action: 'ptm.slot_released', entityType: 'ptm_slot', entityId: id });
-      return u.count;
+      const slot = await tx.ptmSlot.findFirst({ where: { id, bookedByPersonId: auth.personId, cancelledAt: null } });
+      if (!slot?.studentId) throw errors.notFound();
+      // A meeting that has started or been written up is a record, not a booking: the teacher's notes stay.
+      if (slot.startsAt.getTime() <= this.clock.now().getTime() || slot.notes !== null) {
+        throw errors.rule('MEETING_HELD', 'This meeting has already started, so the booking can no longer be given up.');
+      }
+      await tx.ptmSlot.update({ where: { id }, data: { studentId: null, bookedByPersonId: null, bookedAt: null, updatedBy: actor.userId } });
+      await audit(tx, actor, { action: 'ptm.slot_released', entityType: 'ptm_slot', entityId: id });
+      return { id };
     });
-    if (r === 0) throw errors.notFound();
-    return { id };
   }
 }
 

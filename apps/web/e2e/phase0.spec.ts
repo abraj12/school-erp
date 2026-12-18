@@ -1895,6 +1895,21 @@ test('a meeting day is set, a teacher publishes times, a parent books one, and t
     await axe(t);
     await p.reload();
     await expect(p.getByText('Agreed a reading plan')).toHaveCount(0);
+
+    // The parent changes their own mobile number: a code goes to the new one first.
+    await p.getByRole('button', { name: 'Change my mobile number' }).click();
+    await dialog(p).getByLabel('New mobile number (with country code)').fill('+919812300002');
+    await dialog(p).getByRole('button', { name: 'Send code' }).click();
+    await expect(dialog(p)).toContainText('+919812300002');
+    await dialog(p).getByLabel('Code you received').fill('000000');
+    await dialog(p).getByRole('button', { name: 'Confirm change' }).click();
+    await expect(dialog(p).getByRole('alert')).toContainText('not right');
+    let code = '';
+    await expect.poll(async () => (code = await (await fetch('http://localhost:3199/last-contact-code')).text())).toMatch(/^\d{6}$/);
+    await dialog(p).getByLabel('Code you received').fill(code);
+    await dialog(p).getByRole('button', { name: 'Confirm change' }).click();
+    await expect(p.getByRole('status').filter({ hasText: 'Your contact details were updated.' })).toBeVisible();
+    await axe(p);
   } finally {
     await home.context.close();
     await teacher6.context.close();

@@ -1,3 +1,5 @@
+import { ContactController } from './http/contact.controller.js';
+import { ContactService } from './application/contact.service.js';
 import { Module } from '@nestjs/common';
 import { APP_GUARD } from '@nestjs/core';
 import type { Config } from '../../common/config.js';
@@ -16,13 +18,14 @@ import { buildMessenger } from './infra/messenger.factory.js';
 import { RateLimiter } from './infra/rate-limiter.js';
 
 @Module({
-  controllers: [AuthController, UsersController],
+  controllers: [AuthController, UsersController, ContactController],
   providers: [
     AccessService,
     AuthService,
     MfaService,
     SessionsService,
     RateLimiter,
+    ContactService,
     RolesService,
     UsersService,
     { provide: APP_GUARD, useClass: AuthGuard },
@@ -32,6 +35,6 @@ import { RateLimiter } from './infra/rate-limiter.js';
       useFactory: (c: Config) => buildMessenger(c),
     },
   ],
-  exports: [AccessService, SessionsService, RateLimiter, MESSENGER],
+  exports: [AccessService, ContactService, SessionsService, RateLimiter, MESSENGER],
 })
 export class IamModule {}

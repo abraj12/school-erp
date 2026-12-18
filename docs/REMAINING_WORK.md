@@ -45,7 +45,7 @@ Everything still to be coded, from all phases, in the order it is being done. An
 - [x] Student sign-in (own attendance, timetable, homework, study material and report cards only)
 - [x] OTP sign-in screen for parents
 - [x] Leave requests by parents
-- [ ] Parents changing their own email or mobile, with verification
+- [x] Parents changing their own email or mobile, with verification
 - [x] Attachments on messages (replies in the screen; starting a thread with a file works through the API)
 - [x] Parent-teacher meeting slots (reminders the day before are not built)
 - [x] Notification preferences and quiet hours
