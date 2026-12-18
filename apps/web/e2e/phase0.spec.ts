@@ -1419,6 +1419,44 @@ test('a child leaves early only on an approved pass, with their own guardian', a
   await axe(page);
 });
 
+test('goods leave on an approved pass that the guard finds by its number', async () => {
+  await nav(page, 'Front desk');
+  await page.getByRole('button', { name: 'New goods pass' }).click();
+  await dialog(page).getByLabel('What the goods are').fill('Two projectors for repair');
+  await dialog(page).getByLabel('Who is carrying them').fill('Service van');
+  await dialog(page).getByLabel('Reason').fill('Lamp replacement');
+  await dialog(page).getByLabel('They will come back').check();
+  const local = (minutes: number) => new Date(Date.now() + minutes * 60_000 + 330 * 60_000).toISOString().slice(0, 16);
+  await dialog(page).getByLabel('Valid from').fill(local(-30));
+  await dialog(page).getByLabel('Valid until').fill(local(120));
+  await save(page);
+  const mine = row(page, /Two projectors.*Waiting for approval/);
+  await expect(mine).toBeVisible();
+  const number = (await mine.innerText()).match(/MP\/\d{4}\/\d{5}/)![0];
+
+  const head = principal.tab;
+  await nav(head, 'Front desk');
+  await head.reload();
+  await row(head, /Two projectors/).getByRole('button', { name: `Approve ${number}` }).click();
+  await expect(row(head, /Two projectors/)).toContainText('Approved');
+
+  await page.reload();
+  await row(page, /Two projectors/).getByRole('button', { name: `Show the code for ${number}` }).click();
+  await expect(dialog(page).getByRole('img', { name: `QR code for ${number}` })).toBeVisible();
+  await dialog(page).getByRole('button', { name: 'Close' }).click();
+
+  await page.getByLabel('Pass number (scan the code or type it)').fill(number);
+  await page.getByRole('button', { name: 'Find the pass' }).click();
+  await expect(page.getByRole('status').filter({ hasText: 'Two projectors for repair' })).toBeVisible();
+  await page.getByRole('button', { name: 'Let it through' }).click();
+  await expect(row(page, /Two projectors/)).toContainText('Out');
+
+  await page.getByLabel('Pass number (scan the code or type it)').fill('GP/2026/99999');
+  await page.getByRole('button', { name: 'Find the pass' }).click();
+  await expect(page.getByText('This record does not exist.')).toBeVisible();
+  await axe(page);
+});
+
 test('a parent raises a confidential complaint and sees the reply, but not the school\'s notes', async () => {
   const p = family.tab;
   await p.getByRole('button', { name: 'Raise a complaint' }).click();

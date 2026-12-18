@@ -61,7 +61,7 @@ Everything still to be coded, from all phases, in the order it is being done. An
 - [x] Library reservations, lost-book charge, fine waiver
 - [x] Automatic escalation of overdue complaints
 - [x] Purchase orders with several lines; stock count; asset disposal
-- [ ] QR scanning at the gate; material passes
+- [x] QR scanning at the gate; material passes (the guard types or scans a pass number and gets the pass; goods passes are asked for, approved by someone else and recorded at the gate; QR codes drawn for printing. A phone-camera scanner is not built: USB scanners type the number like a keyboard)
 
 ## Batch 7: transport and hostel
 - [ ] Trips scheduled automatically each day

@@ -915,6 +915,45 @@ model GatePass {
   @@map("gate_passes")
 }
 
+enum MaterialDirection {
+  OUT
+  IN
+}
+
+enum MaterialPassStatus {
+  REQUESTED
+  APPROVED
+  REJECTED
+  OUT
+  RETURNED
+  CLOSED
+}
+
+/// Goods that leave or enter the campus. Returnable goods are checked back in; everything else is closed at the gate.
+model MaterialPass {
+  id          String             @id @default(dbgenerated("uuidv7()")) @db.Uuid
+  passNo      String             @unique @map("pass_no")
+  direction   MaterialDirection
+  description String
+  carriedBy   String             @map("carried_by")
+  returnable  Boolean
+  reason      String
+  validFrom   DateTime           @map("valid_from") @db.Timestamptz(3)
+  validUntil  DateTime           @map("valid_until") @db.Timestamptz(3)
+  status      MaterialPassStatus @default(REQUESTED)
+  requestedBy String             @map("requested_by") @db.Uuid
+  approvedBy  String?            @map("approved_by") @db.Uuid
+  movedAt     DateTime?          @map("moved_at") @db.Timestamptz(3)
+  returnedAt  DateTime?          @map("returned_at") @db.Timestamptz(3)
+  createdAt   DateTime           @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt   DateTime           @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(3)
+  createdBy   String?            @map("created_by") @db.Uuid
+  updatedBy   String?            @map("updated_by") @db.Uuid
+
+  @@index([status])
+  @@map("material_passes")
+}
+
 enum IncidentSeverity {
   LOW
   MEDIUM

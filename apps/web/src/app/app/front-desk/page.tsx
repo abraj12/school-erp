@@ -10,6 +10,7 @@ import { TablePanel } from '@/components/table';
 import { Button, LoadError, Loading, PageTitle } from '@/components/ui';
 import { list, useCan, dateTime, inIndia } from '@/lib/learning';
 import { useForms, opts } from '@/components/ops';
+import { MaterialPasses, Scan } from '@/components/gate-scan';
 
 type Forms = ReturnType<typeof useForms>;
 
@@ -152,8 +153,10 @@ export default function FrontDeskPage() {
     <>
       <PageTitle>{t('frontDesk')}</PageTitle>
       <div className="flex flex-col gap-6">
+        {can('gate_passes.verify') && <Scan />}
         {can('gate_passes.verify') && <Gate f={f} />}
         {can('gate_passes.request') && <Passes f={f} />}
+        {can('gate_passes.request') && <MaterialPasses f={f} />}
         {can('visitors.manage') && <Visits f={f} />}
         {can('incidents.manage') && <Incidents f={f} />}
       </div>

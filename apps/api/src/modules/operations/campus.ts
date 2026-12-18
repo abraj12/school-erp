@@ -1,8 +1,9 @@
-import { Body, Controller, Get, HttpCode, Inject, Injectable, Param, ParseUUIDPipe, Post } from '@nestjs/common';
+import { Body, Controller, Get, HttpCode, Inject, Injectable, Param, ParseUUIDPipe, Post, StreamableFile } from '@nestjs/common';
 import {
   approveSchema, blockVisitorSchema, emergencyBroadcastSchema, gatePassSchema, incidentSchema, incidentStatusSchema, visitSchema,
   type EmergencyBroadcastView, type GatePassOptions, type GatePassView, type IncidentView, type PersonOption, type VisitView,
 } from '@erp/contracts';
+import QRCode from 'qrcode';
 import type { z } from 'zod';
 import { CLOCK, type Clock } from '../../common/clock.js';
 import type { Db } from '../../common/db.js';
@@ -103,6 +104,17 @@ export class GatePasses {
 
   all() {
     return this.views({});
+  }
+
+  async byNumber(passNo: string): Promise<GatePassView | undefined> {
+    return (await this.views({ passNo }))[0];
+  }
+
+  /** The pass number as a QR code, for printing on the slip. */
+  async qr(id: string): Promise<Buffer> {
+    const g = await this.db.gatePass.findUnique({ where: { id }, select: { passNo: true } });
+    if (!g) throw errors.notFound();
+    return QRCode.toBuffer(g.passNo, { type: 'png', margin: 2, width: 300 });
   }
 
   /** What the guard needs and no more: passes that are approved or in use, and not yet expired. */
@@ -297,6 +309,12 @@ export class CampusController {
   @Post('gate-passes')
   request(@Body(new Valid(gatePassSchema)) b: In<typeof gatePassSchema>, @CurrentActor() actor: Actor) {
     return this.passes.request(b, actor);
+  }
+
+  @RequirePermission('gate_passes.request')
+  @Get('gate-passes/:id/qr')
+  async qr(@Param('id', ParseUUIDPipe) id: string) {
+    return new StreamableFile(await this.passes.qr(id), { type: 'image/png' });
   }
 
   @RequirePermission('gate_passes.approve')

@@ -428,6 +428,24 @@ export interface GatePassOptions {
   staff: PersonOption[];
 }
 
+export const materialPassSchema = z
+  .object({ direction: z.enum(['OUT', 'IN']), description: text, carriedBy: name, returnable: z.boolean(), reason: text, validFrom: instant, validUntil: instant })
+  .refine((v) => Date.parse(v.validUntil) > Date.parse(v.validFrom), { path: ['validUntil'], message: 'The pass must end after it starts.' })
+  .refine((v) => !(v.direction === 'IN' && v.returnable), { path: ['returnable'], message: 'Goods coming in are received at the gate; there is nothing to take back out.' });
+export interface MaterialPassView {
+  id: string;
+  passNo: string;
+  direction: 'OUT' | 'IN';
+  description: string;
+  carriedBy: string;
+  returnable: boolean;
+  reason: string;
+  validFrom: string;
+  validUntil: string;
+  status: 'REQUESTED' | 'APPROVED' | 'REJECTED' | 'OUT' | 'RETURNED' | 'CLOSED';
+}
+export type GateScanView = { type: 'PERSON'; pass: GatePassView } | { type: 'MATERIAL'; pass: MaterialPassView };
+
 export const incidentSchema = z.object({ occurredAt: instant, location: name, severity: z.enum(['LOW', 'MEDIUM', 'HIGH', 'CRITICAL']), description: text });
 export const incidentStatusSchema = z.object({ to: z.enum(['INVESTIGATING', 'RESOLVED', 'CLOSED']) });
 export interface IncidentView {

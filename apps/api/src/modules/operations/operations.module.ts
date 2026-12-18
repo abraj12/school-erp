@@ -5,6 +5,7 @@ import { IamModule } from '../iam/iam.module.js';
 import { NotificationsModule } from '../notifications/notifications.module.js';
 import { StaffModule } from '../staff/staff.module.js';
 import { CampusController, GatePasses, Safety, Visitors } from './campus.js';
+import { MaterialPassController, MaterialPasses } from './material-passes.js';
 import { CareController, Complaints, Health } from './care.js';
 import { IdCards, IdCardsController } from './id-cards.js';
 import { ComplaintEscalation } from './complaint-escalation.js';
@@ -19,8 +20,8 @@ import { Recruitment, RecruitmentController } from './recruitment.js';
 
 @Module({
   imports: [FilesModule, FinanceModule, IamModule, NotificationsModule, StaffModule],
-  controllers: [StaffPhotosController, StaffTimeController, RecruitmentController, PayrollController, ProcurementController, MaintenanceController, LibraryController, CampusController, CareController, IdCardsController],
-  providers: [ComplaintEscalation, StaffPhotos, StaffDocumentReminders, StaffTime, StaffLeave, Duties, Recruitment, Payroll, Procurement, Maintenance, Library, Visitors, GatePasses, Safety, Health, Complaints, IdCards],
+  controllers: [StaffPhotosController, StaffTimeController, RecruitmentController, PayrollController, ProcurementController, MaintenanceController, LibraryController, CampusController, MaterialPassController, CareController, IdCardsController],
+  providers: [ComplaintEscalation, StaffPhotos, StaffDocumentReminders, StaffTime, StaffLeave, Duties, Recruitment, Payroll, Procurement, Maintenance, Library, Visitors, GatePasses, MaterialPasses, Safety, Health, Complaints, IdCards],
   exports: [StaffDocumentReminders, ComplaintEscalation],
 })
 export class OperationsModule {}
