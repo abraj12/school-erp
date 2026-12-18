@@ -37,7 +37,7 @@ const readableDate = new Intl.DateTimeFormat('en-IN', { day: 'numeric', month: '
 
 /** Safety messages are never held back or switched off by a person's preferences. */
 export const EMERGENCY_EVENT = 'emergency';
-export const ALWAYS_SEND: ReadonlySet<string> = new Set([EMERGENCY_EVENT, 'hostel.resident_missing', 'gate_pass.used']);
+export const ALWAYS_SEND: ReadonlySet<string> = new Set([EMERGENCY_EVENT, 'hostel.resident_missing']);
 
 const minutesOf = (hhmm: string) => Number(hhmm.slice(0, 2)) * 60 + Number(hhmm.slice(3));
 /** Quiet hours may run past midnight, such as 21:00 to 07:00. */
