@@ -1,5 +1,5 @@
 'use client';
-import type { AlbumView, AlumniView, StudentListItem, WebsitePageView } from '@erp/contracts';
+import type { AlbumView, AlumniView, NewsView, StudentListItem, WebsitePageView } from '@erp/contracts';
 import { useQuery } from '@tanstack/react-query';
 import { useTranslations } from 'next-intl';
 import { useState } from 'react';
@@ -47,7 +47,7 @@ const base64 = (blob: Blob) =>
     reader.readAsDataURL(blob);
   });
 
-function PhotoButton({ albumId }: { albumId: string }) {
+function PhotoButton({ path, label }: { path: string; label?: string }) {
   const t = useTranslations('engage');
   const send = useSend();
   const [unreadable, setUnreadable] = useState(false);
@@ -57,7 +57,7 @@ function PhotoButton({ albumId }: { albumId: string }) {
     setUnreadable(false);
     setPreparing(true);
     try {
-      send.mutate({ path: `/albums/${albumId}/photos`, body: { data: await base64(await prepare(file)) } });
+      send.mutate({ path, body: { data: await base64(await prepare(file)) } });
     } catch {
       setUnreadable(true);
     } finally {
@@ -67,7 +67,7 @@ function PhotoButton({ albumId }: { albumId: string }) {
   return (
     <span className="flex flex-col gap-1">
       <label className="text-sm">
-        <span className="block font-semibold">{t('addPhoto')}</span>
+        <span className="block font-semibold">{label ?? t('addPhoto')}</span>
         <input type="file" accept="image/jpeg,image/png,image/webp" disabled={preparing || send.isPending} onChange={(e) => {
           const file = e.target.files?.[0];
           e.target.value = '';
@@ -87,11 +87,12 @@ export default function WebsitePage() {
   const f = useForms();
   const pages = useQuery({ queryKey: ['website-pages'], enabled: can('website.manage'), queryFn: list<WebsitePageView>('/website/pages') });
   const albums = useQuery({ queryKey: ['albums'], enabled: can('gallery.manage'), queryFn: list<AlbumView>('/albums') });
+  const news = useQuery({ queryKey: ['website-news'], enabled: can('website.manage'), queryFn: list<NewsView>('/website/news') });
   const alumni = useQuery({ queryKey: ['alumni'], enabled: can('alumni.manage'), queryFn: list<AlumniView>('/alumni') });
   const graduates = useQuery({ queryKey: ['graduates'], enabled: can('alumni.manage'), queryFn: list<StudentListItem>('/students?limit=100') });
-  const error = pages.error ?? albums.error ?? alumni.error;
+  const error = pages.error ?? news.error ?? albums.error ?? alumni.error;
   if (error) return <LoadError error={error} retry={() => window.location.reload()} />;
-  if ((can('website.manage') && !pages.data) || (can('gallery.manage') && !albums.data)) return <Loading />;
+  if ((can('website.manage') && (!pages.data || !news.data)) || (can('gallery.manage') && !albums.data)) return <Loading />;
   const finished = (graduates.data?.items ?? []).filter((s) => s.status === 'GRADUATED').map((s) => ({ id: s.id, name: [s.firstName, s.lastName].filter(Boolean).join(' ') }));
   return (
     <>
@@ -102,14 +103,35 @@ export default function WebsitePage() {
             title={t('pages')}
             action={<Button onClick={() => f.show({
               title: t('addPage'), path: '/website/pages',
-              fields: [{ name: 'slug', label: t('address') }, { name: 'title', label: t('title') }, { name: 'body', label: t('pageText'), type: 'textarea' }],
-              body: (v) => ({ slug: v.slug, title: v.title, body: v.body }),
+              fields: [{ name: 'slug', label: t('address') }, { name: 'title', label: t('title') }, { name: 'body', label: t('pageText'), type: 'textarea' }, { name: 'inMenu', label: t('inMenu'), type: 'checkbox' }, { name: 'menuOrder', label: t('menuOrder'), type: 'number', value: '0' }],
+              body: (v) => ({ slug: v.slug, title: v.title, body: v.body, inMenu: v.inMenu === 'on', menuOrder: Number(v.menuOrder || 0) }),
             })}>{t('addPage')}</Button>}
-            head={[t('title'), t('address'), t('actions')]}
+            head={[t('title'), t('address'), t('menu'), t('actions')]}
             empty={t('noPages')}
             rows={pages.data.items.map((p) => ({ key: p.id, cells: [p.title,
               p.published ? <a key="l" className="underline" href={`/site/${p.slug}`} target="_blank" rel="noopener noreferrer">/site/{p.slug}</a> : `/site/${p.slug}`,
-              <Button key="p" variant="secondary" onClick={() => f.act(`/website/pages/${p.id}/publish`, { published: !p.published })}>{p.published ? t('takeOffline') : t('publish')}</Button>,
+              p.inMenu ? t('inMenuAt', { n: p.menuOrder }) : t('notInMenu'),
+              <span key="p" className="flex flex-wrap items-center gap-3">
+                <Button variant="secondary" onClick={() => f.act(`/website/pages/${p.id}/publish`, { published: !p.published })}>{p.published ? t('takeOffline') : t('publish')}</Button>
+                <Button variant="secondary" aria-label={t('menuFor', { title: p.title })} onClick={() => f.show({
+                  title: t('menuFor', { title: p.title }), path: `/website/pages/${p.id}`, method: 'PUT',
+                  fields: [{ name: 'inMenu', label: t('inMenu'), type: 'checkbox', value: p.inMenu ? 'on' : '' }, { name: 'menuOrder', label: t('menuOrder'), type: 'number', value: String(p.menuOrder) }],
+                  body: (v) => ({ slug: p.slug, title: p.title, body: p.body, inMenu: v.inMenu === 'on', menuOrder: Number(v.menuOrder || 0) }),
+                })}>{t('menu')}</Button>
+                <PhotoButton path={`/website/pages/${p.id}/image`} label={p.hasImage ? t('replacePicture', { title: p.title }) : t('addPicture', { title: p.title })} />
+                {p.hasImage && <Button variant="secondary" aria-label={t('removePictureNamed', { title: p.title })} onClick={() => f.act(`/website/pages/${p.id}/image`, {}, 'DELETE')}>{t('removePicture')}</Button>}
+              </span>,
+            ] }))}
+          />
+        )}
+        {news.data && (
+          <TablePanel
+            title={t('news')}
+            action={<Button variant="secondary" onClick={() => f.show({ title: t('addNews'), path: '/website/news', fields: [{ name: 'title', label: t('title') }, { name: 'body', label: t('newsText'), type: 'textarea' }], body: (v) => ({ title: v.title, body: v.body }) })}>{t('addNews')}</Button>}
+            head={[t('title'), t('status'), t('actions')]}
+            empty={t('noNews')}
+            rows={news.data.items.map((n) => ({ key: n.id, cells: [n.title, n.published ? t('onWebsite') : t('draft'),
+              <Button key="p" variant="secondary" aria-label={n.published ? t('takeDownNamed', { title: n.title }) : t('publishNamed', { title: n.title })} onClick={() => f.act(`/website/news/${n.id}/publish`, { published: !n.published })}>{n.published ? t('takeOffline') : t('publish')}</Button>,
             ] }))}
           />
         )}
@@ -121,7 +143,7 @@ export default function WebsitePage() {
             empty={t('noAlbums')}
             rows={albums.data.items.map((a) => ({ key: a.id, cells: [a.title, a.photos.length,
               <span key="a" className="flex flex-wrap items-center gap-3">
-                <PhotoButton albumId={a.id} />
+                <PhotoButton path={`/albums/${a.id}/photos`} />
                 {a.published ? t('sharedWithParents') : <Button variant="secondary" onClick={() => f.show({ title: t('shareAlbum', { title: a.title }), path: `/albums/${a.id}/publish`, submit: t('share'), fields: [{ name: 'ok', label: t('consentBox'), type: 'checkbox' }], body: (v) => ({ consentConfirmed: v.ok === 'on' }) })}>{t('shareWithParents')}</Button>}
               </span>,
             ] }))}

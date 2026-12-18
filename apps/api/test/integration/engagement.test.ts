@@ -277,7 +277,7 @@ describe('the public website', () => {
   test('a published page does, without signing in', async () => {
     const { id } = ok(await create());
     ok(await s.admin.post(`/website/pages/${id}/publish`).send({ published: true }));
-    expect((await see()).body).toEqual({ slug: 'about', title: 'About us', body: 'A school in Pune since 1984.' });
+    expect((await see()).body).toEqual({ slug: 'about', title: 'About us', body: 'A school in Pune since 1984.', hasImage: false });
   });
 
   test('a teacher cannot edit it', async () => {

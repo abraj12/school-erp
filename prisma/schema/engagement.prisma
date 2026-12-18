@@ -216,6 +216,12 @@ model WebsitePage {
   title     String
   body      String
   published Boolean  @default(false)
+  /// Shown in the website's menu, in this order (lowest first).
+  inMenu    Boolean  @default(false) @map("in_menu")
+  menuOrder Int      @default(0) @map("menu_order")
+  /// One picture for the page: a JPEG with its location and camera data removed.
+  hasImage  Boolean  @default(false) @map("has_image")
+  imageData Bytes?   @map("image_data")
   createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
   updatedAt DateTime @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(3)
   createdBy String?  @map("created_by") @db.Uuid
@@ -354,4 +360,18 @@ model PtmSlot {
   @@index([ptmEventId, employeeId])
   @@index([studentId])
   @@map("ptm_slots")
+}
+
+model NewsPost {
+  id          String    @id @default(dbgenerated("uuidv7()")) @db.Uuid
+  title       String
+  body        String
+  publishedAt DateTime? @map("published_at") @db.Timestamptz(3)
+  createdAt   DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt   DateTime  @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(3)
+  createdBy   String?   @map("created_by") @db.Uuid
+  updatedBy   String?   @map("updated_by") @db.Uuid
+
+  @@index([publishedAt])
+  @@map("news_posts")
 }

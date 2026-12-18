@@ -137,18 +137,40 @@ export interface StaffReviewView {
   role: 'SUBJECT' | 'REVIEWER' | 'HR';
 }
 
-export const websitePageSchema = z.object({ slug: z.string().trim().regex(/^[a-z0-9]+(-[a-z0-9]+)*$/, 'Use small letters, numbers and dashes, such as about-us'), title: name, body: z.string().trim().min(1).max(100_000) });
+export const websitePageSchema = z.object({ slug: z.string().trim().regex(/^[a-z0-9]+(-[a-z0-9]+)*$/, 'Use small letters, numbers and dashes, such as about-us'), title: name, body: z.string().trim().min(1).max(100_000), inMenu: z.boolean().default(false), menuOrder: z.int().min(0).max(99).default(0) });
 export interface WebsitePageView {
   id: string;
   slug: string;
   title: string;
   body: string;
   published: boolean;
+  inMenu: boolean;
+  menuOrder: number;
+  hasImage: boolean;
 }
 export interface PublicPage {
   slug: string;
   title: string;
   body: string;
+  hasImage: boolean;
+}
+export interface MenuItem {
+  slug: string;
+  title: string;
+}
+export const newsSchema = z.object({ title: name, body: z.string().trim().min(3).max(20_000) });
+export interface NewsView {
+  id: string;
+  title: string;
+  body: string;
+  published: boolean;
+  publishedAt: string | null;
+}
+export interface PublicNews {
+  id: string;
+  title: string;
+  body: string;
+  publishedAt: string;
 }
 
 export const albumSchema = z.object({ title: name });

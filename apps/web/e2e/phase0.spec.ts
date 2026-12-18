@@ -2119,6 +2119,7 @@ test('a website page is public only once it is published', async ({ browser }) =
   await dialog(page).getByLabel(/Address/).fill('about-us');
   await dialog(page).getByLabel('Title').fill('About our school');
   await dialog(page).getByRole('textbox', { name: 'Page text' }).fill('We have been teaching in Pune since 1984.');
+  await dialog(page).getByLabel('Show in the website menu').check();
   await save(page);
   const context = await browser.newContext();
   const stranger = await context.newPage();
@@ -2130,8 +2131,27 @@ test('a website page is public only once it is published', async ({ browser }) =
     await stranger.reload();
     await expect(stranger.getByRole('heading', { name: 'About our school' })).toBeVisible();
     await expect(stranger.getByText('We have been teaching in Pune since 1984.')).toBeVisible();
+    await expect(stranger.getByRole('navigation', { name: 'Website menu' }).getByRole('link', { name: 'About our school' })).toBeVisible();
     await axe(stranger);
     await axe(page);
+
+    const png = await page.screenshot();
+    await page.getByLabel('Add a picture to About our school').setInputFiles({ name: 'front-gate.png', mimeType: 'image/png', buffer: png });
+    await expect(page.getByLabel('Replace the picture of About our school')).toBeVisible({ timeout: 20_000 });
+    await stranger.reload();
+    await expect(stranger.locator('article img')).toBeVisible();
+
+    await page.getByRole('button', { name: 'Write a news item' }).click();
+    await dialog(page).getByLabel('Title').fill('Annual day on 14 December');
+    await dialog(page).getByRole('textbox', { name: 'The news' }).fill('All families are welcome.');
+    await save(page);
+    await stranger.goto('/news');
+    await expect(stranger.getByText('There is no news yet.')).toBeVisible();
+    await page.getByRole('button', { name: 'Publish Annual day on 14 December' }).click();
+    await expect(page.getByRole('button', { name: 'Take Annual day on 14 December offline' })).toBeVisible();
+    await stranger.reload();
+    await expect(stranger.getByRole('heading', { name: 'Annual day on 14 December' })).toBeVisible();
+    await axe(stranger);
   } finally {
     await context.close();
   }

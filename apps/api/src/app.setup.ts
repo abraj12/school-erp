@@ -30,6 +30,7 @@ export function configureApp(app: INestApplication): void {
   const larger = [
     { path: /^\/imports\/(students|staff)$/, permission: 'data.import', parse: json({ limit: '5mb' }) },
     { path: /^\/albums\/[^/]+\/photos$/, permission: 'gallery.manage', parse: json({ limit: '1mb' }) },
+    { path: /^\/website\/pages\/[^/]+\/image$/, permission: 'website.manage', parse: json({ limit: '1mb' }) },
   ];
   const sessions = app.get(SessionsService, { strict: false });
   const access = app.get(AccessService, { strict: false });
