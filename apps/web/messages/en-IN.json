@@ -2013,7 +2013,9 @@
     "countHelp": "Fill in only the items you counted. Differences are recorded as adjustments.",
     "askDispose": "Ask to dispose",
     "disposeTag": "Dispose of {tag}",
-    "disposeReason": "Why is it being disposed of?"
+    "disposeReason": "Why is it being disposed of?",
+    "details": "Details",
+    "detailsOf": "Details of {name}"
   },
   "residential": {
     "transport": "Transport",
@@ -2632,5 +2634,33 @@
     "confirm": "Confirm change",
     "changed": "Your contact details were updated.",
     "password": "Your password"
+  },
+  "recruit": {
+    "title": "{name}",
+    "cv": "CV",
+    "noCv": "No CV has been added yet.",
+    "addCv": "Add a CV",
+    "replaceCv": "Replace the CV",
+    "downloadCv": "Download the CV",
+    "download": "Download",
+    "wrongType": "Choose a PDF or an image.",
+    "uploadFailed": "The file could not be uploaded. Try again.",
+    "uploading": "Uploading…",
+    "scan_PENDING": "Being checked for viruses",
+    "scan_INFECTED": "Not safe, so it cannot be opened",
+    "scan_ERROR": "The check failed; upload it again",
+    "interviews": "Interviews",
+    "noInterviews": "No interview has been set up.",
+    "when": "Date and time",
+    "panel": "Who is on the panel",
+    "schedule": "Set up the interview",
+    "score": "Score out of 100",
+    "outcome": "Recommendation",
+    "saveScore": "Save the score",
+    "changeScore": "Change the score",
+    "RECOMMENDED": "Recommended",
+    "ON_HOLD": "On hold",
+    "NOT_RECOMMENDED": "Not recommended",
+    "result": "Scored {score}: {outcome}"
   }
 }

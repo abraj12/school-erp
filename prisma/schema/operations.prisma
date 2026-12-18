@@ -229,6 +229,8 @@ model JobApplication {
   qualificationsVerified Boolean              @default(false) @map("qualifications_verified")
   employeeId             String?              @unique @map("employee_id") @db.Uuid
   employee               Employee?            @relation("JobApplication_employee", fields: [employeeId], references: [id], onDelete: Restrict)
+  resumeFileId           String?              @map("resume_file_id") @db.Uuid
+  resumeFile             File?                @relation("JobApplication_resume", fields: [resumeFileId], references: [id], onDelete: Restrict)
   createdAt              DateTime             @default(now()) @map("created_at") @db.Timestamptz(3)
   updatedAt              DateTime             @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(3)
   createdBy              String?              @map("created_by") @db.Uuid

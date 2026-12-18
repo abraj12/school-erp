@@ -57,7 +57,7 @@ Everything still to be coded, from all phases, in the order it is being done. An
 - [x] Leave accrual, carry-forward and cancelling approved leave (HR cancels through the API; no HR screen to pick a request yet)
 - [x] Staff see their own documents; document expiry reminders
 - [x] Staff photos on ID cards
-- [ ] Resume uploads and interview scoring screen
+- [x] Resume uploads and interview scoring screen (CV on the application, restricted to hiring staff; interviews set up at the interview stage, scored once held, corrections audited)
 - [x] Library reservations, lost-book charge, fine waiver
 - [x] Automatic escalation of overdue complaints
 - [x] Purchase orders with several lines; stock count; asset disposal

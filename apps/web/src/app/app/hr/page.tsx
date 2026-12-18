@@ -3,6 +3,7 @@ import type { DepartmentView, DutyView, EmployeeView, JobApplicationView, JobOpe
 import { dutyKinds, staffAttendanceStatuses } from '@erp/contracts';
 import { useState } from 'react';
 import { DocumentsPanel } from '@/components/documents';
+import { CandidateDialog } from '@/components/recruitment';
 import { Field, Select } from '@/components/ui';
 import { api } from '@/lib/api';
 import { useQuery } from '@tanstack/react-query';
@@ -123,7 +124,10 @@ function Roster({ f }: { f: ReturnType<typeof useForms> }) {
 function Hiring({ f }: { f: ReturnType<typeof useForms> }) {
   const t = useTranslations('ops');
   const openings = useQuery({ queryKey: ['job-openings'], queryFn: list<JobOpeningView>('/job-openings') });
-  const applications = useQuery({ queryKey: ['job-applications'], queryFn: list<JobApplicationView>('/job-applications') });
+  const applications = useQuery({ queryKey: ['job-applications'], queryFn: list<JobApplicationView>('/job-applications'),
+    // The virus check on a CV runs in the background.
+    refetchInterval: (q) => (q.state.data?.items.some((x) => x.resume?.scan === 'PENDING') ? 3000 : false) });
+  const [candidate, setCandidate] = useState<string | null>(null);
   const departments = useQuery({ queryKey: ['departments'], queryFn: () => api<Page<DepartmentView>>('/departments') });
   const expiring = useQuery({ queryKey: ['staff-documents-expiring'], queryFn: list<StaffDocumentView>('/staff-documents/expiring') });
   if (!openings.data || !applications.data || !departments.data || !expiring.data) return <Loading />;
@@ -153,6 +157,7 @@ function Hiring({ f }: { f: ReturnType<typeof useForms> }) {
         empty={t('noCandidates')}
         rows={applications.data.items.map((a) => ({ key: a.id, cells: [a.name, a.opening, t(a.status),
           <span key="a" className="flex flex-wrap gap-2">
+            <Button variant="secondary" aria-label={t('detailsOf', { name: a.name })} onClick={() => setCandidate(a.id)}>{t('details')}</Button>
             {a.status === 'RECEIVED' && move(a.id, 'SHORTLISTED', t('shortlist'))}
             {a.status === 'SHORTLISTED' && move(a.id, 'INTERVIEW', t('toInterview'))}
             {(a.status === 'INTERVIEW' || a.status === 'DEMO') && <Button variant="secondary" onClick={() => f.act(`/job-applications/${a.id}/offer`)}>{t('proposeOffer')}</Button>}
@@ -166,6 +171,7 @@ function Hiring({ f }: { f: ReturnType<typeof useForms> }) {
           </span>,
         ] }))}
       />
+      <CandidateDialog application={applications.data.items.find((a) => a.id === candidate) ?? null} onClose={() => setCandidate(null)} />
       {expiring.data.items.length > 0 && (
         <TablePanel
           title={t('documentsExpiring')}

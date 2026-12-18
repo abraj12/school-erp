@@ -1,7 +1,7 @@
 import { Body, Controller, Get, HttpCode, Inject, Injectable, Param, ParseUUIDPipe, Post, Put, type OnModuleInit } from '@nestjs/common';
 import {
-  hireSchema, jobApplicationSchema, jobChecksSchema, jobOpeningSchema, jobTransitionSchema, staffDocumentSchema, verifySchema,
-  type JobApplicationView, type JobOpeningView, type StaffDocumentView,
+  hireSchema, interviewSchema, interviewScoreSchema, jobApplicationSchema, jobChecksSchema, jobOpeningSchema, jobTransitionSchema, resumeSchema, staffDocumentSchema, verifySchema,
+  type InterviewView, type JobApplicationView, type JobOpeningView, type StaffDocumentView,
 } from '@erp/contracts';
 import type { z } from 'zod';
 import { CLOCK, type Clock } from '../../common/clock.js';
@@ -47,6 +47,8 @@ export class Recruitment implements OnModuleInit {
       if (auth.permissions.has('staff_documents.manage')) return true;
       return (await this.db.staffDocument.count({ where: { id, employee: { personId: auth.personId } } })) > 0;
     });
+    // Only the people who run hiring can open a candidate's CV.
+    this.files.registerOwner('job_application', async (_id, auth) => auth.permissions.has('recruitment.manage'));
     this.approvals.register('JOB_OFFER', {
       approve: async (tx, c) => void (await tx.jobApplication.update({ where: { id: c.entityId }, data: { status: 'OFFERED', updatedBy: c.actor.userId } })),
       reject: async (tx, c) => void (await tx.jobApplication.update({ where: { id: c.entityId }, data: { status: 'REJECTED', updatedBy: c.actor.userId } })),
@@ -64,13 +66,53 @@ export class Recruitment implements OnModuleInit {
   }
 
   async applications(): Promise<JobApplicationView[]> {
-    const rows = await this.db.jobApplication.findMany({ orderBy: { id: 'desc' }, take: 500, include: { opening: true } });
-    return rows.map((a) => ({ id: a.id, opening: a.opening.title, departmentId: a.opening.departmentId, name: fullName(a), status: a.status, policeVerified: a.policeVerified, qualificationsVerified: a.qualificationsVerified }));
+    const rows = await this.db.jobApplication.findMany({ orderBy: { id: 'desc' }, take: 500, include: { opening: true, resumeFile: true } });
+    return rows.map((a) => ({ id: a.id, opening: a.opening.title, departmentId: a.opening.departmentId, name: fullName(a), status: a.status, policeVerified: a.policeVerified, qualificationsVerified: a.qualificationsVerified, resume: a.resumeFile ? { id: a.resumeFile.id, name: a.resumeFile.originalName, scan: a.resumeFile.scanStatus } : null }));
   }
 
   async apply(input: In<typeof jobApplicationSchema>, actor: Actor) {
     if (!(await this.db.jobOpening.count({ where: { id: input.openingId, status: 'OPEN' } }))) throw errors.notFound();
     return this.db.jobApplication.create({ data: { openingId: input.openingId, firstName: input.firstName, lastName: input.lastName ?? null, email: input.email ?? null, phone: input.phone ?? null, createdBy: actor.userId }, select: { id: true } });
+  }
+
+  /** The CV. A new one replaces the old; the old file stays with the application's history, not on it. */
+  async attachResume(id: string, fileId: string, actor: Actor) {
+    return this.db.$transaction(async (tx) => {
+      if (!(await tx.jobApplication.count({ where: { id } }))) throw errors.notFound();
+      await this.files.attach(tx, fileId, { type: 'job_application', id, classification: 'RESTRICTED' }, actor);
+      await tx.jobApplication.update({ where: { id }, data: { resumeFileId: fileId, updatedBy: actor.userId } });
+      await audit(tx, actor, { action: 'job_application.resume_attached', entityType: 'job_application', entityId: id });
+      return { id };
+    });
+  }
+
+  async interviews(applicationId: string): Promise<InterviewView[]> {
+    if (!(await this.db.jobApplication.count({ where: { id: applicationId } }))) throw errors.notFound();
+    const rows = await this.db.interview.findMany({ where: { applicationId }, orderBy: [{ scheduledAt: 'asc' }, { id: 'asc' }] });
+    return rows.map((i) => ({ id: i.id, scheduledAt: i.scheduledAt.toISOString(), panel: i.panel, score: i.score, outcome: i.outcome as InterviewView['outcome'] }));
+  }
+
+  async scheduleInterview(applicationId: string, input: In<typeof interviewSchema>, actor: Actor) {
+    return this.db.$transaction(async (tx) => {
+      const a = await tx.jobApplication.findUnique({ where: { id: applicationId }, select: { status: true } });
+      if (!a) throw errors.notFound();
+      if (a.status !== 'INTERVIEW') throw errors.rule('INVALID_TRANSITION', 'An interview can be set up once the candidate has been moved to the interview stage.');
+      const row = await tx.interview.create({ data: { applicationId, scheduledAt: new Date(input.scheduledAt), panel: input.panel, createdBy: actor.userId }, select: { id: true } });
+      await audit(tx, actor, { action: 'interview.scheduled', entityType: 'interview', entityId: row.id });
+      return row;
+    });
+  }
+
+  /** A score is for an interview that has happened. Correcting it later is allowed, and every version is in the audit trail. */
+  async scoreInterview(id: string, input: In<typeof interviewScoreSchema>, actor: Actor) {
+    return this.db.$transaction(async (tx) => {
+      const i = await tx.interview.findUnique({ where: { id }, select: { scheduledAt: true, score: true, outcome: true } });
+      if (!i) throw errors.notFound();
+      if (i.scheduledAt.getTime() > this.clock.now().getTime()) throw errors.rule('INTERVIEW_NOT_HELD', 'An interview can be scored once it has taken place.');
+      await tx.interview.update({ where: { id }, data: { score: input.score, outcome: input.outcome, updatedBy: actor.userId } });
+      await audit(tx, actor, { action: 'interview.scored', entityType: 'interview', entityId: id, before: { score: i.score, outcome: i.outcome }, after: input });
+      return { id, ...input };
+    });
   }
 
   async move(id: string, to: To, actor: Actor) {
@@ -215,6 +257,32 @@ export class RecruitmentController {
   @HttpCode(200)
   offer(@Param('id', ParseUUIDPipe) id: string, @CurrentActor() actor: Actor) {
     return this.recruitment.offer(id, actor);
+  }
+
+  @RequirePermission('recruitment.manage')
+  @Post('job-applications/:id/resume')
+  @HttpCode(201)
+  resume(@Param('id', ParseUUIDPipe) id: string, @Body(new Valid(resumeSchema)) b: In<typeof resumeSchema>, @CurrentActor() actor: Actor) {
+    return this.recruitment.attachResume(id, b.fileId, actor);
+  }
+
+  @RequirePermission('recruitment.manage')
+  @Get('job-applications/:id/interviews')
+  async interviews(@Param('id', ParseUUIDPipe) id: string) {
+    return list(await this.recruitment.interviews(id));
+  }
+
+  @RequirePermission('recruitment.manage')
+  @Post('job-applications/:id/interviews')
+  scheduleInterview(@Param('id', ParseUUIDPipe) id: string, @Body(new Valid(interviewSchema)) b: In<typeof interviewSchema>, @CurrentActor() actor: Actor) {
+    return this.recruitment.scheduleInterview(id, b, actor);
+  }
+
+  @RequirePermission('recruitment.manage')
+  @Post('interviews/:id/score')
+  @HttpCode(200)
+  scoreInterview(@Param('id', ParseUUIDPipe) id: string, @Body(new Valid(interviewScoreSchema)) b: In<typeof interviewScoreSchema>, @CurrentActor() actor: Actor) {
+    return this.recruitment.scoreInterview(id, b, actor);
   }
 
   @RequirePermission('recruitment.manage')

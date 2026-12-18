@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import type { AttachedFileView } from './files.js';
 
 const name = z.string().trim().min(1).max(150);
 const text = z.string().trim().min(3).max(2000);
@@ -107,6 +108,18 @@ export interface JobApplicationView {
   status: 'RECEIVED' | 'SHORTLISTED' | 'INTERVIEW' | 'DEMO' | 'OFFER_PENDING' | 'OFFERED' | 'ACCEPTED' | 'HIRED' | 'REJECTED' | 'WITHDRAWN';
   policeVerified: boolean;
   qualificationsVerified: boolean;
+  resume: AttachedFileView | null;
+}
+
+export const resumeSchema = z.object({ fileId: z.uuid() });
+export const interviewSchema = z.object({ scheduledAt: instant, panel: z.string().trim().min(2).max(300) });
+export const interviewScoreSchema = z.object({ score: z.int().min(0).max(100), outcome: z.enum(['RECOMMENDED', 'ON_HOLD', 'NOT_RECOMMENDED']) });
+export interface InterviewView {
+  id: string;
+  scheduledAt: string;
+  panel: string;
+  score: number | null;
+  outcome: 'RECOMMENDED' | 'ON_HOLD' | 'NOT_RECOMMENDED' | null;
 }
 
 export const staffDocumentSchema = z.object({ kind: name, reference: name.optional(), expiresOn: date.optional(), fileId: z.uuid().optional() });

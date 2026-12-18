@@ -2223,6 +2223,38 @@ test('a staff document is uploaded from the HR page', async () => {
   await expect(doc.getByRole('button', { name: 'Verify Police verification' })).toBeVisible({ timeout: 45_000 });
 });
 
+test('a candidate gets a CV and an interview that is scored', async () => {
+  await nav(page, 'Staff admin');
+  await page.getByRole('button', { name: 'Add a vacancy' }).click();
+  await dialog(page).getByLabel('Job title').fill('Chemistry teacher');
+  await dialog(page).getByLabel('Department').selectOption({ index: 0 });
+  await dialog(page).getByLabel('Description').fill('Classes IX and X');
+  await save(page);
+  await page.getByRole('button', { name: 'Add a candidate' }).click();
+  await dialog(page).getByLabel('First name').fill('Rohan');
+  await dialog(page).getByLabel('Last name').fill('Bhat');
+  await save(page);
+  const row = page.getByRole('row', { name: /Rohan Bhat/ });
+  await row.getByRole('button', { name: 'Shortlist' }).click();
+  await row.getByRole('button', { name: 'Move to interview' }).click();
+  await row.getByRole('button', { name: 'Details of Rohan Bhat' }).click();
+
+  await dialog(page).getByLabel('Add a CV').setInputFiles({ name: 'rohan-cv.pdf', mimeType: 'application/pdf', buffer: pdf('cv') });
+  await expect(dialog(page).getByRole('button', { name: 'Download the CV' })).toBeVisible({ timeout: 45_000 });
+
+  await dialog(page).getByLabel('Date and time').fill('2026-01-05T10:30');
+  await dialog(page).getByLabel('Who is on the panel').fill('Principal and Head of Science');
+  await dialog(page).getByRole('button', { name: 'Set up the interview' }).click();
+  await expect(dialog(page).getByText('Principal and Head of Science')).toBeVisible();
+  await dialog(page).getByLabel('Score out of 100').fill('78');
+  await dialog(page).getByLabel('Recommendation').selectOption('RECOMMENDED');
+  await dialog(page).getByRole('button', { name: 'Save the score' }).click();
+  await expect(dialog(page).getByText('Scored 78: Recommended')).toBeVisible();
+  await axe(page);
+  await dialog(page).getByRole('button', { name: 'Close' }).click();
+  await expect(dialog(page)).toHaveCount(0);
+});
+
 test("a student's photo is uploaded, shows on their profile, and can be removed", async () => {
   const png = await page.screenshot();
   await openStudent('Kiaan Rao');
