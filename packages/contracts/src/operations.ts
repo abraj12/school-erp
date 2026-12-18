@@ -32,7 +32,12 @@ export interface RegularisationView {
   reason: string;
 }
 
-export const leaveTypeSchema = z.object({ code: z.string().trim().min(1).max(20), name, paid: z.boolean(), annualQuota: z.int().min(0).max(366) });
+export const leaveTypeSchema = z.object({
+  code: z.string().trim().min(1).max(20), name, paid: z.boolean(), annualQuota: z.int().min(0).max(366),
+  accrual: z.enum(['YEARLY', 'MONTHLY']).default('YEARLY'), carryForwardMax: z.int().min(0).max(366).default(0),
+});
+export const carryForwardSchema = z.object({ fromYear: z.string().regex(/^\d{4}$/) });
+export const leaveYearQuery = z.object({ year: z.string().regex(/^\d{4}$/).optional() });
 export const staffLeaveSchema = z
   .object({ leaveTypeId: z.uuid(), fromDate: date, toDate: date, halfDay: z.boolean().default(false), reason: text })
   .refine((v) => v.toDate >= v.fromDate, { path: ['toDate'], message: 'The last day cannot be before the first.' })
@@ -45,6 +50,8 @@ export interface LeaveTypeView {
   name: string;
   paid: boolean;
   annualQuota: number;
+  accrual: 'YEARLY' | 'MONTHLY';
+  carryForwardMax: number;
 }
 export interface StaffLeaveView {
   id: string;
@@ -116,6 +123,34 @@ export interface StaffDocumentView {
 
 export const salaryComponentKinds = ['EARNING', 'DEDUCTION', 'EMPLOYER_CONTRIBUTION'] as const;
 export const salaryComponentSchema = z.object({ code: z.string().trim().min(1).max(30), name, kind: z.enum(salaryComponentKinds), prorated: z.boolean().default(true) });
+export const statutoryRuleSchema = z
+  .object({
+    code: z.string().trim().min(1).max(30),
+    name,
+    componentId: z.uuid(),
+    basis: z.array(z.string().trim().min(1).max(30)).max(20),
+    percentBps: z.int().min(1).max(10_000).optional(),
+    baseCap: paise.optional(),
+    slabs: z.array(z.object({ upTo: paise.nullable(), amount: paise })).min(1).max(30).optional(),
+    minGross: paise.optional(),
+    maxGross: paise.optional(),
+  })
+  .refine((v) => (v.percentBps === undefined) !== (v.slabs === undefined), { path: ['percentBps'], message: 'Give either a percentage or a table of amounts, not both.' })
+  .refine((v) => !v.slabs || v.slabs.every((x, i) => i === 0 || (x.upTo !== null && v.slabs![i - 1]!.upTo !== null && x.upTo > v.slabs![i - 1]!.upTo!) || (x.upTo === null && i === v.slabs!.length - 1 && v.slabs![i - 1]!.upTo !== null)), { path: ['slabs'], message: 'Each step must reach higher pay than the one before, and only the last may have no limit.' });
+export const ruleActiveSchema = z.object({ active: z.boolean() });
+export interface StatutoryRuleView {
+  id: string;
+  code: string;
+  name: string;
+  component: string;
+  basis: string[];
+  percentBps: number | null;
+  baseCap: number | null;
+  slabs: { upTo: number | null; amount: number }[] | null;
+  minGross: number | null;
+  maxGross: number | null;
+  active: boolean;
+}
 export const salaryStructureSchema = z.object({
   effectiveFrom: date,
   components: z

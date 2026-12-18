@@ -1,6 +1,6 @@
 import { Body, Controller, Get, HttpCode, Inject, Injectable, Param, ParseUUIDPipe, Post, Put, Query } from '@nestjs/common';
 import {
-  approveSchema, dateQuerySchema, dutySchema, leaveTypeSchema, monthLockSchema, monthQuerySchema, regularisationSchema, staffAttendanceSchema, staffLeaveSchema,
+  approveSchema, carryForwardSchema, dateQuerySchema, dutySchema, leaveTypeSchema, leaveYearQuery, monthLockSchema, monthQuerySchema, regularisationSchema, staffAttendanceSchema, staffLeaveSchema,
   type DutyView, type LeaveTypeView, type MyLeave, type RegularisationView, type StaffAttendanceRow, type StaffLeaveView,
 } from '@erp/contracts';
 import type { z } from 'zod';
@@ -16,6 +16,11 @@ import { Authenticated, RequirePermission } from '../iam/http/decorators.js';
 import { fullName, isoDay, list, myEmployee } from './shared.js';
 
 type In<S extends z.ZodType> = z.output<S>;
+
+/** The days earned so far in a year by a type that accrues a twelfth each month, in half days and never over the quota. */
+export function accruedDays(quota: number, monthsElapsed: number): number {
+  return Math.min(quota, Math.floor(((quota * monthsElapsed) / 12) * 2) / 2);
+}
 
 /** Every date from `from` to `to` inclusive that is not a Sunday. */
 export function leaveDates(from: string, to: string): string[] {
@@ -132,11 +137,14 @@ export class StaffTime {
 
 @Injectable()
 export class StaffLeave {
-  constructor(@Inject(DB) private readonly db: Db) {}
+  constructor(
+    @Inject(DB) private readonly db: Db,
+    @Inject(CLOCK) private readonly clock: Clock,
+  ) {}
 
   async types(): Promise<LeaveTypeView[]> {
     const rows = await this.db.leaveType.findMany({ where: { archivedAt: null }, orderBy: { name: 'asc' } });
-    return rows.map((x) => ({ id: x.id, code: x.code, name: x.name, paid: x.paid, annualQuota: x.annualQuota }));
+    return rows.map((x) => ({ id: x.id, code: x.code, name: x.name, paid: x.paid, annualQuota: x.annualQuota, accrual: x.accrual, carryForwardMax: x.carryForwardMax }));
   }
 
   async createType(input: In<typeof leaveTypeSchema>, actor: Actor) {
@@ -144,16 +152,49 @@ export class StaffLeave {
     return this.db.leaveType.create({ data: { ...input, createdBy: actor.userId }, select: { id: true } });
   }
 
-  private async remaining(tx: Db | Tx, employeeId: string, type: { id: string; annualQuota: number }, year: string): Promise<number> {
+  /** What a year gives before anything is taken: all of it, or only what has accrued by the end of the given month. */
+  private entitled(type: { annualQuota: number; accrual: 'YEARLY' | 'MONTHLY' }, month: number): number {
+    return type.accrual === 'YEARLY' ? type.annualQuota : accruedDays(type.annualQuota, month);
+  }
+
+  private async remaining(tx: Db | Tx, employeeId: string, type: { id: string; annualQuota: number; accrual: 'YEARLY' | 'MONTHLY' }, year: string, month: number): Promise<number> {
     const sum = await tx.leaveMovement.aggregate({ where: { employeeId, leaveTypeId: type.id, year }, _sum: { days: true } });
-    return type.annualQuota + Number(sum._sum.days ?? 0);
+    return this.entitled(type, month) + Number(sum._sum.days ?? 0);
+  }
+
+  /** Moves each person's unused days into the next year, up to each type's limit. Running it again changes nothing. */
+  async carryForward(fromYear: string, actor: Actor): Promise<{ carried: number }> {
+    const next = String(Number(fromYear) + 1);
+    const types = await this.db.leaveType.findMany({ where: { archivedAt: null, carryForwardMax: { gt: 0 } } });
+    const people = await this.db.employee.findMany({ where: { status: { in: ['ACTIVE', 'ON_NOTICE'] } }, select: { id: true } });
+    let carried = 0;
+    for (const type of types) {
+      let forType = 0;
+      for (const { id: employeeId } of people) {
+        await this.db.$transaction(async (tx) => {
+          await tx.$executeRaw`SELECT 1 FROM employees WHERE id = ${employeeId}::uuid FOR UPDATE`;
+          if (await tx.leaveMovement.count({ where: { employeeId, leaveTypeId: type.id, year: next, reason: 'CARRY_FORWARD' } })) return;
+          const unused = await this.remaining(tx, employeeId, type, fromYear, 12);
+          const days = Math.min(Math.max(unused, 0), type.carryForwardMax);
+          if (days <= 0) return;
+          await tx.leaveMovement.create({ data: { employeeId, leaveTypeId: type.id, year: next, days, reason: 'CARRY_FORWARD', createdBy: actor.userId } });
+          forType++;
+        });
+      }
+      carried += forType;
+      if (forType > 0) await this.db.$transaction((tx) => audit(tx, actor, { action: 'leave.carry_forward', entityType: 'leave_type', entityId: type.id, after: { fromYear, people: forType } }));
+    }
+    return { carried };
   }
 
   async mine(personId: string, year: string): Promise<MyLeave> {
     const e = await myEmployee(this.db, personId);
     const types = await this.types();
     const balances = [];
-    for (const x of types) balances.push({ id: x.id, code: x.code, name: x.name, remaining: await this.remaining(this.db, e.id, x, year) });
+    // A year that is over has accrued in full; one that has not begun has accrued nothing.
+    const today = istDate(this.clock.now());
+    const month = year < today.slice(0, 4) ? 12 : year > today.slice(0, 4) ? 0 : Number(today.slice(5, 7));
+    for (const x of types) balances.push({ id: x.id, code: x.code, name: x.name, remaining: await this.remaining(this.db, e.id, x, year, month) });
     return { balances, requests: await this.views({ employeeId: e.id }) };
   }
 
@@ -181,6 +222,33 @@ export class StaffLeave {
     });
   }
 
+  /**
+   * Withdraws a request that is waiting, or cancels approved leave: the days go back and the days in attendance
+   * are cleared. The person can cancel their own until it starts; leave managers can at any time.
+   */
+  async cancel(id: string, auth: AuthContext, actor: Actor) {
+    return this.db.$transaction(async (tx) => {
+      const found = await tx.staffLeaveRequest.findUnique({ where: { id }, select: { employeeId: true } });
+      if (!found) throw errors.notFound();
+      await tx.$executeRaw`SELECT 1 FROM employees WHERE id = ${found.employeeId}::uuid FOR UPDATE`;
+      const r = await tx.staffLeaveRequest.findUniqueOrThrow({ where: { id }, include: { employee: true } });
+      const own = r.employee.personId === auth.personId;
+      const manager = auth.permissions.has('staff_leave.manage');
+      if (!own && !manager) throw errors.notFound();
+      if (r.status !== 'PENDING' && r.status !== 'APPROVED') throw errors.rule('NOT_CANCELLABLE', `A request that is ${r.status.toLowerCase()} cannot be cancelled.`);
+      if (r.status === 'APPROVED') {
+        if (!manager && isoDay(r.fromDate) <= istDate(this.clock.now())) throw errors.rule('LEAVE_STARTED', 'This leave has already started. Ask HR to cancel it.');
+        const dates = leaveDates(isoDay(r.fromDate), isoDay(r.toDate));
+        for (const d of dates) await assertMonthOpen(tx, d);
+        await tx.staffAttendance.deleteMany({ where: { employeeId: r.employeeId, source: 'LEAVE', date: { in: dates.map((d) => new Date(d)) } } });
+        await tx.leaveMovement.create({ data: { employeeId: r.employeeId, leaveTypeId: r.leaveTypeId, requestId: id, year: isoDay(r.fromDate).slice(0, 4), days: Number(r.days), reason: 'CANCELLED', createdBy: auth.userId } });
+      }
+      await tx.staffLeaveRequest.update({ where: { id }, data: { status: 'CANCELLED', updatedBy: auth.userId } });
+      await audit(tx, actor, { action: 'staff_leave.cancelled', entityType: 'staff_leave_request', entityId: id, before: { status: r.status } });
+      return { id, status: 'CANCELLED' as const };
+    });
+  }
+
   async decide(id: string, approve: boolean, auth: AuthContext, actor: Actor) {
     return this.db.$transaction(async (tx) => {
       const found = await tx.staffLeaveRequest.findUnique({ where: { id }, select: { employeeId: true } });
@@ -193,7 +261,7 @@ export class StaffLeave {
       const status = approve ? 'APPROVED' as const : 'REJECTED' as const;
       if (approve) {
         const year = isoDay(r.fromDate).slice(0, 4);
-        const left = await this.remaining(tx, r.employeeId, r.leaveType, year);
+        const left = await this.remaining(tx, r.employeeId, r.leaveType, year, Number(isoDay(r.fromDate).slice(5, 7)));
         if (Number(r.days) > left) throw errors.rule('LEAVE_BALANCE', `${left} ${left === 1 ? 'day is' : 'days are'} left of ${r.leaveType.name}, and this request is for ${Number(r.days)}.`);
         for (const d of leaveDates(isoDay(r.fromDate), isoDay(r.toDate))) {
           await assertMonthOpen(tx, d);
@@ -314,8 +382,23 @@ export class StaffTimeController {
 
   @Authenticated()
   @Get('me/leave')
-  myLeave(@Auth() ctx: AuthContext) {
-    return this.leave.mine(ctx.personId, istDate(this.clock.now()).slice(0, 4));
+  myLeave(@Query(new Valid(leaveYearQuery)) q: In<typeof leaveYearQuery>, @Auth() ctx: AuthContext) {
+    return this.leave.mine(ctx.personId, q.year ?? istDate(this.clock.now()).slice(0, 4));
+  }
+
+  @RequirePermission('staff_leave.manage')
+  @Post('leave/carry-forward')
+  @HttpCode(200)
+  carryForward(@Body(new Valid(carryForwardSchema)) b: In<typeof carryForwardSchema>, @CurrentActor() actor: Actor) {
+    return this.leave.carryForward(b.fromYear, actor);
+  }
+
+  /** The service allows the person to cancel their own, and leave managers anyone's. */
+  @Authenticated()
+  @Post('staff-leave-requests/:id/cancel')
+  @HttpCode(200)
+  cancelLeave(@Param('id', ParseUUIDPipe) id: string, @Auth() ctx: AuthContext, @CurrentActor() actor: Actor) {
+    return this.leave.cancel(id, ctx, actor);
   }
 
   @Authenticated()

@@ -66,6 +66,11 @@ model StaffRegularisation {
   @@map("staff_regularisations")
 }
 
+enum LeaveAccrual {
+  YEARLY
+  MONTHLY
+}
+
 model LeaveType {
   staffLeaveRequestLeaveType StaffLeaveRequest[] @relation("StaffLeaveRequest_leaveType")
   leaveMovementLeaveType     LeaveMovement[]     @relation("LeaveMovement_leaveType")
@@ -74,6 +79,10 @@ model LeaveType {
   name                       String
   paid                       Boolean             @default(true)
   annualQuota                Int                 @map("annual_quota")
+  /// YEARLY gives the whole quota at the start of the year; MONTHLY gives a twelfth at the end of each month.
+  accrual                    LeaveAccrual        @default(YEARLY)
+  /// The most unused days carried into the next year.
+  carryForwardMax            Int                 @default(0) @map("carry_forward_max")
   archivedAt                 DateTime?           @map("archived_at") @db.Timestamptz(3)
   createdAt                  DateTime            @default(now()) @map("created_at") @db.Timestamptz(3)
   updatedAt                  DateTime            @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(3)
@@ -278,6 +287,7 @@ enum SalaryComponentKind {
 }
 
 model SalaryComponent {
+  statutoryRule              StatutoryRule?
   payrollAdjustmentComponent PayrollAdjustment[] @relation("PayrollAdjustment_component")
   id                         String              @id @default(dbgenerated("uuidv7()")) @db.Uuid
   code                       String              @unique
@@ -1060,4 +1070,29 @@ model IdCard {
   updatedBy  String?      @map("updated_by") @db.Uuid
 
   @@map("id_cards")
+}
+
+/// How an amount such as provident fund or professional tax is worked out. The school supplies the rates: none are built in.
+model StatutoryRule {
+  id          String          @id @default(dbgenerated("uuidv7()")) @db.Uuid
+  code        String          @unique
+  name        String
+  componentId String          @unique @map("component_id") @db.Uuid
+  component   SalaryComponent @relation(fields: [componentId], references: [id], onDelete: Restrict)
+  /// Codes of the earnings it is worked out on; empty means all earnings.
+  basis       Json
+  /// A percentage in hundredths of a percent, or a table of slabs: exactly one of the two.
+  percentBps  Int?            @map("percent_bps")
+  baseCap     BigInt?         @map("base_cap")
+  slabs       Json?
+  /// The rule applies only to pay at or above, or at or below, these amounts.
+  minGross    BigInt?         @map("min_gross")
+  maxGross    BigInt?         @map("max_gross")
+  active      Boolean         @default(true)
+  createdAt   DateTime        @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt   DateTime        @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(3)
+  createdBy   String?         @map("created_by") @db.Uuid
+  updatedBy   String?         @map("updated_by") @db.Uuid
+
+  @@map("statutory_rules")
 }

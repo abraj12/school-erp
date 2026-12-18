@@ -81,14 +81,19 @@ function Leave({ f }: { f: ReturnType<typeof useForms> }) {
       />
       <TablePanel
         title={t('leaveTypes')}
-        action={<Button variant="secondary" onClick={() => f.show({
+        action={<><Button variant="secondary" onClick={() => f.show({
           title: t('addLeaveType'), path: '/leave-types',
-          fields: [{ name: 'code', label: t('code') }, { name: 'name', label: t('name') }, { name: 'quota', label: t('daysAYear'), type: 'number' }, { name: 'paid', label: t('paidLeave'), type: 'checkbox', value: 'on' }],
-          body: (v) => ({ code: v.code, name: v.name, annualQuota: Number(v.quota), paid: v.paid === 'on' }),
-        })}>{t('addLeaveType')}</Button>}
-        head={[t('code'), t('name'), t('daysAYear'), t('paid')]}
+          fields: [{ name: 'code', label: t('code') }, { name: 'name', label: t('name') }, { name: 'quota', label: t('daysAYear'), type: 'number' }, { name: 'accrual', label: t('accrual'), options: [{ value: 'YEARLY', label: t('YEARLY') }, { value: 'MONTHLY', label: t('MONTHLY') }] }, { name: 'carry', label: t('carryMax'), type: 'number', value: '0' }, { name: 'paid', label: t('paidLeave'), type: 'checkbox', value: 'on' }],
+          body: (v) => ({ code: v.code, name: v.name, annualQuota: Number(v.quota), accrual: v.accrual, carryForwardMax: Number(v.carry || 0), paid: v.paid === 'on' }),
+        })}>{t('addLeaveType')}</Button>
+          <Button variant="secondary" onClick={() => f.show({
+            title: t('carryTitle'), path: '/leave/carry-forward',
+            fields: [{ name: 'year', label: t('carryFrom'), type: 'number', value: String(new Date().getFullYear()) }],
+            body: (v) => ({ fromYear: v.year }),
+          })}>{t('carryNow')}</Button></>}
+        head={[t('code'), t('name'), t('daysAYear'), t('paid'), t('accrual'), t('carry')]}
         empty={t('noLeaveTypes')}
-        rows={types.data.items.map((x) => ({ key: x.id, cells: [x.code, x.name, x.annualQuota, x.paid ? t('yes') : t('no')] }))}
+        rows={types.data.items.map((x) => ({ key: x.id, cells: [x.code, x.name, x.annualQuota, x.paid ? t('yes') : t('no'), t(x.accrual), x.carryForwardMax] }))}
       />
     </>
   );

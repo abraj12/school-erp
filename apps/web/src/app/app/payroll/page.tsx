@@ -1,5 +1,5 @@
 'use client';
-import type { EmployeeView, PayrollRunListItem, PayrollRunView, SalaryComponentView } from '@erp/contracts';
+import type { EmployeeView, PayrollRunListItem, PayrollRunView, SalaryComponentView, StatutoryRuleView } from '@erp/contracts';
 import { salaryComponentKinds } from '@erp/contracts';
 import { useState } from 'react';
 import { api } from '@/lib/api';
@@ -36,9 +36,9 @@ function Run({ id, f }: { id: string; f: ReturnType<typeof useForms> }) {
             {r.status === 'POSTED' && can('payroll.post') && step('pay', t('markPaid'))}
           </span>
         }
-        head={[t('name'), t('gross'), t('deductions'), t('net'), t('daysUnpaid')]}
+        head={[t('name'), t('gross'), t('deductions'), t('net'), t('daysUnpaid'), t('payslipPdf')]}
         empty={t('noPayslipsInRun')}
-        rows={r.payslips.map((p) => ({ key: p.id, cells: [p.employee, rupees(p.gross), rupees(p.deductions), rupees(p.net), p.lopDays] }))}
+        rows={r.payslips.map((p) => ({ key: p.id, cells: [p.employee, rupees(p.gross), rupees(p.deductions), rupees(p.net), p.lopDays, <a key="pdf" className="text-board underline" href={`/api/v1/payslips/${p.id}/pdf`} download aria-label={t('payslipFor', { name: p.employee })}>{t('payslipPdf')}</a>] }))}
       />
       {r.notInBankFile.length > 0 && <p className="text-sm text-ink-soft">{t('notInBankFile', { names: r.notInBankFile.join(', ') })}</p>}
     </>
@@ -53,10 +53,27 @@ export default function PayrollPage() {
   const runs = useQuery({ queryKey: ['payroll-runs'], queryFn: list<PayrollRunListItem>('/payroll-runs') });
   const components = useQuery({ queryKey: ['salary-components'], queryFn: list<SalaryComponentView>('/salary-components') });
   const staff = useQuery({ queryKey: ['employees'], queryFn: list<EmployeeView>('/employees') });
-  const error = runs.error ?? components.error ?? staff.error;
+  const rules = useQuery({ queryKey: ['statutory-rules'], queryFn: list<StatutoryRuleView>('/statutory-rules') });
+  const error = runs.error ?? components.error ?? staff.error ?? rules.error;
   if (error) return <LoadError error={error} retry={() => window.location.reload()} />;
-  if (!runs.data || !components.data || !staff.data) return <Loading />;
+  if (!runs.data || !components.data || !staff.data || !rules.data) return <Loading />;
   const comps = components.data.items;
+  const deductions = comps.filter((c) => c.kind !== 'EARNING');
+  const optionalPaise = (v: string) => (v.trim() === '' ? {} : { value: paiseOf(v) });
+  const ruleFields = [
+    { name: 'code', label: t('ruleCode') }, { name: 'name', label: t('ruleName') },
+    { name: 'componentId', label: t('ruleFor'), options: deductions.map((c) => ({ value: c.id, label: c.name })) },
+    { name: 'basis', label: t('ruleBasis'), optional: true },
+  ];
+  const common = (v: Record<string, string>) => ({
+    code: v.code, name: v.name, componentId: v.componentId, basis: (v.basis ?? '').split(',').map((x) => x.trim()).filter(Boolean),
+    ...(optionalPaise(v.minGross ?? '').value !== undefined ? { minGross: paiseOf(v.minGross!) } : {}),
+    ...(optionalPaise(v.maxGross ?? '').value !== undefined ? { maxGross: paiseOf(v.maxGross!) } : {}),
+  });
+  const slabs = (text: string) => text.split('\n').map((l) => l.trim()).filter(Boolean).map((l) => {
+    const [limit = '', amount = '0'] = l.split(/[\s,]+/);
+    return { upTo: /^above$/i.test(limit) ? null : paiseOf(limit), amount: paiseOf(amount) };
+  });
   return (
     <>
       <PageTitle help={t('payrollHelp')}>{t('payroll')}</PageTitle>
@@ -102,6 +119,31 @@ export default function PayrollPage() {
           head={[t('code'), t('name'), t('kind')]}
           empty={t('noSalaryParts')}
           rows={comps.map((c) => ({ key: c.id, cells: [c.code, c.name, t(c.kind)] }))}
+        />
+        <TablePanel
+          title={t('rules')}
+          action={can('payroll.prepare') && deductions.length > 0 && (
+            <span className="flex flex-wrap gap-2">
+              <Button variant="secondary" onClick={() => f.show({
+                title: t('addPercentRule'), path: '/statutory-rules',
+                fields: [...ruleFields, { name: 'percent', label: t('rulePercent'), type: 'number' }, { name: 'cap', label: t('ruleCap'), type: 'number', optional: true }, { name: 'minGross', label: t('ruleMinGross'), type: 'number', optional: true }, { name: 'maxGross', label: t('ruleMaxGross'), type: 'number', optional: true }],
+                body: (v) => ({ ...common(v), percentBps: Math.round(Number(v.percent) * 100), ...(v.cap ? { baseCap: paiseOf(v.cap) } : {}) }),
+              })}>{t('addPercentRule')}</Button>
+              <Button variant="secondary" onClick={() => f.show({
+                title: t('addSlabRule'), path: '/statutory-rules',
+                fields: [...ruleFields, { name: 'slabs', label: t('ruleSlabs'), type: 'textarea' }],
+                body: (v) => ({ ...common(v), slabs: slabs(v.slabs ?? '') }),
+              })}>{t('addSlabRule')}</Button>
+            </span>
+          )}
+          head={[t('name'), t('ruleFor'), t('ruleHow'), t('ruleActive')]}
+          empty={t('noRules')}
+          rows={rules.data.items.map((r) => ({ key: r.id, cells: [r.name, r.component,
+            r.percentBps !== null ? t('percentOf', { percent: r.percentBps / 100, basis: r.basis.length ? r.basis.join(', ') : t('allEarnings') }) + (r.baseCap !== null ? t('upToCap', { cap: rupees(r.baseCap) }) : '') : t('byRanges'),
+            can('payroll.prepare')
+              ? <Button key="s" variant="secondary" aria-pressed={r.active} onClick={() => f.act(`/statutory-rules/${r.id}/active`, { active: !r.active })}>{r.active ? t('switchOff', { name: r.name }) : t('switchOn', { name: r.name })}</Button>
+              : r.active ? t('ruleOn') : t('ruleOff'),
+          ] }))}
         />
       </div>
       {f.ui}

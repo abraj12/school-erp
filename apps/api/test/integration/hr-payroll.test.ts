@@ -1,3 +1,5 @@
+import { inflateSync } from 'node:zlib';
+import { accruedDays } from '../../src/modules/operations/hr.js';
 import { startApp, signIn, type Ctx, type Client } from '../support/app.js';
 import { buildSchool, day, ok, type School } from '../support/school.js';
 
@@ -160,6 +162,99 @@ describe('staff leave', () => {
     const { id } = ok(await ask(1, {}, hr));
     expect((await decide(id)).body.error.code).toBe('SELF_APPROVAL');
   });
+
+  describe('cancelling approved leave', () => {
+    const cancel = (id: string, c: Client = s.meera) => c.post(`/staff-leave-requests/${id}/cancel`);
+    /** Approved leave a month ahead, set up directly so these tests do not depend on today's date. */
+    async function approvedAhead(days: number) {
+      const dates = Array.from({ length: days }, (_, i) => day(40 + i)).filter((d) => new Date(d).getUTCDay() !== 0);
+      const r = await t.db.staffLeaveRequest.create({ data: { employeeId: s.meeraId, leaveTypeId: casual, fromDate: new Date(dates[0]!), toDate: new Date(dates.at(-1)!), days: dates.length, reason: 'Trip', status: 'APPROVED' } });
+      await t.db.leaveMovement.create({ data: { employeeId: s.meeraId, leaveTypeId: casual, year: dates[0]!.slice(0, 4), days: -dates.length, reason: 'TAKEN', requestId: r.id } });
+      for (const d of dates) await t.db.staffAttendance.create({ data: { employeeId: s.meeraId, date: new Date(d), status: 'ON_LEAVE', source: 'LEAVE' } });
+      return { id: r.id, days: dates.length, year: dates[0]!.slice(0, 4) };
+    }
+
+    test('a request still waiting can be withdrawn by the person who asked', async () => {
+      const { id } = ok(await ask(2));
+      expect(ok(await cancel(id)).status).toBe('CANCELLED');
+      expect(await balance()).toBe(5);
+      expect((await decide(id)).body.error.code).toBe('ALREADY_DECIDED');
+    });
+
+    test('approved leave that has not started can be cancelled, giving back the days and the attendance', async () => {
+      const { id, days, year } = await approvedAhead(3);
+      ok(await cancel(id));
+      const back = await t.db.leaveMovement.aggregate({ where: { employeeId: s.meeraId, leaveTypeId: casual, year }, _sum: { days: true } });
+      expect(Number(back._sum.days)).toBe(0);
+      expect(days).toBeGreaterThan(0);
+      expect(await t.db.staffAttendance.count({ where: { employeeId: s.meeraId, source: 'LEAVE' } })).toBe(0);
+    });
+
+    test('HR can cancel approved leave, even after it has started', async () => {
+      const { id } = ok(await ask(1));
+      ok(await decide(id));
+      await t.db.staffAttendance.deleteMany({ where: { employeeId: s.meeraId } });
+      await t.db.staffLeaveRequest.update({ where: { id }, data: { fromDate: new Date(day(-1)), toDate: new Date(day(-1)) } });
+      expect((await cancel(id)).body.error.code).toBe('LEAVE_STARTED');
+      expect(ok(await cancel(id, hr)).status).toBe('CANCELLED');
+      expect(await balance()).toBe(5);
+    });
+
+    test('nobody else can cancel it, and a cancelled request cannot be cancelled again', async () => {
+      const { id } = await approvedAhead(1);
+      expect((await cancel(id, s.arun)).status).toBe(404);
+      ok(await cancel(id));
+      expect((await cancel(id)).body.error.code).toBe('NOT_CANCELLABLE');
+    });
+
+    test('the days are not given back for a month that has been locked', async () => {
+      const { id } = ok(await ask(1));
+      ok(await decide(id));
+      await t.db.staffMonthLock.create({ data: { month: day(offset).slice(0, 7) } });
+      expect((await cancel(id, hr)).body.error.code).toBe('MONTH_LOCKED');
+      expect(await balance()).toBe(4);
+    });
+  });
+
+  describe('accrual and carry-forward', () => {
+    const monthNow = Number(day(0).slice(5, 7));
+    const mineFor = async (year: string, code = 'CL') =>
+      ((await s.meera.get('/me/leave').query({ year })).body.balances as { code: string; remaining: number }[]).find((b) => b.code === code)!.remaining;
+
+    test('the days accrued so far, in half days, never more than the year\'s quota', () => {
+      expect(accruedDays(12, 1)).toBe(1);
+      expect(accruedDays(12, 12)).toBe(12);
+      expect(accruedDays(6, 3)).toBe(1.5);
+      expect(accruedDays(5, 1)).toBe(0);
+      expect(accruedDays(5, 12)).toBe(5);
+    });
+
+    test('leave that accrues month by month shows only what has accrued', async () => {
+      ok(await hr.post('/leave-types').send({ code: 'EL', name: 'Earned leave', paid: true, annualQuota: 12, accrual: 'MONTHLY' }));
+      expect(await mineFor(day(0).slice(0, 4), 'EL')).toBe(monthNow);
+    });
+
+    test('unused days carry forward up to the limit, once', async () => {
+      const type = ok(await hr.post('/leave-types').send({ code: 'PL', name: 'Privilege leave', paid: true, annualQuota: 10, carryForwardMax: 4 })).id as string;
+      const year = Number(day(0).slice(0, 4));
+      await t.db.leaveMovement.create({ data: { employeeId: s.meeraId, leaveTypeId: type, year: String(year), days: -2, reason: 'TAKEN' } });
+      const first = ok(await hr.post('/leave/carry-forward').send({ fromYear: String(year) }));
+      expect(first.carried).toBeGreaterThan(0);
+      expect(await mineFor(String(year + 1), 'PL')).toBe(14);
+      expect(ok(await hr.post('/leave/carry-forward').send({ fromYear: String(year) })).carried).toBe(0);
+      expect(await mineFor(String(year + 1), 'PL')).toBe(14);
+    });
+
+    test('a type with no carry-forward gives nothing to the next year', async () => {
+      const year = day(0).slice(0, 4);
+      ok(await hr.post('/leave/carry-forward').send({ fromYear: year }));
+      expect(await mineFor(String(Number(year) + 1))).toBe(5);
+    });
+
+    test('only HR can run the carry-forward', async () => {
+      expect((await s.meera.post('/leave/carry-forward').send({ fromYear: day(0).slice(0, 4) })).status).toBe(403);
+    });
+  });
 });
 
 describe('duty roster', () => {
@@ -283,6 +378,89 @@ describe('payroll', () => {
     await s.approve('PAYROLL');
     return id;
   }
+
+  describe('statutory rules, with rates the school supplies', () => {
+    let epf: string;
+    const component = async (code: string, kind = 'DEDUCTION') => ok(await hr.post('/salary-components').send({ code, name: code, kind, prorated: true })).id as string;
+    const rule = (body: object) => hr.post('/statutory-rules').send(body);
+    const give = async (employeeId: string, amount: number, extra: [string, number][] = []) =>
+      ok(await hr.put(`/employees/${employeeId}/salary-structure`).send({ effectiveFrom: day(-400), components: [{ componentId: basic, amount }, ...extra.map(([componentId, a]) => ({ componentId, amount: a }))] }));
+    beforeEach(async () => {
+      epf = await component('EPF');
+      await give(s.meeraId, 3_000_000);
+      await give(s.arunId, 2_400_000);
+    });
+    const deductionsOf = async (name: string) => (await slip(await draft(), name)).deductions as number;
+
+    test('a percentage of basic pay, on no more than a ceiling', async () => {
+      ok(await rule({ code: 'EPF', name: 'Provident fund', componentId: epf, basis: ['BASIC'], percentBps: 1200, baseCap: 1_500_000 }));
+      expect(await deductionsOf('Meera')).toBe(180_000);
+    });
+
+    test('the percentage is of what was earned after loss of pay', async () => {
+      ok(await rule({ code: 'EPF', name: 'Provident fund', componentId: epf, basis: ['BASIC'], percentBps: 1000 }));
+      ok(await hr.put('/staff-attendance').send({ date: on(10), records: [{ employeeId: s.meeraId, status: 'ABSENT' }] }));
+      const earned = Math.round((3_000_000 * (daysIn - 1)) / daysIn);
+      expect(await deductionsOf('Meera')).toBe(Math.round(earned * 0.1));
+    });
+
+    test('a rule that applies only below a pay ceiling leaves out those above it', async () => {
+      ok(await rule({ code: 'ESI', name: 'State insurance', componentId: epf, basis: [], percentBps: 75, maxGross: 2_100_000 }));
+      await give(s.arunId, 2_000_000);
+      const id = await draft();
+      expect((await slip(id, 'Meera')).deductions).toBe(0);
+      expect((await slip(id, 'Arun')).deductions).toBe(15_000);
+    });
+
+    test('a table of amounts by pay, such as professional tax', async () => {
+      ok(await rule({ code: 'PT', name: 'Professional tax', componentId: epf, basis: [], slabs: [{ upTo: 1_000_000, amount: 0 }, { upTo: 2_500_000, amount: 15_000 }, { upTo: null, amount: 20_000 }] }));
+      const id = await draft();
+      expect((await slip(id, 'Arun')).deductions).toBe(15_000);
+      expect((await slip(id, 'Meera')).deductions).toBe(20_000);
+    });
+
+    test("the school's share raises its cost, not the person's deductions", async () => {
+      const share = await component('EPF_SHARE', 'EMPLOYER_CONTRIBUTION');
+      ok(await rule({ code: 'EPF_ER', name: 'Provident fund, school share', componentId: share, basis: ['BASIC'], percentBps: 1200 }));
+      expect(await slip(await draft(), 'Meera')).toMatchObject({ deductions: 0, employerCost: 360_000, net: 3_000_000 });
+    });
+
+    test("a figure entered in somebody's salary takes the place of the rule", async () => {
+      ok(await rule({ code: 'EPF', name: 'Provident fund', componentId: epf, basis: ['BASIC'], percentBps: 1200 }));
+      await give(s.meeraId, 3_000_000, [[epf, 50_000]]);
+      expect(await deductionsOf('Meera')).toBe(50_000);
+    });
+
+    test('a rule that is switched off is not applied, and applies again when switched on', async () => {
+      const { id } = ok(await rule({ code: 'EPF', name: 'Provident fund', componentId: epf, basis: ['BASIC'], percentBps: 1200 }));
+      ok(await hr.post(`/statutory-rules/${id}/active`).send({ active: false }));
+      const run = await draft();
+      expect((await slip(run, 'Meera')).deductions).toBe(0);
+      ok(await hr.post(`/statutory-rules/${id}/active`).send({ active: true }));
+      ok(await step(run, 'recompute', hr));
+      expect((await slip(run, 'Meera')).deductions).toBe(360_000);
+    });
+
+    test('a rule needs a deduction or a school contribution, and one way of working out the amount', async () => {
+      expect((await rule({ code: 'X', name: 'X', componentId: basic, basis: [], percentBps: 100 })).body.error.code).toBe('NOT_A_DEDUCTION');
+      expect((await rule({ code: 'X', name: 'X', componentId: epf, basis: [], percentBps: 100, slabs: [{ upTo: null, amount: 1 }] })).status).toBe(400);
+      expect((await rule({ code: 'X', name: 'X', componentId: epf, basis: [] })).status).toBe(400);
+      expect((await rule({ code: 'X', name: 'X', componentId: epf, basis: [], slabs: [{ upTo: 2000, amount: 1 }, { upTo: 1000, amount: 2 }] })).status).toBe(400);
+      expect((await rule({ code: 'X', name: 'X', componentId: epf, basis: [], percentBps: 10_001 })).status).toBe(400);
+    });
+
+    test('a component has only one rule', async () => {
+      ok(await rule({ code: 'A', name: 'A', componentId: epf, basis: [], percentBps: 100 }));
+      expect((await rule({ code: 'B', name: 'B', componentId: epf, basis: [], percentBps: 200 })).status).toBe(409);
+    });
+
+    test('payroll staff see the rules; only HR sets them, and teachers see nothing', async () => {
+      ok(await rule({ code: 'A', name: 'A', componentId: epf, basis: [], percentBps: 100 }));
+      expect((await accountant.get('/statutory-rules')).body.items).toHaveLength(1);
+      expect((await accountant.post('/statutory-rules').send({ code: 'Z', name: 'Z', componentId: epf, basis: [], percentBps: 1 })).status).toBe(403);
+      expect((await s.meera.get('/statutory-rules')).status).toBe(403);
+    });
+  });
 
   describe('the calculation', () => {
     test('waits until the month\'s attendance is locked', async () => {
@@ -446,6 +624,71 @@ describe('payroll', () => {
       expect((await s.meera.get('/me/payslips')).body.items).toEqual([]);
       ok(await step(id, 'pay', accountant));
       expect((await s.meera.get('/me/payslips')).body.items).toEqual([expect.objectContaining({ month, net: 2_820_000 })]);
+    });
+
+    describe('as a PDF', () => {
+      const pdfOf = async (c: Client, path: string) => {
+        const res = await c.get(path).buffer(true).parse((r, done) => {
+          const chunks: Buffer[] = [];
+          r.on('data', (d: Buffer) => chunks.push(d));
+          r.on('end', () => done(null, Buffer.concat(chunks)));
+        });
+        let text = '';
+        for (const m of (res.body as Buffer).toString('latin1').matchAll(/stream\r?\n([\s\S]*?)\nendstream/g)) {
+          let inflated: string;
+          try {
+            inflated = inflateSync(Buffer.from(m[1]!, 'latin1')).toString('latin1');
+          } catch {
+            continue;
+          }
+          for (const op of inflated.matchAll(/\[([^\]]*)\]\s*TJ/g)) {
+            for (const hex of op[1]!.matchAll(/<([0-9a-fA-F]+)>/g)) text += Buffer.from(hex[1]!, 'hex').toString('latin1');
+            text += '\n';
+          }
+        }
+        return { status: res.status, type: res.headers['content-type'] as string, text };
+      };
+      const paid = async () => {
+        const id = await approved();
+        ok(await step(id, 'post', accountant));
+        ok(await step(id, 'pay', accountant));
+        return id;
+      };
+
+      test('a person downloads their own once it is paid, with the lines and the net pay', async () => {
+        await paid();
+        const mine = (await s.meera.get('/me/payslips')).body.items[0] as { id: string };
+        const out = await pdfOf(s.meera, `/me/payslips/${mine.id}/pdf`);
+        expect(out.status).toBe(200);
+        expect(out.type).toBe('application/pdf');
+        for (const expected of ['Payslip', 'Meera', month, 'Basic pay', 'Provident fund', 'Net pay', '28,200.00']) expect(out.text).toContain(expected);
+        expect(out.text).not.toContain('school share');
+      });
+
+      test('nobody gets one before the salary has been paid', async () => {
+        const id = await approved();
+        ok(await step(id, 'post', accountant));
+        const slipId = (await t.db.payslip.findFirstOrThrow({ where: { employeeId: s.meeraId } })).id;
+        expect((await s.meera.get(`/me/payslips/${slipId}/pdf`)).status).toBe(404);
+        expect(id).toBeTruthy();
+      });
+
+      test("nobody can open somebody else's", async () => {
+        await paid();
+        const arunsSlip = (await t.db.payslip.findFirstOrThrow({ where: { employeeId: s.arunId } })).id;
+        expect((await s.meera.get(`/me/payslips/${arunsSlip}/pdf`)).status).toBe(404);
+      });
+
+      test('the accountant and HR can print any slip of a run', async () => {
+        await paid();
+        const arunsSlip = (await t.db.payslip.findFirstOrThrow({ where: { employeeId: s.arunId } })).id;
+        for (const c of [hr, accountant]) {
+          const out = await pdfOf(c, `/payslips/${arunsSlip}/pdf`);
+          expect(out.status).toBe(200);
+          expect(out.text).toContain('Arun');
+        }
+        expect((await s.meera.get(`/payslips/${arunsSlip}/pdf`)).status).toBe(403);
+      });
     });
 
     test('a teacher cannot open a payroll run', async () => {

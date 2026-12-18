@@ -1,8 +1,9 @@
-import { Body, Controller, Get, Header, HttpCode, Inject, Injectable, Param, ParseUUIDPipe, Post, Put, type OnModuleInit } from '@nestjs/common';
+import { Body, Controller, Get, Header, HttpCode, Inject, Injectable, Param, ParseUUIDPipe, Post, Put, StreamableFile, type OnModuleInit } from '@nestjs/common';
 import {
-  bankAccountSchema, payrollAdjustmentSchema, payrollRunSchema, salaryComponentSchema, salaryStructureSchema,
-  type BankAccountView, type PayrollRunListItem, type PayrollRunView, type PayslipView, type SalaryComponentView, type SalaryStructureView,
+  bankAccountSchema, payrollAdjustmentSchema, payrollRunSchema, ruleActiveSchema, salaryComponentSchema, salaryStructureSchema, statutoryRuleSchema,
+  type BankAccountView, type PayrollRunListItem, type PayrollRunView, type PayslipView, type SalaryComponentView, type SalaryStructureView, type StatutoryRuleView,
 } from '@erp/contracts';
+import PDFDocument from 'pdfkit';
 import type { z } from 'zod';
 import { CLOCK, type Clock } from '../../common/clock.js';
 import type { Config } from '../../common/config.js';
@@ -83,6 +84,47 @@ export class Payroll implements OnModuleInit {
     });
   }
 
+  async rules(): Promise<StatutoryRuleView[]> {
+    const rows = await this.db.statutoryRule.findMany({ include: { component: true }, orderBy: { code: 'asc' } });
+    return rows.map((r) => ({
+      id: r.id, code: r.code, name: r.name, component: r.component.name, basis: r.basis as string[], percentBps: r.percentBps,
+      baseCap: r.baseCap === null ? null : Number(r.baseCap), slabs: r.slabs as StatutoryRuleView['slabs'],
+      minGross: r.minGross === null ? null : Number(r.minGross), maxGross: r.maxGross === null ? null : Number(r.maxGross), active: r.active,
+    }));
+  }
+
+  async createRule(input: In<typeof statutoryRuleSchema>, actor: Actor) {
+    return this.db.$transaction(async (tx) => {
+      const component = await tx.salaryComponent.findFirst({ where: { id: input.componentId, archivedAt: null } });
+      if (!component) throw errors.notFound();
+      if (component.kind === 'EARNING') throw errors.rule('NOT_A_DEDUCTION', 'A rule works out a deduction or the school\'s contribution, not an earning.');
+      const codes = new Set((await tx.salaryComponent.findMany({ where: { kind: 'EARNING', archivedAt: null }, select: { code: true } })).map((c) => c.code));
+      const unknown = input.basis.filter((c) => !codes.has(c));
+      if (unknown.length) throw errors.rule('UNKNOWN_EARNING', `These are not earnings: ${unknown.join(', ')}.`);
+      if ((await tx.statutoryRule.count({ where: { OR: [{ code: input.code }, { componentId: input.componentId }] } })) > 0) {
+        throw errors.conflict('RULE_EXISTS', 'There is already a rule with this code, or for this component.');
+      }
+      const r = await tx.statutoryRule.create({
+        data: {
+          code: input.code, name: input.name, componentId: input.componentId, basis: input.basis, percentBps: input.percentBps ?? null,
+          baseCap: input.baseCap ?? null, ...(input.slabs ? { slabs: input.slabs } : {}), minGross: input.minGross ?? null, maxGross: input.maxGross ?? null, createdBy: actor.userId,
+        },
+        select: { id: true },
+      });
+      await audit(tx, actor, { action: 'statutory_rule.created', entityType: 'statutory_rule', entityId: r.id, after: { code: input.code } });
+      return r;
+    });
+  }
+
+  async setRuleActive(id: string, active: boolean, actor: Actor) {
+    return this.db.$transaction(async (tx) => {
+      const r = await tx.statutoryRule.updateMany({ where: { id }, data: { active, updatedBy: actor.userId } });
+      if (r.count === 0) throw errors.notFound();
+      await audit(tx, actor, { action: active ? 'statutory_rule.activated' : 'statutory_rule.deactivated', entityType: 'statutory_rule', entityId: id });
+      return { id, active };
+    });
+  }
+
   async structure(employeeId: string): Promise<SalaryStructureView | null> {
     const s = await this.db.salaryStructure.findFirst({ where: { employeeId }, orderBy: { effectiveFrom: 'desc' } });
     return s ? { effectiveFrom: isoDay(s.effectiveFrom), components: s.components as SalaryStructureView['components'] } : null;
@@ -145,6 +187,7 @@ export class Payroll implements OnModuleInit {
     const end = new Date(Date.UTC(start.getUTCFullYear(), start.getUTCMonth() + 1, 0));
     const daysInMonth = end.getUTCDate();
     const components = new Map((await tx.salaryComponent.findMany({ include: { ledgerAccount: true } })).map((c) => [c.id, c]));
+    const rules = await tx.statutoryRule.findMany({ where: { active: true }, orderBy: { code: 'asc' } });
     const employees = await tx.employee.findMany({
       where: { joinedOn: { lte: end }, OR: [{ exitedOn: null }, { exitedOn: { gte: start } }] },
       include: {
@@ -188,6 +231,23 @@ export class Payroll implements OnModuleInit {
         add(c.componentId, components.get(c.componentId)!.prorated ? Math.round(c.amount * factor) : c.amount);
       }
       for (const a of e.payrollAdjustmentEmployee) add(a.componentId, Number(a.amount), `${components.get(a.componentId)!.name}: ${a.note}`);
+      // The school's own rates fill in what the salary does not state; a figure entered for the person wins.
+      const earned = lines.filter((l) => l.kind === 'EARNING');
+      const grossSoFar = earned.reduce((a, l) => a + l.amount, 0);
+      for (const r of rules) {
+        if (lines.some((l) => l.componentId === r.componentId)) continue;
+        if ((r.minGross !== null && grossSoFar < Number(r.minGross)) || (r.maxGross !== null && grossSoFar > Number(r.maxGross))) continue;
+        const basis = r.basis as string[];
+        const base = earned.filter((l) => basis.length === 0 || basis.includes(components.get(l.componentId)!.code)).reduce((a, l) => a + l.amount, 0);
+        const capped = r.baseCap === null ? base : Math.min(base, Number(r.baseCap));
+        let amount = 0;
+        if (r.percentBps !== null) amount = Math.round((capped * r.percentBps) / 10_000);
+        else {
+          const slab = (r.slabs as { upTo: number | null; amount: number }[]).find((x) => x.upTo === null || base <= x.upTo);
+          amount = slab?.amount ?? 0;
+        }
+        if (amount > 0) add(r.componentId, amount, r.name);
+      }
       const total = (kind: SalaryComponentKind) => lines.filter((l) => l.kind === kind).reduce((s, l) => s + l.amount, 0);
       const [gross, deductions, employerCost] = [total('EARNING'), total('DEDUCTION'), total('EMPLOYER_CONTRIBUTION')];
       if (deductions > gross) throw errors.rule('NEGATIVE_PAY', `Deductions for ${fullName(e.person)} come to more than their pay this month. Check their salary and adjustments.`);
@@ -346,6 +406,50 @@ export class Payroll implements OnModuleInit {
     return lines.join('\n') + '\n';
   }
 
+  /**
+   * A payslip as a PDF. A person gets their own once the salary has been paid; payroll staff can print any.
+   * The school's own contributions are left off: they are not part of what the person was paid.
+   */
+  async payslipPdf(id: string, own: { personId: string } | null, actor: Actor): Promise<StreamableFile> {
+    const slip = await this.db.payslip.findFirst({
+      where: { id, ...(own ? { employee: { personId: own.personId }, run: { status: 'PAID' as const } } : {}) },
+      include: { run: true, employee: { include: { person: true, department: true } } },
+    });
+    if (!slip) throw errors.notFound();
+    const school = await this.db.schoolProfile.findFirst({ select: { name: true } });
+    const lines = (slip.snapshot as unknown as { lines: Line[] }).lines;
+    const money = (paise: number | bigint) => (Number(paise) / 100).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+
+    const doc = new PDFDocument({ size: 'A4', margin: 56, info: { Title: `Payslip, ${slip.run.month}` } });
+    const chunks: Buffer[] = [];
+    doc.on('data', (x: Buffer) => chunks.push(x));
+    const done = new Promise<Buffer>((resolve, reject) => {
+      doc.on('end', () => resolve(Buffer.concat(chunks)));
+      doc.on('error', reject);
+    });
+    doc.font('Helvetica-Bold').fontSize(16).text(school?.name ?? 'School', { align: 'center' }).moveDown(0.3);
+    doc.fontSize(12).text(`Payslip for ${slip.run.month}`, { align: 'center' }).moveDown(1.5);
+    doc.font('Helvetica').fontSize(10);
+    doc.text(`Name: ${fullName(slip.employee.person)}`);
+    doc.text(`Employee code: ${slip.employee.employeeCode}`);
+    doc.text(`Designation: ${slip.employee.designation}${slip.employee.department ? `, ${slip.employee.department.name}` : ''}`);
+    doc.text(`Days without pay this month: ${Number(slip.lopDays)}`).moveDown();
+    const section = (title: string, kind: SalaryComponentKind, total: bigint, totalLabel: string) => {
+      doc.font('Helvetica-Bold').text(title).moveDown(0.2);
+      doc.font('Helvetica');
+      for (const l of lines.filter((x) => x.kind === kind)) doc.text(`${l.name}: Rs. ${money(l.amount)}`);
+      doc.font('Helvetica-Bold').text(`${totalLabel}: Rs. ${money(total)}`).moveDown();
+    };
+    section('Earnings', 'EARNING', slip.gross, 'Gross pay');
+    section('Deductions', 'DEDUCTION', slip.deductions, 'Total deductions');
+    doc.fontSize(13).text(`Net pay: Rs. ${money(slip.net)}`).moveDown(2);
+    doc.font('Helvetica').fontSize(8).text('This is a computer-generated payslip.');
+    doc.end();
+    const bytes = await done;
+    await this.db.$transaction((tx) => audit(tx, actor, { action: 'payslip.downloaded', entityType: 'payslip', entityId: id }));
+    return new StreamableFile(bytes, { type: 'application/pdf', disposition: `attachment; filename="payslip-${slip.run.month}.pdf"` });
+  }
+
   async myPayslips(personId: string): Promise<PayslipView[]> {
     const me = await myEmployee(this.db, personId);
     const rows = await this.db.payslip.findMany({ where: { employeeId: me.id, run: { status: 'PAID' } }, include: { run: true }, orderBy: { id: 'desc' }, take: 60 });
@@ -367,6 +471,25 @@ export class PayrollController {
   @Post('salary-components')
   createComponent(@Body(new Valid(salaryComponentSchema)) b: In<typeof salaryComponentSchema>, @CurrentActor() actor: Actor) {
     return this.payroll.createComponent(b, actor);
+  }
+
+  @RequirePermission('payroll.read')
+  @Get('statutory-rules')
+  async rules() {
+    return list(await this.payroll.rules());
+  }
+
+  @RequirePermission('payroll.prepare')
+  @Post('statutory-rules')
+  createRule(@Body(new Valid(statutoryRuleSchema)) b: In<typeof statutoryRuleSchema>, @CurrentActor() actor: Actor) {
+    return this.payroll.createRule(b, actor);
+  }
+
+  @RequirePermission('payroll.prepare')
+  @Post('statutory-rules/:id/active')
+  @HttpCode(200)
+  setRuleActive(@Param('id', ParseUUIDPipe) id: string, @Body(new Valid(ruleActiveSchema)) b: In<typeof ruleActiveSchema>, @CurrentActor() actor: Actor) {
+    return this.payroll.setRuleActive(id, b.active, actor);
   }
 
   @RequirePermission('payroll.read')
@@ -465,6 +588,19 @@ export class PayrollController {
   @Header('Content-Disposition', 'attachment; filename="salaries.csv"')
   bankFile(@Param('id', ParseUUIDPipe) id: string, @CurrentActor() actor: Actor) {
     return this.payroll.bankFile(id, actor);
+  }
+
+  @RequirePermission('payroll.read')
+  @Get('payslips/:id/pdf')
+  payslipPdf(@Param('id', ParseUUIDPipe) id: string, @CurrentActor() actor: Actor) {
+    return this.payroll.payslipPdf(id, null, actor);
+  }
+
+  /** Only the caller's own payslip, and only once the salary has been paid. */
+  @Authenticated()
+  @Get('me/payslips/:id/pdf')
+  myPayslipPdf(@Param('id', ParseUUIDPipe) id: string, @Auth() ctx: AuthContext, @CurrentActor() actor: Actor) {
+    return this.payroll.payslipPdf(id, { personId: ctx.personId }, actor);
   }
 
   /** Only the caller's own payslips, and only once the salary has been paid. */

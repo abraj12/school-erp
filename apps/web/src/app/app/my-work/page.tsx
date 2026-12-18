@@ -71,17 +71,19 @@ export default function MyWorkPage() {
                 })}>{t('askCorrection')}</Button>
               </span>
             }
-            head={[t('leaveType'), t('firstDay'), t('lastDay'), t('days'), t('status')]}
+            head={[t('leaveType'), t('firstDay'), t('lastDay'), t('days'), t('status'), t('actions')]}
             empty={t('noLeave')}
-            rows={leave.data.requests.map((r) => ({ key: r.id, cells: [r.type, r.fromDate, r.toDate, r.days, t(r.status)] }))}
+            rows={leave.data.requests.map((r) => ({ key: r.id, cells: [r.type, r.fromDate, r.toDate, r.days, t(r.status),
+              (r.status === 'PENDING' || r.status === 'APPROVED') && <Button key="c" variant="secondary" onClick={() => f.act(`/staff-leave-requests/${r.id}/cancel`)}>{t('cancelLeaveFor', { date: r.fromDate })}</Button>,
+            ] }))}
           />
         )}
         {slips.data && (
           <TablePanel
             title={t('myPayslips')}
-            head={[t('month'), t('gross'), t('deductions'), t('net')]}
+            head={[t('month'), t('gross'), t('deductions'), t('net'), t('payslipPdf')]}
             empty={t('noPayslips')}
-            rows={slips.data.items.map((p) => ({ key: p.id, cells: [p.month, rupees(p.gross), rupees(p.deductions), rupees(p.net)] }))}
+            rows={slips.data.items.map((p) => ({ key: p.id, cells: [p.month, rupees(p.gross), rupees(p.deductions), rupees(p.net), <a key="pdf" className="text-board underline" href={`/api/v1/me/payslips/${p.id}/pdf`} download aria-label={t('myPayslipFor', { month: p.month })}>{t('payslipPdf')}</a>] }))}
           />
         )}
         <TablePanel

@@ -52,9 +52,9 @@ Everything still to be coded, from all phases, in the order it is being done. An
 - [x] Scheduled announcements and acknowledgements
 
 ## Batch 6: staff operations
-- [ ] Payslip PDF
-- [ ] PF, ESI, professional tax and TDS as configurable rules (the school supplies the rates)
-- [ ] Leave accrual, carry-forward and cancelling approved leave
+- [x] Payslip PDF
+- [x] PF, ESI, professional tax and TDS as configurable rules (the school supplies the rates; no rates are built in)
+- [x] Leave accrual, carry-forward and cancelling approved leave (HR cancels through the API; no HR screen to pick a request yet)
 - [ ] Staff see their own documents; document expiry reminders
 - [ ] Staff photos on ID cards
 - [ ] Resume uploads and interview scoring screen

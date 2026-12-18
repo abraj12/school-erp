@@ -1527,6 +1527,8 @@ test('a teacher asks for leave, HR approves it, and the balance goes down', asyn
     await t.tab.getByRole('button', { name: 'Ask for leave' }).click();
     await expect(dialog(t.tab).getByLabel('Type of leave')).toContainText('7 days left');
     await axe(t.tab);
+    await dialog(t.tab).getByRole('button', { name: 'Cancel', exact: true }).click();
+    await expect(t.tab.getByRole('button', { name: /Cancel leave from/ })).toBeVisible();
   } finally {
     await t.context.close();
   }
@@ -1552,6 +1554,22 @@ test('a month of salaries goes through HR, the Accountant and the Principal befo
   await dialog(h).getByLabel('Name').fill('Basic pay');
   await save(h);
   await expect(row(h, /BASIC.*Basic pay.*Earning/)).toBeVisible();
+  // The school supplies its own rate for provident fund: 12% of basic pay.
+  await h.getByRole('button', { name: 'Add a part' }).click();
+  await dialog(h).getByLabel('Code').fill('PF');
+  await dialog(h).getByLabel('Name').fill('Provident fund');
+  await dialog(h).getByLabel('Type').selectOption('DEDUCTION');
+  await save(h);
+  await expect(row(h, /PF.*Provident fund/)).toBeVisible();
+  await h.getByRole('button', { name: 'Add a percentage rule' }).click();
+  await dialog(h).getByLabel('Code', { exact: true }).fill('PF12');
+  await dialog(h).getByLabel('Name', { exact: true }).fill('Provident fund rule');
+  await dialog(h).getByLabel('Works out this deduction or contribution').selectOption({ label: 'Provident fund' });
+  await dialog(h).getByLabel(/Earnings it is worked out on/).fill('BASIC');
+  await dialog(h).getByLabel('Percent', { exact: true }).fill('12');
+  await save(h);
+  await expect(row(h, /Provident fund rule.*12% of BASIC/)).toBeVisible();
+  await axe(h);
   for (const name of ['Meera Iyer', 'Kavya Nair']) {
     await row(h, new RegExp(name)).getByRole('button', { name: 'Set salary' }).click();
     await dialog(h).getByLabel('Applies from').fill(inIndia(-500));
@@ -1583,11 +1601,16 @@ test('a month of salaries goes through HR, the Accountant and the Principal befo
   await a.getByRole('button', { name: 'Mark as paid' }).click();
   await expect(a.getByRole('heading', { name: `Payroll for ${lastMonth}: Paid` })).toBeVisible();
   await expect(a.getByText(/Not in the bank file/)).toBeVisible();
+  const [printed] = await Promise.all([a.waitForEvent('download'), a.getByRole('link', { name: /Download the payslip of/ }).first().click()]);
+  expect(await printed.failure()).toBeNull();
 
   const t = await signedIn(browser, 'kavya@school.test');
   try {
     await nav(t.tab, 'My work');
     await expect(row(t.tab, new RegExp(lastMonth))).toBeVisible();
+    const [slip] = await Promise.all([t.tab.waitForEvent('download'), t.tab.getByRole('link', { name: `Download the payslip for ${lastMonth}` }).click()]);
+    expect(slip.suggestedFilename()).toBe(`payslip-${lastMonth}.pdf`);
+    expect(await slip.failure()).toBeNull();
   } finally {
     await t.context.close();
   }
