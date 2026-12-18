@@ -613,6 +613,7 @@ test('the parent sees what is left to pay, and the receipt', async ({ browser })
   await page.getByLabel('First name').fill('Ramesh');
   await page.getByLabel('Relation').selectOption('FATHER');
   await page.getByLabel('Email').fill('ramesh@example.test');
+  await page.getByLabel('Mobile number').fill('+919812300001');
   await page.getByLabel('Primary contact').check();
   await page.getByRole('button', { name: 'Save' }).click();
   await page.getByRole('button', { name: 'Invite Ramesh to the parent portal' }).click();
@@ -904,6 +905,37 @@ test('the teacher sets homework, a parent hands it in, and the marks come back',
   await p.reload();
   await expect(p.getByText('Marked, 8 out of 10')).toBeVisible();
   await expect(p.getByText('Teacher: Neat work')).toBeVisible();
+});
+
+test('a parent signs in with a text message code and asks for leave, and the office sees the request', async ({ browser }) => {
+  const context = await browser.newContext();
+  const p = await context.newPage();
+  try {
+    await p.goto('/login');
+    await p.getByRole('button', { name: 'Use a text message code instead' }).click();
+    await p.getByLabel('Mobile number (with country code)').fill('+919812300001');
+    await p.getByRole('button', { name: 'Send code' }).click();
+    await expect(p.getByRole('status')).toContainText('a code is on its way');
+    let code = '';
+    await expect.poll(async () => (code = await (await fetch('http://localhost:3199/last-code')).text())).toMatch(/^\d{6}$/);
+    await p.getByLabel('Code from the text message').fill(code);
+    await p.getByRole('button', { name: 'Verify' }).click();
+    await expect(p).toHaveURL(/\/portal$/);
+
+    await p.getByRole('button', { name: 'Ask for leave' }).click();
+    await dialog(p).getByLabel('First day away').fill(inIndia(2));
+    await dialog(p).getByLabel('Last day away').fill(inIndia(3));
+    await dialog(p).getByLabel('Reason').fill('Cousin\'s wedding');
+    await save(p);
+    await expect(p.getByText('Waiting for the school')).toBeVisible();
+    await axe(p);
+
+    await nav(page, 'Students');
+    await page.getByRole('link', { name: 'Divya' }).click();
+    await expect(page.getByText('Cousin\'s wedding')).toBeVisible();
+  } finally {
+    await context.close();
+  }
 });
 
 test('a worksheet is attached to homework and the parent downloads it', async () => {

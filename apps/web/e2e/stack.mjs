@@ -88,9 +88,11 @@ const children = [
 ];
 // Outside production the API prints messages instead of sending them; keep the latest invite link.
 let lastInvite = '';
+let lastCode = '';
 let tail = '';
 children[0].stdout.on('data', (chunk) => {
   tail = (tail + chunk).slice(-20_000);
+  lastCode = [...tail.matchAll(/\[not sent\] SMS to \S+: (\d{6}) is your school sign-in code/g)].at(-1)?.[1] ?? lastCode;
   lastInvite = [...tail.matchAll(/https?:\/\/[^\s"]*accept-invite#token=[\w-]+/g)].at(-1)?.[0] ?? lastInvite;
 });
 const stop = () => {
@@ -114,4 +116,4 @@ async function waitFor(url) {
 }
 await waitFor('http://localhost:4100/health/ready');
 await waitFor(`${origin}/login`);
-createServer((req, res) => res.end(req.url === '/last-invite' ? lastInvite : invite)).listen(3199);
+createServer((req, res) => res.end(req.url === '/last-invite' ? lastInvite : req.url === '/last-code' ? lastCode : invite)).listen(3199);

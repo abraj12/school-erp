@@ -1,5 +1,5 @@
-import { Controller, Get, HttpCode, Inject, Injectable, Logger, Module, Param, ParseUUIDPipe, Post, Query } from '@nestjs/common';
-import { homeQuerySchema, type ChildView, type PortalHome } from '@erp/contracts';
+import { Body, Controller, Get, HttpCode, Inject, Injectable, Logger, Module, Param, ParseUUIDPipe, Post, Query } from '@nestjs/common';
+import { createLeaveRequestSchema, homeQuerySchema, type ChildView, type LeaveRequestView, type PortalHome } from '@erp/contracts';
 import type { z } from 'zod';
 import { CLOCK, type Clock } from '../../common/clock.js';
 import type { Config } from '../../common/config.js';
@@ -98,6 +98,53 @@ export class PortalService {
     });
   }
 
+  /** 404 unless the student is linked to this person as a guardian with portal access. */
+  private async linked(personId: string, studentId: string) {
+    const allowed = await this.db.studentGuardian.count({
+      where: { studentId, portalAccess: true, guardian: { personId }, student: { status: { in: ['ACTIVE', 'SUSPENDED'] } } },
+    });
+    if (!allowed) throw errors.notFound();
+  }
+
+  async leaveOf(personId: string, studentId: string): Promise<LeaveRequestView[]> {
+    await this.linked(personId, studentId);
+    const rows = await this.db.studentLeaveRequest.findMany({ where: { studentId }, orderBy: { fromDate: 'desc' } });
+    return rows.map((r) => ({ id: r.id, from: day(r.fromDate), to: day(r.toDate), reason: r.reason, status: r.status }));
+  }
+
+  async requestLeave(personId: string, studentId: string, input: z.output<typeof createLeaveRequestSchema>, actor: Actor): Promise<LeaveRequestView> {
+    await this.linked(personId, studentId);
+    const now = day(today(this.clock));
+    const back = (n: number) => day(new Date(new Date(now).getTime() - n * 86_400_000));
+    if (input.from < back(7)) throw errors.rule('LEAVE_TOO_OLD', 'Leave can be reported for the last 7 days at most. Please contact the school office.');
+    if ((new Date(input.to).getTime() - new Date(input.from).getTime()) / 86_400_000 > 60) {
+      throw errors.rule('LEAVE_TOO_LONG', 'Leave of more than 60 days needs to be arranged with the school office.');
+    }
+    return this.db.$transaction(async (tx) => {
+      const r = await tx.studentLeaveRequest.create({
+        data: { studentId, fromDate: new Date(input.from), toDate: new Date(input.to), reason: input.reason, createdBy: actor.userId },
+      });
+      // The reason can mention health or family matters, so it is not copied into the audit log.
+      await audit(tx, actor, { action: 'student_leave.requested', entityType: 'student', entityId: studentId, after: { from: input.from, to: input.to, by: 'guardian' } });
+      return { id: r.id, ...input, status: r.status };
+    });
+  }
+
+  /** A parent can withdraw a request only while the office has not decided it. */
+  async cancelLeave(personId: string, id: string, actor: Actor): Promise<LeaveRequestView> {
+    const found = await this.db.studentLeaveRequest.findUnique({ where: { id }, select: { studentId: true } });
+    if (!found) throw errors.notFound();
+    await this.linked(personId, found.studentId);
+    return this.db.$transaction(async (tx) => {
+      await tx.$executeRaw`SELECT 1 FROM student_leave_requests WHERE id = ${id}::uuid FOR UPDATE`;
+      const before = await tx.studentLeaveRequest.findUniqueOrThrow({ where: { id } });
+      if (before.status !== 'PENDING') throw errors.rule('INVALID_TRANSITION', `A leave request that is ${before.status} cannot be withdrawn here. Please contact the school office.`);
+      const r = await tx.studentLeaveRequest.update({ where: { id }, data: { status: 'CANCELLED', decidedBy: actor.userId, updatedBy: actor.userId } });
+      await audit(tx, actor, { action: 'student_leave.decided', entityType: 'student', entityId: r.studentId, before: { status: 'PENDING' }, after: { status: 'CANCELLED' } });
+      return { id, from: day(r.fromDate), to: day(r.toDate), reason: r.reason, status: r.status };
+    });
+  }
+
   async home(personId: string, studentId: string): Promise<PortalHome> {
     // The link is re-checked on every request; a student id from the client proves nothing.
     const allowed = await this.db.studentGuardian.count({
@@ -133,6 +180,25 @@ export class PortalController {
   @Get('me/children')
   async children(@Auth() ctx: AuthContext) {
     return { items: await this.portal.children(ctx.personId), nextCursor: null };
+  }
+
+  @Authenticated()
+  @Get('me/children/:id/leave-requests')
+  async leave(@Param('id', ParseUUIDPipe) id: string, @Auth() ctx: AuthContext) {
+    return { items: await this.portal.leaveOf(ctx.personId, id), nextCursor: null };
+  }
+
+  @Authenticated()
+  @Post('me/children/:id/leave-requests')
+  requestLeave(@Param('id', ParseUUIDPipe) id: string, @Body(new Valid(createLeaveRequestSchema)) b: z.output<typeof createLeaveRequestSchema>, @Auth() ctx: AuthContext, @CurrentActor() actor: Actor) {
+    return this.portal.requestLeave(ctx.personId, id, b, actor);
+  }
+
+  @Authenticated()
+  @Post('me/leave-requests/:id/cancel')
+  @HttpCode(200)
+  cancelLeave(@Param('id', ParseUUIDPipe) id: string, @Auth() ctx: AuthContext, @CurrentActor() actor: Actor) {
+    return this.portal.cancelLeave(ctx.personId, id, actor);
   }
 
   @Authenticated()

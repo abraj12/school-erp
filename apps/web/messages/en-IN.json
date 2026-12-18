@@ -31,7 +31,14 @@
     "recoveryTitle": "Save your recovery codes",
     "recoveryHelp": "Each code signs you in once if you lose your phone. They will not be shown again. Keep them somewhere safe.",
     "recoverySaved": "I have saved these codes",
-    "signOut": "Sign out"
+    "signOut": "Sign out",
+    "useCode": "Use a text message code instead",
+    "usePassword": "Use a password instead",
+    "phone": "Mobile number (with country code)",
+    "sendCode": "Send code",
+    "codeSent": "If that number belongs to an account, a code is on its way. It works for 5 minutes.",
+    "smsCode": "Code from the text message",
+    "otpUnavailable": "Text message sign-in is not available for accounts that use two-step sign-in."
   },
   "nav": {
     "home": "Home",
@@ -2451,5 +2458,18 @@
     "below": "Show students below (percent)",
     "nobody": "No student is below that percentage.",
     "daysAbsent": "Days absent"
+  },
+  "portalLeave": {
+    "title": "Leave",
+    "ask": "Ask for leave",
+    "from": "First day away",
+    "to": "Last day away",
+    "reason": "Reason",
+    "none": "No leave requests yet.",
+    "PENDING": "Waiting for the school",
+    "APPROVED": "Approved",
+    "REJECTED": "Not approved",
+    "CANCELLED": "Withdrawn",
+    "withdraw": "Withdraw"
   }
 }

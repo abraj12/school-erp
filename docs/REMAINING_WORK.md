@@ -43,8 +43,8 @@ Everything still to be coded, from all phases, in the order it is being done. An
 
 ## Batch 5: parents, students and communication
 - [ ] Student sign-in
-- [ ] OTP sign-in screen for parents
-- [ ] Leave requests by parents
+- [x] OTP sign-in screen for parents
+- [x] Leave requests by parents
 - [ ] Parents changing their own email or mobile, with verification
 - [ ] Attachments on messages
 - [ ] Parent-teacher meeting slots

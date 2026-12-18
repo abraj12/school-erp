@@ -6,6 +6,7 @@ import { useRouter } from 'next/navigation';
 import { useEffect, useState } from 'react';
 import { Fees } from '@/components/portal-fees';
 import { LibraryBooks, ParentComplaints } from '@/components/portal-campus';
+import { LeaveRequests } from '@/components/portal-leave';
 import { Learning, UpcomingCalendar } from '@/components/portal-learning';
 import { ChildEngagement, SharedAlbums } from '@/components/portal-engagement';
 import { Residential } from '@/components/portal-residential';
@@ -77,6 +78,7 @@ export default function PortalPage() {
               </Select>
             )}
             <Child key={child.id} child={child} />
+            <LeaveRequests key={`leave-${child.id}`} studentId={child.id} />
             <Fees key={`fees-${child.id}`} studentId={child.id} />
             <Learning key={`learning-${child.id}`} studentId={child.id} />
             <LibraryBooks key={`library-${child.id}`} studentId={child.id} />
