@@ -1,7 +1,7 @@
 import { startApp, type Ctx, type Client } from '../support/app.js';
 import { buildSchool, ok, type School } from '../support/school.js';
 import { ScheduledAnnouncements } from '../../src/modules/announcements/scheduled.js';
-import { NotificationsService } from '../../src/modules/notifications/notifications.service.js';
+import { ALWAYS_SEND, EMERGENCY_EVENT, NotificationsService } from '../../src/modules/notifications/notifications.service.js';
 
 let t: Ctx;
 let s: School;
@@ -191,11 +191,17 @@ describe('notification preferences and quiet hours', () => {
     expect(t.mail.sent.filter((m) => m.channel === 'SMS')).toHaveLength(1);
   });
 
-  test('an emergency goes through at any hour and whatever the preferences', async () => {
+  test('a real emergency broadcast goes through at any hour and whatever the preferences', async () => {
     ok(await parent.put('/me/notifications/preferences').send({ emailOn: false, smsOn: false, pushOn: false, quietFrom: '21:00', quietUntil: '07:00' }));
+    const { id } = ok(await s.principal.post('/emergency-broadcasts').send({ title: 'School closed', body: 'Heavy rain. Keep children at home.', toStaff: false, toGuardians: true }));
     setIstTime('23:00');
-    await notifySms('d', 'emergency.broadcast');
+    await notifications.emergencyBroadcast(id);
     await sendQueued();
-    expect(t.mail.sent.filter((m) => m.channel === 'SMS')).toHaveLength(1);
+    expect(t.mail.sent.filter((m) => m.channel === 'SMS')).toEqual([expect.objectContaining({ to: '+919812300009' })]);
+    expect((await deliveries()).map((d) => d.status)).toEqual(['SENT']);
+  });
+
+  test('every key that skips preferences is one the service really sends', () => {
+    expect([...ALWAYS_SEND]).toEqual(expect.arrayContaining([EMERGENCY_EVENT]));
   });
 });

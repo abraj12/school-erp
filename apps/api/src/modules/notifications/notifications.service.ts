@@ -36,7 +36,8 @@ const rupees = (paise: bigint) => `₹${(Number(paise) / 100).toLocaleString('en
 const readableDate = new Intl.DateTimeFormat('en-IN', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' });
 
 /** Safety messages are never held back or switched off by a person's preferences. */
-const ALWAYS_SEND = new Set(['emergency.broadcast', 'hostel.resident_missing']);
+export const EMERGENCY_EVENT = 'emergency';
+export const ALWAYS_SEND: ReadonlySet<string> = new Set([EMERGENCY_EVENT, 'hostel.resident_missing', 'gate_pass.used']);
 
 const minutesOf = (hhmm: string) => Number(hhmm.slice(0, 2)) * 60 + Number(hhmm.slice(3));
 /** Quiet hours may run past midnight, such as 21:00 to 07:00. */
@@ -308,7 +309,7 @@ export class NotificationsService {
     if (!b) return;
     const audience = { ...(b.toStaff ? { staff: true } : {}), ...(b.toGuardians ? { guardians: { all: true } } : {}) };
     for (const personId of await resolveAudience(this.db, audience as unknown as Audience)) {
-      await this.notify({ eventKey: 'emergency', personId, dedupeKey: `emergency:${id}:${personId}`, title: b.title, body: b.body, channels: ['EMAIL', 'SMS'] });
+      await this.notify({ eventKey: EMERGENCY_EVENT, personId, dedupeKey: `emergency:${id}:${personId}`, title: b.title, body: b.body, channels: ['EMAIL', 'SMS'] });
     }
   }
 
