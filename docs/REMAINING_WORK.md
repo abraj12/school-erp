@@ -59,7 +59,7 @@ Everything still to be coded, from all phases, in the order it is being done. An
 - [x] Staff photos on ID cards
 - [ ] Resume uploads and interview scoring screen
 - [ ] Library reservations, lost-book charge, fine waiver
-- [ ] Automatic escalation of overdue complaints
+- [x] Automatic escalation of overdue complaints
 - [ ] Purchase orders with several lines; stock count; asset disposal
 - [ ] QR scanning at the gate; material passes
 

@@ -7,6 +7,7 @@ import { StaffModule } from '../staff/staff.module.js';
 import { CampusController, GatePasses, Safety, Visitors } from './campus.js';
 import { CareController, Complaints, Health } from './care.js';
 import { IdCards, IdCardsController } from './id-cards.js';
+import { ComplaintEscalation } from './complaint-escalation.js';
 import { StaffPhotos, StaffPhotosController } from './staff-photos.js';
 import { StaffDocumentReminders } from './staff-document-reminders.js';
 import { Duties, StaffLeave, StaffTime, StaffTimeController } from './hr.js';
@@ -19,7 +20,7 @@ import { Recruitment, RecruitmentController } from './recruitment.js';
 @Module({
   imports: [FilesModule, FinanceModule, IamModule, NotificationsModule, StaffModule],
   controllers: [StaffPhotosController, StaffTimeController, RecruitmentController, PayrollController, ProcurementController, MaintenanceController, LibraryController, CampusController, CareController, IdCardsController],
-  providers: [StaffPhotos, StaffDocumentReminders, StaffTime, StaffLeave, Duties, Recruitment, Payroll, Procurement, Maintenance, Library, Visitors, GatePasses, Safety, Health, Complaints, IdCards],
-  exports: [StaffDocumentReminders],
+  providers: [ComplaintEscalation, StaffPhotos, StaffDocumentReminders, StaffTime, StaffLeave, Duties, Recruitment, Payroll, Procurement, Maintenance, Library, Visitors, GatePasses, Safety, Health, Complaints, IdCards],
+  exports: [StaffDocumentReminders, ComplaintEscalation],
 })
 export class OperationsModule {}

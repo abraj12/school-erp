@@ -1,3 +1,4 @@
+import { ComplaintEscalation } from './modules/operations/complaint-escalation.js';
 import { StaffDocumentReminders } from './modules/operations/staff-document-reminders.js';
 import { ScheduledAnnouncements } from './modules/announcements/scheduled.js';
 import { ScheduledReports } from './modules/engagement/reports.js';
@@ -21,6 +22,6 @@ export function startWorkerFor(app: INestApplicationContext) {
     alerts: app.get(AbsenceAlerts),
     reminders: app.get(Reminders), reports: app.get(ScheduledReports),
     online: app.get(OnlinePayments),
-    scheduled: app.get(ScheduledAnnouncements), documents: app.get(StaffDocumentReminders),
+    scheduled: app.get(ScheduledAnnouncements), documents: app.get(StaffDocumentReminders), complaints: app.get(ComplaintEscalation),
   });
 }
