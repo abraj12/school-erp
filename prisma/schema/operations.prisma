@@ -1042,6 +1042,7 @@ enum ComplaintCategory {
   TRANSPORT
   STAFF_CONDUCT
   SAFETY
+  HOSTEL
   OTHER
 }
 

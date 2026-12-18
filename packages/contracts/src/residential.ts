@@ -178,3 +178,23 @@ export interface HostelLeaveView {
   /** Still out after the time was up. */
   overdue: boolean;
 }
+
+export const hostelInspectionSchema = z.object({
+  date,
+  area: name,
+  cleanliness: z.int().min(1).max(5),
+  safety: z.int().min(1).max(5),
+  maintenance: z.int().min(1).max(5),
+  notes: z.string().trim().max(1000).optional(),
+});
+export interface HostelInspectionView {
+  id: string;
+  date: string;
+  area: string;
+  cleanliness: number;
+  safety: number;
+  maintenance: number;
+  notes: string | null;
+  inspector: string;
+  needsAttention: boolean;
+}

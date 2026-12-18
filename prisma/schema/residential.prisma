@@ -163,6 +163,7 @@ model Hostel {
   bedHostel             Bed[]             @relation("Bed_hostel")
   hostelAdmissionHostel HostelAdmission[] @relation("HostelAdmission_hostel")
   rollCallHostel        RollCall[]        @relation("RollCall_hostel")
+  hostelInspectionHostel HostelInspection[] @relation("HostelInspection_hostel")
   id                    String            @id @default(dbgenerated("uuidv7()")) @db.Uuid
   name                  String            @unique
   createdAt             DateTime          @default(now()) @map("created_at") @db.Timestamptz(3)
@@ -462,4 +463,25 @@ model HostelLeave {
 
   @@index([admissionId, status])
   @@map("hostel_leaves")
+}
+
+/// A warden's walk through a hostel. A poor score on any of the three is marked for attention.
+model HostelInspection {
+  id          String   @id @default(dbgenerated("uuidv7()")) @db.Uuid
+  hostelId    String   @map("hostel_id") @db.Uuid
+  hostel      Hostel   @relation("HostelInspection_hostel", fields: [hostelId], references: [id], onDelete: Restrict)
+  inspectedOn DateTime @map("inspected_on") @db.Date
+  area        String
+  cleanliness Int
+  safety      Int
+  maintenance Int
+  notes       String?
+  inspectorId String   @map("inspector_id") @db.Uuid
+  createdAt   DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt   DateTime @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(3)
+  createdBy   String?  @map("created_by") @db.Uuid
+  updatedBy   String?  @map("updated_by") @db.Uuid
+
+  @@index([hostelId, inspectedOn])
+  @@map("hostel_inspections")
 }

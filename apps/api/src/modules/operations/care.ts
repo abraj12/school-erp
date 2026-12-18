@@ -17,6 +17,7 @@ import { audit } from '../audit/index.js';
 import { istDate } from '../calendar/working-days.js';
 import { today } from '../iam/application/access.service.js';
 import { Authenticated, RequirePermission } from '../iam/http/decorators.js';
+import { NotificationsService } from '../notifications/notifications.service.js';
 import { fullName, list, nextNumber } from './shared.js';
 
 type In<S extends z.ZodType> = z.output<S>;
@@ -98,6 +99,7 @@ export class Complaints {
   constructor(
     @Inject(DB) private readonly db: Db,
     @Inject(CLOCK) private readonly clock: Clock,
+    private readonly notifications: NotificationsService,
   ) {}
 
   private item(c: { id: string; ticketNo: string; category: ComplaintListItem['category']; subject: string; status: ComplaintStatus; confidential: boolean; dueAt: Date }): ComplaintListItem {
@@ -105,13 +107,24 @@ export class Complaints {
     return { id: c.id, ticketNo: c.ticketNo, category: c.category, subject: c.subject, status: c.status, confidential: c.confidential, overdue: open && c.dueAt < this.clock.now() };
   }
 
-  /** What the caller may see as a handler: confidential tickets need their own permission. */
-  private handled(auth: AuthContext): Prisma.ComplaintWhereInput {
+  /**
+   * What the caller may see as a handler: confidential tickets need their own permission. A hostel warden handles
+   * hostel complaints only, and never a confidential one.
+   */
+  private handled(auth: AuthContext, as: 'office' | 'warden' = 'office'): Prisma.ComplaintWhereInput {
+    if (as === 'warden') return { category: 'HOSTEL', confidential: false };
     return auth.permissions.has('complaints.confidential') ? {} : { confidential: false };
   }
 
-  async list(auth: AuthContext) {
-    const rows = await this.db.complaint.findMany({ where: this.handled(auth), orderBy: { id: 'desc' }, take: 300 });
+  /** Wardens (and whoever manages the hostels) may work on hostel complaints. */
+  async assertWarden(auth: AuthContext) {
+    if (auth.permissions.has('hostels.manage')) return;
+    if (!(await this.db.hostelWarden.count({ where: { employee: { personId: auth.personId, status: { in: ['ACTIVE', 'ON_NOTICE'] } } } }))) throw errors.notFound();
+  }
+
+  async list(auth: AuthContext, as: 'office' | 'warden' = 'office') {
+    if (as === 'warden') await this.assertWarden(auth);
+    const rows = await this.db.complaint.findMany({ where: this.handled(auth, as), orderBy: { id: 'desc' }, take: 300 });
     return rows.map((c) => this.item(c));
   }
 
@@ -121,18 +134,21 @@ export class Complaints {
     return { ...this.item(c), description: c.description, messages: c.complaintMessageComplaint.map((m) => ({ id: m.id, body: m.body, internal: m.internal, fromStaff: m.fromStaff, at: m.createdAt.toISOString() })) };
   }
 
-  get(id: string, auth: AuthContext) {
-    return this.view({ id, ...this.handled(auth) }, true);
+  async get(id: string, auth: AuthContext, as: 'office' | 'warden' = 'office') {
+    if (as === 'warden') await this.assertWarden(auth);
+    return this.view({ id, ...this.handled(auth, as) }, true);
   }
 
-  async reply(id: string, input: In<typeof complaintMessageSchema>, auth: AuthContext) {
-    if (!(await this.db.complaint.count({ where: { id, ...this.handled(auth) } }))) throw errors.notFound();
+  async reply(id: string, input: In<typeof complaintMessageSchema>, auth: AuthContext, as: 'office' | 'warden' = 'office') {
+    if (as === 'warden') await this.assertWarden(auth);
+    if (!(await this.db.complaint.count({ where: { id, ...this.handled(auth, as) } }))) throw errors.notFound();
     return this.db.complaintMessage.create({ data: { complaintId: id, body: input.body, internal: input.internal, fromStaff: true, createdBy: auth.userId }, select: { id: true } });
   }
 
-  async move(id: string, to: In<typeof complaintStatusSchema>['to'], auth: AuthContext, actor: Actor) {
+  async move(id: string, to: In<typeof complaintStatusSchema>['to'], auth: AuthContext, actor: Actor, as: 'office' | 'warden' = 'office') {
+    if (as === 'warden') await this.assertWarden(auth);
     return this.db.$transaction(async (tx) => {
-      if (!(await tx.complaint.count({ where: { id, ...this.handled(auth) } }))) throw errors.notFound();
+      if (!(await tx.complaint.count({ where: { id, ...this.handled(auth, as) } }))) throw errors.notFound();
       const r = await tx.complaint.updateMany({ where: { id, status: { in: [...COMPLAINT_FROM[to]] } }, data: { status: to, updatedBy: auth.userId } });
       if (r.count === 0) throw errors.rule('INVALID_TRANSITION', 'This complaint cannot be moved to that stage from where it is now.');
       await audit(tx, actor, { action: `complaint.${to.toLowerCase()}`, entityType: 'complaint', entityId: id });
@@ -141,7 +157,7 @@ export class Complaints {
   }
 
   async raise(input: In<typeof complaintSchema>, auth: AuthContext) {
-    return this.db.$transaction(async (tx) => {
+    const made = await this.db.$transaction(async (tx) => {
       const now = this.clock.now();
       const hours = input.category === 'SAFETY' ? 24 : 7 * 24;
       return tx.complaint.create({
@@ -155,6 +171,17 @@ export class Complaints {
         select: { id: true, ticketNo: true },
       });
     });
+    // A hostel complaint goes to the wardens as well as the office. A confidential one stays with the office.
+    if (input.category === 'HOSTEL' && !input.confidential) {
+      const wardens = await this.db.hostelWarden.findMany({ where: { employee: { status: { in: ['ACTIVE', 'ON_NOTICE'] } } }, select: { employee: { select: { personId: true } } } });
+      for (const personId of new Set(wardens.map((w) => w.employee.personId))) {
+        await this.notifications.notify({
+          eventKey: 'complaint.hostel', personId, dedupeKey: `complaint.hostel:${made.id}:${personId}`, channels: ['EMAIL'],
+          title: `New hostel complaint ${made.ticketNo}`, body: `A hostel complaint, ${made.ticketNo}, has been raised. Please look at it under Hostel complaints.`,
+        });
+      }
+    }
+    return made;
   }
 
   async mine(personId: string) {
@@ -242,6 +269,31 @@ export class CareController {
   }
 
   /** Anyone signed in may raise a complaint, and sees only their own. */
+  @RequirePermission('hostels.operate')
+  @Get('hostel-complaints')
+  async hostelList(@Auth() ctx: AuthContext) {
+    return list(await this.complaints.list(ctx, 'warden'));
+  }
+
+  @RequirePermission('hostels.operate')
+  @Get('hostel-complaints/:id')
+  hostelGet(@Param('id', ParseUUIDPipe) id: string, @Auth() ctx: AuthContext) {
+    return this.complaints.get(id, ctx, 'warden');
+  }
+
+  @RequirePermission('hostels.operate')
+  @Post('hostel-complaints/:id/messages')
+  hostelReply(@Param('id', ParseUUIDPipe) id: string, @Body(new Valid(complaintMessageSchema)) b: In<typeof complaintMessageSchema>, @Auth() ctx: AuthContext) {
+    return this.complaints.reply(id, b, ctx, 'warden');
+  }
+
+  @RequirePermission('hostels.operate')
+  @Post('hostel-complaints/:id/status')
+  @HttpCode(200)
+  hostelMove(@Param('id', ParseUUIDPipe) id: string, @Body(new Valid(complaintStatusSchema)) b: In<typeof complaintStatusSchema>, @Auth() ctx: AuthContext, @CurrentActor() actor: Actor) {
+    return this.complaints.move(id, b.to, ctx, actor, 'warden');
+  }
+
   @Authenticated()
   @Post('me/complaints')
   raise(@Body(new Valid(complaintSchema)) b: In<typeof complaintSchema>, @Auth() ctx: AuthContext) {

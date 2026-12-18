@@ -67,9 +67,11 @@ export class TripAutomation {
   }
 
   /** Tells the managers and the crew once. Returns false when this alert has been sent before. */
-  private async tell(trip: { driver: { personId: string }; attendant: { personId: string } | null }, eventKey: string, key: string, title: string, body: string, managers: string[]): Promise<boolean> {
+  private async tell(trip: { driver: { personId: string; status: string }; attendant: { personId: string; status: string } | null }, eventKey: string, key: string, title: string, body: string, managers: string[]): Promise<boolean> {
     if (await this.db.notification.count({ where: { dedupeKey: { startsWith: `${eventKey}:${key}:` } } })) return false;
-    const who = [...new Set([...managers, trip.driver.personId, ...(trip.attendant ? [trip.attendant.personId] : [])])];
+    // People who have left the staff are not told.
+    const crew = [trip.driver, trip.attendant].filter((e): e is { personId: string; status: string } => e !== null && (e.status === 'ACTIVE' || e.status === 'ON_NOTICE'));
+    const who = [...new Set([...managers, ...crew.map((e) => e.personId)])];
     for (const personId of who) {
       await this.notifications.notify({ eventKey, personId, dedupeKey: `${eventKey}:${key}:${personId}`, channels: ['SMS'], title, body });
     }

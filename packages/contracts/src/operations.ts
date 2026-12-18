@@ -488,7 +488,7 @@ export interface HealthStudentOption {
   admissionNo: string;
 }
 
-export const complaintCategories = ['ACADEMIC', 'FACILITIES', 'FEES', 'TRANSPORT', 'STAFF_CONDUCT', 'SAFETY', 'OTHER'] as const;
+export const complaintCategories = ['ACADEMIC', 'FACILITIES', 'FEES', 'TRANSPORT', 'STAFF_CONDUCT', 'SAFETY', 'HOSTEL', 'OTHER'] as const;
 export const complaintSchema = z.object({ category: z.enum(complaintCategories), subject: name, description: text, confidential: z.boolean().default(false) });
 export const complaintMessageSchema = z.object({ body: text, internal: z.boolean().default(false) });
 export const complaintReplySchema = z.object({ body: text });

@@ -31,7 +31,7 @@ export class HostelWatch {
     if (due.length === 0) return 0;
     const hostels = await this.db.hostel.findMany({
       where: { hostelAdmissionHostel: { some: { status: 'ACTIVE' } } },
-      include: { hostelWardenHostel: { include: { employee: true } }, rollCallHostel: { where: { date: new Date(date) } } },
+      include: { hostelWardenHostel: { where: { employee: { status: { in: ['ACTIVE', 'ON_NOTICE'] } } }, include: { employee: true } }, rollCallHostel: { where: { date: new Date(date) } } },
     });
     const principals = await peopleWith(this.db, new Date(date), ['hostel_admissions.approve']);
     let flagged = 0;

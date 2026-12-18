@@ -1,7 +1,7 @@
 import { Body, Controller, Get, HttpCode, Inject, Injectable, Param, ParseUUIDPipe, Post } from '@nestjs/common';
 import {
-  assignBedSchema, bedSchema, hostelApplicationSchema, hostelDecisionSchema, hostelLeaveSchema, hostelSchema, hostelVisitorSchema, openRollCallSchema, submitRollCallSchema, wardenSchema,
-  type BedView, type ChildHostel, type HostelLeaveView, type HostelOptions, type HostelView, type HostelVisitorView, type ResidentView, type RollCallView,
+  assignBedSchema, bedSchema, hostelApplicationSchema, hostelDecisionSchema, hostelInspectionSchema, hostelLeaveSchema, hostelSchema, hostelVisitorSchema, openRollCallSchema, submitRollCallSchema, wardenSchema,
+  type BedView, type ChildHostel, type HostelInspectionView, type HostelLeaveView, type HostelOptions, type HostelView, type HostelVisitorView, type ResidentView, type RollCallView,
 } from '@erp/contracts';
 import type { z } from 'zod';
 import { CLOCK, type Clock } from '../../common/clock.js';
@@ -14,7 +14,8 @@ import type { Prisma } from '../../generated/prisma/client.js';
 import { audit } from '../audit/index.js';
 import { istDate } from '../calendar/working-days.js';
 import { Authenticated, RequirePermission } from '../iam/http/decorators.js';
-import { fullName, isUniqueViolation, list } from '../operations/shared.js';
+import { NotificationsService } from '../notifications/notifications.service.js';
+import { fullName, isUniqueViolation, list, myEmployee, peopleWith } from '../operations/shared.js';
 import { emit } from '../platform/events/outbox.js';
 
 type In<S extends z.ZodType> = z.output<S>;
@@ -24,6 +25,7 @@ export class Hostels {
   constructor(
     @Inject(DB) private readonly db: Db,
     @Inject(CLOCK) private readonly clock: Clock,
+    private readonly notifications: NotificationsService,
   ) {}
 
   private today() {
@@ -282,6 +284,38 @@ export class Hostels {
     return rows.map((l) => this.leaveView(l));
   }
 
+  // ---- inspections
+
+  async inspect(hostelId: string, input: In<typeof hostelInspectionSchema>, auth: AuthContext) {
+    const hostel = await this.db.hostel.findFirst({ where: { id: hostelId, ...this.scope(auth) } });
+    if (!hostel) throw errors.notFound();
+    const me = await myEmployee(this.db, auth.personId);
+    const row = await this.db.hostelInspection.create({
+      data: { hostelId, inspectedOn: new Date(input.date), area: input.area, cleanliness: input.cleanliness, safety: input.safety, maintenance: input.maintenance, notes: input.notes ?? null, inspectorId: me.id, createdBy: auth.userId },
+      select: { id: true },
+    });
+    if (Math.min(input.cleanliness, input.safety, input.maintenance) <= 2) {
+      for (const personId of await peopleWith(this.db, this.today(), ['hostels.manage'])) {
+        await this.notifications.notify({
+          eventKey: 'hostel.inspection_poor', personId, dedupeKey: `hostel.inspection_poor:${row.id}:${personId}`, channels: ['EMAIL'],
+          title: `${hostel.name} inspection needs attention`, body: `${input.area} in ${hostel.name} scored poorly in an inspection on ${input.date}. Please read it under Hostels.`,
+        });
+      }
+    }
+    return row;
+  }
+
+  async inspections(hostelId: string, auth: AuthContext): Promise<HostelInspectionView[]> {
+    await this.assertHostel(this.db, hostelId, auth);
+    const rows = await this.db.hostelInspection.findMany({ where: { hostelId }, orderBy: [{ inspectedOn: 'desc' }, { id: 'desc' }], take: 100 });
+    const staff = await this.db.employee.findMany({ where: { id: { in: [...new Set(rows.map((r) => r.inspectorId))] } }, include: { person: true } });
+    const names = new Map(staff.map((e) => [e.id, fullName(e.person)]));
+    return rows.map((r) => ({
+      id: r.id, date: r.inspectedOn.toISOString().slice(0, 10), area: r.area, cleanliness: r.cleanliness, safety: r.safety, maintenance: r.maintenance, notes: r.notes,
+      inspector: names.get(r.inspectorId) ?? '', needsAttention: Math.min(r.cleanliness, r.safety, r.maintenance) <= 2,
+    }));
+  }
+
   async visitors(id: string, auth: AuthContext): Promise<HostelVisitorView[]> {
     await this.admission(this.db, id, auth);
     const rows = await this.db.hostelVisitorAllow.findMany({ where: { admissionId: id }, orderBy: { id: 'asc' } });
@@ -422,6 +456,18 @@ export class HostelController {
   @Get('hostel-admissions/:id/visitors')
   async visitors(@Param('id', ParseUUIDPipe) id: string, @Auth() ctx: AuthContext) {
     return list(await this.hostels.visitors(id, ctx));
+  }
+
+  @RequirePermission('hostels.operate')
+  @Post('hostels/:id/inspections')
+  inspect(@Param('id', ParseUUIDPipe) id: string, @Body(new Valid(hostelInspectionSchema)) b: In<typeof hostelInspectionSchema>, @Auth() ctx: AuthContext) {
+    return this.hostels.inspect(id, b, ctx);
+  }
+
+  @RequirePermission('hostels.operate')
+  @Get('hostels/:id/inspections')
+  async inspections(@Param('id', ParseUUIDPipe) id: string, @Auth() ctx: AuthContext) {
+    return list(await this.hostels.inspections(id, ctx));
   }
 
   @RequirePermission('hostels.operate')
