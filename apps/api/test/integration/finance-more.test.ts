@@ -182,6 +182,47 @@ describe('mess fees', () => {
     expect((await charged(kiran)).MESS).toBe(R(1500));
   });
 
+  describe('rebates', () => {
+    let messMgr: Client;
+    const rebate = (over: object = {}) => messMgr.post('/mess/rebates').send({ studentId: kiran, from: '2027-06-11', until: '2027-06-20', reason: 'Home leave', ...over });
+    beforeEach(async () => {
+      await t.createUser('mess@school.test', ['MESS_MANAGER']);
+      messMgr = await signIn(t, 'mess@school.test');
+      await t.db.mealSubscription.create({ data: { venueId, studentId: kiran, validFrom: new Date('2027-04-01') } });
+    });
+
+    test('take the days away from a pro-rated charge', async () => {
+      await structure([{ feeHeadId: mess, amount: R(3000), prorate: true }]);
+      ok(await rebate());
+      await bill('2027-06');
+      expect((await charged(kiran)).MESS).toBe(R(2000));
+    });
+
+    test('a month that is rebated in full is not charged', async () => {
+      await structure([{ feeHeadId: mess, amount: R(3000), prorate: true }]);
+      ok(await rebate({ from: '2027-06-01', until: '2027-06-30' }));
+      await bill('2027-06');
+      expect((await charged(kiran)).MESS).toBeUndefined();
+    });
+
+    test('cannot reach back into a month that has been billed', async () => {
+      await structure([{ feeHeadId: mess, amount: R(3000), prorate: true }]);
+      await bill('2027-06');
+      expect((await rebate()).body.error.code).toBe('ALREADY_BILLED');
+    });
+
+    test('are listed, and need a reason and sensible dates', async () => {
+      ok(await rebate());
+      expect((await messMgr.get('/mess/rebates')).body.items).toEqual([expect.objectContaining({ student: 'Kiran', from: '2027-06-11', until: '2027-06-20', reason: 'Home leave' })]);
+      expect((await rebate({ until: '2027-06-01' })).status).toBe(400);
+      expect((await rebate({ reason: '' })).status).toBe(400);
+    });
+
+    test('are for the mess manager, not a teacher', async () => {
+      expect((await teacher.post('/mess/rebates').send({ studentId: kiran, from: '2027-06-11', until: '2027-06-20', reason: 'Home leave' })).status).toBe(403);
+    });
+  });
+
   test('the preview names a child who eats and would not be charged', async () => {
     await structure([{ feeHeadId: tuition, amount: R(1000) }]);
     await t.db.mealSubscription.create({ data: { venueId, studentId: kiran, validFrom: new Date('2027-04-01') } });

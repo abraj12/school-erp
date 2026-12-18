@@ -1,7 +1,7 @@
 import { Body, Controller, Get, Headers, HttpCode, Inject, Injectable, Param, ParseUUIDPipe, Post, Put } from '@nestjs/common';
 import {
-  canteenItemSchema, canteenSaleSchema, mealServeSchema, mealSubscriptionSchema, mealVenueSchema, menuSchema,
-  type ChildMenuItem, type MealVenueView, type VenueToday,
+  canteenItemSchema, canteenSaleSchema, mealRebateSchema, mealServeSchema, mealSubscriptionSchema, mealVenueSchema, menuSchema,
+  type ChildMenuItem, type MealRebateView, type MealVenueView, type VenueToday,
 } from '@erp/contracts';
 import type { z } from 'zod';
 import { CLOCK, type Clock } from '../../common/clock.js';
@@ -63,6 +63,25 @@ export class Mess {
     return this.db.mealSubscription.create({ data: { ...input, validFrom: new Date(input.validFrom), createdBy: actor.userId }, select: { id: true } });
   }
 
+  /**
+   * Days a child is away and should not be charged for meals. It cannot reach into a month that has already been billed:
+   * what has been invoiced is changed by the Accountant, with the usual approval.
+   */
+  async addRebate(input: In<typeof mealRebateSchema>, actor: Actor) {
+    if (!(await this.db.student.count({ where: { id: input.studentId, status: 'ACTIVE' } }))) throw errors.notFound();
+    const months: string[] = [];
+    for (let d = new Date(`${input.from.slice(0, 7)}-01`); d <= new Date(input.until); d = new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth() + 1, 1))) months.push(d.toISOString().slice(0, 7));
+    if (await this.db.invoice.count({ where: { studentId: input.studentId, periodKey: { in: months }, status: { not: 'CANCELLED' }, lines: { some: { kind: 'CHARGE', feeHead: { kind: 'MESS' } } } } })) {
+      throw errors.rule('ALREADY_BILLED', 'Meals for part of these days have already been invoiced. Ask the Accountant to adjust that invoice.');
+    }
+    return this.db.mealRebate.create({ data: { studentId: input.studentId, fromDate: new Date(input.from), untilDate: new Date(input.until), reason: input.reason, createdBy: actor.userId }, select: { id: true } });
+  }
+
+  async rebates(): Promise<MealRebateView[]> {
+    const rows = await this.db.mealRebate.findMany({ orderBy: { id: 'desc' }, take: 200, include: { student: { include: { person: true } } } });
+    return rows.map((r) => ({ id: r.id, student: fullName(r.student.person), from: isoDay(r.fromDate), until: isoDay(r.untilDate), reason: r.reason }));
+  }
+
   async serve(input: In<typeof mealServeSchema>, actor: Actor) {
     const date = new Date(this.today());
     if (!(await this.db.mealSubscription.count({ where: { venueId: input.venueId, studentId: input.studentId, validFrom: { lte: date }, OR: [{ validUntil: null }, { validUntil: { gte: date } }] } }))) throw errors.rule('NOT_SUBSCRIBED', 'This child is not signed up for meals here.');
@@ -117,6 +136,18 @@ export class Mess {
 @Controller()
 export class MessController {
   constructor(private readonly mess: Mess) {}
+
+  @RequirePermission('mess.manage')
+  @Get('mess/rebates')
+  async rebates() {
+    return list(await this.mess.rebates());
+  }
+
+  @RequirePermission('mess.manage')
+  @Post('mess/rebates')
+  addRebate(@Body(new Valid(mealRebateSchema)) b: In<typeof mealRebateSchema>, @CurrentActor() actor: Actor) {
+    return this.mess.addRebate(b, actor);
+  }
 
   @RequirePermission('mess.manage')
   @Get('meal-venues')

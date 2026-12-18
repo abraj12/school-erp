@@ -485,3 +485,20 @@ model HostelInspection {
   @@index([hostelId, inspectedOn])
   @@map("hostel_inspections")
 }
+
+/// Days a child on the meal plan is away and not charged for meals.
+model MealRebate {
+  id        String   @id @default(dbgenerated("uuidv7()")) @db.Uuid
+  studentId String   @map("student_id") @db.Uuid
+  student   Student  @relation("MealRebate_student", fields: [studentId], references: [id], onDelete: Restrict)
+  fromDate  DateTime @map("from_date") @db.Date
+  untilDate DateTime @map("until_date") @db.Date
+  reason    String
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt DateTime @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(3)
+  createdBy String?  @map("created_by") @db.Uuid
+  updatedBy String?  @map("updated_by") @db.Uuid
+
+  @@index([studentId, fromDate])
+  @@map("meal_rebates")
+}

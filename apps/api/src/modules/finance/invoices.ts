@@ -68,7 +68,7 @@ async function serviceUsage(db: Db | Tx, students: { id: string; joined: string 
   const ids = students.map((s) => s.id);
   const first = new Date(`${period}-01`);
   const last = new Date(`${period}-${daysInMonth}`);
-  const [seats, stays, meals] = await Promise.all([
+  const [seats, stays, meals, rebates] = await Promise.all([
     db.transportAllocation.findMany({
       where: { studentId: { in: ids }, validFrom: { lte: last }, OR: [{ validUntil: null }, { validUntil: { gte: first } }] },
       include: { stop: true, tripTemplate: { select: { direction: true } } },
@@ -83,6 +83,7 @@ async function serviceUsage(db: Db | Tx, students: { id: string; joined: string 
     db.mealSubscription.findMany({
       where: { studentId: { in: ids }, validFrom: { lte: last }, OR: [{ validUntil: null }, { validUntil: { gte: first } }] },
     }),
+    db.mealRebate.findMany({ where: { studentId: { in: ids }, fromDate: { lte: last }, untilDate: { gte: first } } }),
   ]);
   seats.sort((a, b) => (a.tripTemplate.direction === b.tripTemplate.direction ? 0 : a.tripTemplate.direction === 'PICKUP' ? -1 : 1));
 
@@ -104,7 +105,9 @@ async function serviceUsage(db: Db | Tx, students: { id: string; joined: string 
       const seat = mySeats.find((x) => day(x.validFrom) <= date && (!x.validUntil || day(x.validUntil) >= date));
       if (seat) count(s.id, 'TRANSPORT', seat.stop.feeHeadId ?? GENERAL);
       if (myStays.some((x) => day(x.checkedInOn!) <= date && (!x.checkedOutOn || day(x.checkedOutOn) >= date))) count(s.id, 'HOSTEL', GENERAL);
-      if (myMeals.some((x) => day(x.validFrom) <= date && (!x.validUntil || day(x.validUntil) >= date))) count(s.id, 'MESS', GENERAL);
+      // Days the child was away on a rebate are not charged.
+      const rebated = rebates.some((r) => r.studentId === s.id && day(r.fromDate) <= date && day(r.untilDate) >= date);
+      if (!rebated && myMeals.some((x) => day(x.validFrom) <= date && (!x.validUntil || day(x.validUntil) >= date))) count(s.id, 'MESS', GENERAL);
     }
   }
   return usage;

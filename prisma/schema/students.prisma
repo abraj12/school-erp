@@ -34,6 +34,7 @@ model Student {
   boardingEventStudent       BoardingEvent[]       @relation("BoardingEvent_student")
   hostelAdmissionStudent     HostelAdmission[]     @relation("HostelAdmission_student")
   mealSubscriptionStudent    MealSubscription[]    @relation("MealSubscription_student")
+  mealRebateStudent          MealRebate[]          @relation("MealRebate_student")
   mealAttendanceStudent      MealAttendance[]      @relation("MealAttendance_student")
   gatePassStudent            GatePass[]            @relation("GatePass_student")
   healthProfileStudent       HealthProfile?        @relation("HealthProfile_student")

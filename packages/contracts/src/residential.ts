@@ -198,3 +198,14 @@ export interface HostelInspectionView {
   inspector: string;
   needsAttention: boolean;
 }
+
+export const mealRebateSchema = z
+  .object({ studentId: z.uuid(), from: date, until: date, reason: z.string().trim().min(3).max(300) })
+  .refine((v) => v.until >= v.from, { path: ['until'], message: 'The last day cannot be before the first.' });
+export interface MealRebateView {
+  id: string;
+  student: string;
+  from: string;
+  until: string;
+  reason: string;
+}
