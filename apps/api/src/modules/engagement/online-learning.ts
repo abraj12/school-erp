@@ -226,6 +226,15 @@ export class OnlineLearning {
     return rows.map((a) => ({ id: a.id, student: fullName(a.student.person), title: a.title, approved: a.approvedBy !== null }));
   }
 
+  /** The children somebody may record an achievement for: their own classes, or everyone for those who run learning. */
+  async achievementStudents(auth: AuthContext): Promise<{ id: string; name: string }[]> {
+    const where: Prisma.StudentWhereInput = this.all(auth)
+      ? { status: 'ACTIVE' }
+      : { status: 'ACTIVE', enrollments: { some: { status: 'ACTIVE', section: { assignments: { some: teachingNow(this.clock, auth.personId) } } } } };
+    const rows = await this.db.student.findMany({ where, include: { person: true }, orderBy: { person: { firstName: 'asc' } }, take: 500 });
+    return rows.map((s) => ({ id: s.id, name: `${fullName(s.person)} (${s.admissionNo})` }));
+  }
+
   async recordAchievement(input: In<typeof achievementSchema>, auth: AuthContext) {
     if (!(await this.db.student.count({ where: { id: input.studentId } }))) throw errors.notFound();
     await this.assertTeaches(auth, { section: { enrollments: { some: { studentId: input.studentId, status: 'ACTIVE' } } } });
@@ -335,6 +344,12 @@ export class OnlineLearningController {
   @Get('achievements')
   async achievements(@Auth() ctx: AuthContext) {
     return list(await this.learning.achievements(ctx));
+  }
+
+  @RequirePermission('lms.manage', { scopes })
+  @Get('achievement-students')
+  async achievementStudents(@Auth() ctx: AuthContext) {
+    return list(await this.learning.achievementStudents(ctx));
   }
 
   @RequirePermission('lms.manage', { scopes })

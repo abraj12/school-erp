@@ -1985,6 +1985,19 @@ test('a parent writes to their child\'s teacher and gets an answer', async ({ br
     }).toPass({ timeout: 60_000 });
     const [file] = await Promise.all([p.waitForEvent('download'), p.getByRole('button', { name: 'Download practice.pdf' }).click()]);
     expect(file.suggestedFilename()).toBe('practice.pdf');
+
+    // The Principal sees that the conversation exists, and reads it only by saying why.
+    const head = principal.tab;
+    await nav(head, 'Messages');
+    await head.getByRole('button', { name: 'Read the conversation about Divya with Kavya Nair' }).click();
+    await dialog(head).getByLabel('Why are you reading this?').fill('Parent asked for a check');
+    await dialog(head).getByRole('button', { name: 'Open the conversation' }).click();
+    await expect(dialog(head).getByText('Divya finds fractions hard.', { exact: false })).toBeVisible();
+    await axe(head);
+    await dialog(head).getByLabel('Why hide this message?').first().fill('Contains a private number');
+    await dialog(head).getByRole('button', { name: 'Hide this message' }).first().click();
+    await expect(dialog(head).getByText('Divya finds fractions hard.', { exact: false })).toHaveCount(0);
+    await dialog(head).getByRole('button', { name: 'Close' }).click();
   } finally {
     await home.context.close();
     await teacher6.context.close();
@@ -2085,6 +2098,13 @@ test('an online test is taken at home and the score stays hidden until the teach
     await made.getByRole('button', { name: 'Show scores to parents' }).click();
     await expect(made).toContainText('Scores shown');
     await axe(t);
+
+    await t.getByRole('button', { name: 'Record an achievement' }).click();
+    const who = dialog(t).getByLabel('Student');
+    await who.selectOption({ label: (await who.locator('option', { hasText: 'Divya' }).innerText()).trim() });
+    await dialog(t).getByLabel('What they achieved').fill('First prize in the maths quiz');
+    await save(t);
+    await expect(row(t, /Divya.*First prize in the maths quiz.*Waiting for approval/)).toBeVisible();
     await p.reload();
     await expect(p.getByText('1 out of 1')).toBeVisible();
   } finally {

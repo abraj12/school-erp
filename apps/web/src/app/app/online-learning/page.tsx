@@ -17,9 +17,10 @@ export default function OnlineLearningPage() {
   const questions = useQuery({ queryKey: ['questions'], queryFn: list<QuestionView>('/questions') });
   const tests = useQuery({ queryKey: ['assessments'], queryFn: list<AssessmentView>('/assessments') });
   const achievements = useQuery({ queryKey: ['achievements'], queryFn: list<AchievementView>('/achievements') });
+  const students = useQuery({ queryKey: ['students-for-achievement'], queryFn: list<{ id: string; name: string }>('/achievement-students') });
   const error = teaching.error ?? courses.error ?? classes.error ?? questions.error ?? tests.error ?? achievements.error;
   if (error) return <LoadError error={error} retry={() => window.location.reload()} />;
-  if (!teaching.data || !courses.data || !classes.data || !questions.data || !tests.data || !achievements.data) return <Loading />;
+  if (!teaching.data || !students.data || !courses.data || !classes.data || !questions.data || !tests.data || !achievements.data) return <Loading />;
   const pairs = teaching.data.items;
   const pairOptions = pairs.map((p, i) => ({ value: String(i), label: `${p.class} ${p.section}, ${p.subject}` }));
   const subjects = [...new Map(pairs.map((p) => [p.subjectId, { id: p.subjectId, name: p.subject }])).values()];
@@ -82,9 +83,14 @@ export default function OnlineLearningPage() {
             : a.status === 'OPEN' ? <Button key="r" variant="secondary" onClick={() => f.act(`/assessments/${a.id}/release`)}>{t('releaseScores')}</Button> : t('scoresReleased'),
           ] }))}
         />
-        {achievements.data.items.length > 0 && (
+        {(achievements.data.items.length > 0 || students.data.items.length > 0) && (
           <TablePanel
             title={t('achievements')}
+            action={students.data.items.length > 0 && <Button variant="secondary" onClick={() => f.show({
+              title: t('recordAchievement'), path: '/achievements',
+              fields: [{ name: 'student', label: t('student'), options: opts(students.data!.items) }, { name: 'title', label: t('whatTheyAchieved') }],
+              body: (v) => ({ studentId: v.student, title: v.title }),
+            })}>{t('recordAchievement')}</Button>}
             head={[t('student'), t('title'), t('actions')]}
             empty=""
             rows={achievements.data.items.map((a) => ({ key: a.id, cells: [a.student, a.title,

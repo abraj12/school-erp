@@ -2306,7 +2306,9 @@
     "photoUnreadable": "This photo could not be read. Use a JPEG or PNG. iPhone photos in HEIC format need to be saved as JPEG first.",
     "attach": "Attach a file (PDF or picture)",
     "attachFailed": "The file could not be sent. Try again.",
-    "scanning": "Being checked"
+    "scanning": "Being checked",
+    "recordAchievement": "Record an achievement",
+    "whatTheyAchieved": "What they achieved"
   },
   "insights": {
     "title": "Insights and devices",
@@ -2815,5 +2817,40 @@
     "PENDING": "Waiting for the Principal",
     "APPROVED": "Agreed",
     "REJECTED": "Refused"
+  },
+  "aidrafts": {
+    "title": "AI drafts",
+    "class": "Class",
+    "write": "Write a summary",
+    "draft": "Draft",
+    "status": "Status",
+    "actions": "Actions",
+    "none": "No drafts yet.",
+    "PENDING": "Waiting for a person",
+    "APPROVED": "Approved",
+    "REJECTED": "Rejected",
+    "approve": "Approve",
+    "reject": "Reject",
+    "approveNamed": "Approve draft {n}",
+    "rejectNamed": "Reject draft {n}"
+  },
+  "review": {
+    "title": "Conversations between parents and teachers",
+    "child": "Child",
+    "parent": "Parent",
+    "teacher": "Teacher",
+    "messages": "Messages",
+    "last": "Last message",
+    "actions": "Actions",
+    "none": "No conversations yet.",
+    "read": "Read",
+    "readNamed": "Read the conversation about {child} with {teacher}",
+    "conversationAbout": "About {child}",
+    "reasonHelp": "Reading what parents and teachers wrote is logged with the reason you give.",
+    "reason": "Why are you reading this?",
+    "open": "Open the conversation",
+    "noMessages": "No messages are showing.",
+    "whyHide": "Why hide this message?",
+    "hide": "Hide this message"
   }
 }

@@ -359,6 +359,14 @@ describe('achievements', () => {
     expect((await parent.get(`/me/children/${s.kiran}/achievements`)).body.items).toEqual([expect.objectContaining({ title: 'District maths olympiad, second place' })]);
   });
 
+  test('a teacher is offered the children they teach, and nobody else\'s', async () => {
+    const names = ((await s.meera.get('/achievement-students')).body.items as { id: string }[]).map((x) => x.id);
+    expect(names).toContain(s.kiran);
+    expect(names).not.toContain(s.zoya);
+    expect((await s.vp.get('/achievement-students')).status).toBe(403);
+    expect((await parent.get('/achievement-students')).status).toBe(403);
+  });
+
   test('a teacher can record one only for a child they teach', async () => {
     expect((await s.meera.post('/achievements').send({ studentId: s.zoya, title: 'x y z' })).status).toBe(404);
   });
