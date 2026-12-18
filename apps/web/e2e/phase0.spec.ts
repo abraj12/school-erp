@@ -907,6 +907,45 @@ test('the teacher sets homework, a parent hands it in, and the marks come back',
   await expect(p.getByText('Teacher: Neat work')).toBeVisible();
 });
 
+test('a notice is scheduled, published, and confirmed by a parent, who also sets quiet hours', async () => {
+  await nav(page, 'Announcements');
+  await page.getByRole('button', { name: 'Write announcement' }).click();
+  await dialog(page).getByLabel('Title').fill('Sports day forms');
+  await dialog(page).getByLabel('Message').fill('Please return the signed form by Monday.');
+  await dialog(page).getByLabel('Parents of all current students').check();
+  await dialog(page).getByLabel('Ask recipients to confirm they have read it').check();
+  await dialog(page).getByRole('button', { name: 'Save draft' }).click();
+  const notice = row(page, /Sports day forms/);
+  await notice.getByRole('button', { name: 'Schedule' }).click();
+  await dialog(page).getByLabel('Send at').fill(`${inIndia(3)}T09:00`);
+  await dialog(page).getByRole('button', { name: 'Schedule' }).click();
+  await expect(notice).toContainText('Scheduled for');
+  await expect(notice.getByRole('button', { name: 'Take back to draft' })).toBeVisible();
+  await notice.getByRole('button', { name: 'Publish now' }).click();
+  await dialog(page).getByRole('button', { name: 'Publish' }).click();
+  await expect(notice).toContainText('Published');
+
+  const p = parent.tab;
+  await p.reload();
+  await expect(p.getByText('Please return the signed form by Monday.')).toBeVisible();
+  await expect(notice.getByRole('button', { name: 'Who has read it' })).toBeVisible();
+  await p.getByRole('button', { name: 'I have read: Sports day forms' }).click();
+  await expect(p.getByText('You have confirmed this notice.')).toBeVisible();
+  await notice.getByRole('button', { name: 'Who has read it' }).click();
+  await expect(dialog(page).getByText(/have confirmed/)).toBeVisible();
+  await dialog(page).getByRole('button', { name: 'Close' }).click();
+
+  await p.getByLabel('Quiet from').fill('21:00');
+  await p.getByLabel('Quiet until').fill('07:00');
+  await p.getByLabel('Text message').uncheck();
+  await p.getByRole('button', { name: 'Save', exact: true }).click();
+  await expect(p.getByRole('status').filter({ hasText: 'Saved.' })).toBeVisible();
+  await p.reload();
+  await expect(p.getByLabel('Quiet from')).toHaveValue('21:00');
+  await expect(p.getByLabel('Text message')).not.toBeChecked();
+  await axe(p);
+});
+
 test('a student is given a sign-in and sees their own school work but not the fees', async ({ browser }) => {
   await nav(page, 'Students');
   await page.getByRole('link', { name: 'Divya' }).click();

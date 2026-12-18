@@ -2,6 +2,7 @@
 import type { Page } from '@erp/contracts';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useTranslations } from 'next-intl';
+import { NotificationSettings } from '@/components/portal-notices';
 import { Button, Field, FormError, LoadError, Loading, PageTitle, Panel } from '@/components/ui';
 import { api } from '@/lib/api';
 
@@ -69,6 +70,7 @@ export default function AccountPage() {
             ))}
           </ul>
         </Panel>
+        <NotificationSettings />
       </div>
     </>
   );

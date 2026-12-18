@@ -12,6 +12,8 @@ enum DeliveryStatus {
   DELIVERED
   FAILED
   SUPPRESSED
+  /// Waiting for the recipient's quiet hours to end.
+  HELD
 }
 
 enum SuppressionReason {

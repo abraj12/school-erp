@@ -48,8 +48,8 @@ Everything still to be coded, from all phases, in the order it is being done. An
 - [ ] Parents changing their own email or mobile, with verification
 - [ ] Attachments on messages
 - [ ] Parent-teacher meeting slots
-- [ ] Notification preferences and quiet hours
-- [ ] Scheduled announcements and acknowledgements
+- [x] Notification preferences and quiet hours
+- [x] Scheduled announcements and acknowledgements
 
 ## Batch 6: staff operations
 - [ ] Payslip PDF

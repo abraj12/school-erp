@@ -1,5 +1,6 @@
 import { Inject, Injectable } from '@nestjs/common';
-import type { Audience, DeliveryLogRow, NotificationList } from '@erp/contracts';
+import type { Audience, DeliveryLogRow, NotificationList, NotificationPreferences } from '@erp/contracts';
+import { CLOCK, type Clock } from '../../common/clock.js';
 import { sha256 } from '../../common/crypto.js';
 import type { Db } from '../../common/db.js';
 import { errors } from '../../common/errors.js';
@@ -34,6 +35,19 @@ interface StoredData {
 const rupees = (paise: bigint) => `₹${(Number(paise) / 100).toLocaleString('en-IN', { maximumFractionDigits: 2 })}`;
 const readableDate = new Intl.DateTimeFormat('en-IN', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' });
 
+/** Safety messages are never held back or switched off by a person's preferences. */
+const ALWAYS_SEND = new Set(['emergency.broadcast', 'hostel.resident_missing']);
+
+const minutesOf = (hhmm: string) => Number(hhmm.slice(0, 2)) * 60 + Number(hhmm.slice(3));
+/** Quiet hours may run past midnight, such as 21:00 to 07:00. */
+export function inQuietHours(from: string | null, until: string | null, now: Date): boolean {
+  if (!from || !until || from === until) return false;
+  const parts = new Intl.DateTimeFormat('en-GB', { hour: '2-digit', minute: '2-digit', hour12: false, timeZone: 'Asia/Kolkata' }).format(now);
+  const at = minutesOf(parts);
+  const [a, b] = [minutesOf(from), minutesOf(until)];
+  return a < b ? at >= a && at < b : at >= a || at < b;
+}
+
 const hashOf = (destination: string) => sha256(destination.trim().toLowerCase());
 
 @Injectable()
@@ -41,6 +55,7 @@ export class NotificationsService {
   constructor(
     @Inject(DB) private readonly db: Db,
     @Inject(MESSENGER) private readonly messenger: Messenger,
+    @Inject(CLOCK) private readonly clock: Clock,
   ) {}
 
   /** Records the in-app notification and queues its external deliveries. Safe to call again. */
@@ -91,6 +106,16 @@ export class NotificationsService {
     if (data.unlessSettledInvoiceId) {
       const owed = await this.db.invoice.count({ where: { id: data.unlessSettledInvoiceId, status: { in: ['ISSUED', 'PARTIALLY_PAID'] } } });
       if (!owed) return this.settle(d.id, 'SUPPRESSED', 'RESOLVED');
+    }
+    if (!ALWAYS_SEND.has(d.notification.eventKey)) {
+      const p = await this.db.notificationPreference.findUnique({ where: { personId: person.id } });
+      const on = d.channel === 'EMAIL' ? p?.emailOn : d.channel === 'SMS' ? p?.smsOn : p?.pushOn;
+      if (on === false) return this.settle(d.id, 'SUPPRESSED', 'OPTED_OUT');
+      // Email can wait in an inbox; texts and push alerts would wake someone.
+      if (d.channel !== 'EMAIL' && inQuietHours(p?.quietFrom ?? null, p?.quietUntil ?? null, this.clock.now())) {
+        await this.db.notificationDelivery.update({ where: { id: d.id }, data: { status: 'HELD' } });
+        return;
+      }
     }
     if (d.channel === 'PUSH') return this.push(d.id, person.id);
     const to = d.channel === 'EMAIL' ? person.email : person.primaryPhone;
@@ -385,6 +410,42 @@ export class NotificationsService {
   async markRead(id: string, auth: AuthContext): Promise<void> {
     const r = await this.db.notification.updateMany({ where: { id, recipientPersonId: auth.personId }, data: { readAt: new Date() } });
     if (r.count === 0) throw errors.notFound();
+  }
+
+  /** Puts held messages back in the queue once their recipient's quiet hours are over. */
+  async releaseHeld(): Promise<number> {
+    const held = await this.db.notificationDelivery.findMany({
+      where: { status: 'HELD' },
+      include: { notification: { select: { recipientPersonId: true } } },
+      take: 500,
+    });
+    let released = 0;
+    for (const d of held) {
+      const p = await this.db.notificationPreference.findUnique({ where: { personId: d.notification.recipientPersonId } });
+      if (inQuietHours(p?.quietFrom ?? null, p?.quietUntil ?? null, this.clock.now())) continue;
+      await this.db.$transaction(async (tx) => {
+        const r = await tx.notificationDelivery.updateMany({ where: { id: d.id, status: 'HELD' }, data: { status: 'QUEUED' } });
+        if (r.count === 1) {
+          await emit(tx, { type: 'notification.delivery.queued', aggregateType: 'notification_delivery', aggregateId: d.id, payload: {} });
+          released++;
+        }
+      });
+    }
+    return released;
+  }
+
+  async preferencesOf(personId: string): Promise<NotificationPreferences> {
+    const p = await this.db.notificationPreference.findUnique({ where: { personId } });
+    return { emailOn: p?.emailOn ?? true, smsOn: p?.smsOn ?? true, pushOn: p?.pushOn ?? true, quietFrom: p?.quietFrom ?? null, quietUntil: p?.quietUntil ?? null };
+  }
+
+  async setPreferences(personId: string, input: NotificationPreferences, userId: string | null): Promise<NotificationPreferences> {
+    await this.db.notificationPreference.upsert({
+      where: { personId },
+      create: { personId, ...input, createdBy: userId },
+      update: { ...input, updatedBy: userId },
+    });
+    return this.preferencesOf(personId);
   }
 
   private async settle(id: string, status: 'SUPPRESSED', error: string): Promise<void> {

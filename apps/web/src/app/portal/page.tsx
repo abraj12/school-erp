@@ -6,6 +6,7 @@ import { useRouter } from 'next/navigation';
 import { useEffect, useState } from 'react';
 import { Fees } from '@/components/portal-fees';
 import { LibraryBooks, ParentComplaints } from '@/components/portal-campus';
+import { NotificationSettings, Notices } from '@/components/portal-notices';
 import { LeaveRequests } from '@/components/portal-leave';
 import { Learning, UpcomingCalendar } from '@/components/portal-learning';
 import { ChildEngagement, SharedAlbums } from '@/components/portal-engagement';
@@ -95,6 +96,7 @@ export default function PortalPage() {
             )}
           </>
         )}
+        <Notices />
         {notices.data && (
           <Panel>
             <h2 className="mb-3 text-lg font-semibold">{t('notifications.title')}</h2>
@@ -112,6 +114,7 @@ export default function PortalPage() {
             )}
           </Panel>
         )}
+        <NotificationSettings />
       </main>
       <footer className="sticky bottom-0 z-30 flex h-10 items-center justify-center border-t border-line bg-paper px-4 text-xs text-ink-soft print:hidden">
         {t('app.footer')}

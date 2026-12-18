@@ -1,3 +1,4 @@
+import { ScheduledAnnouncements } from './modules/announcements/scheduled.js';
 import type { ScheduledReports } from './modules/engagement/reports.js';
 import { Logger } from '@nestjs/common';
 import { Queue, Worker } from 'bullmq';
@@ -23,7 +24,7 @@ function connectionFrom(redisUrl: string) {
 }
 
 export async function startWorker(
-  deps: { db: Db; redisUrl: string; files: FilesService; notifications: NotificationsService; alerts: AbsenceAlerts; reminders?: Reminders; online?: OnlinePayments; reports?: ScheduledReports },
+  deps: { db: Db; redisUrl: string; files: FilesService; notifications: NotificationsService; alerts: AbsenceAlerts; reminders?: Reminders; online?: OnlinePayments; reports?: ScheduledReports; scheduled?: ScheduledAnnouncements },
   options: { pollMs: number } = { pollMs: 1000 },
 ) {
   const log = new Logger('Worker');
@@ -106,6 +107,11 @@ export async function startWorker(
     deps.reports?.runDue().catch((e: unknown) => log.error(`scheduled reports failed: ${String(e)}`));
   };
   const reminderTimer = setInterval(remind, 30 * 60 * 1000);
+  // Scheduled announcements go out within a minute of their time; held messages leave when quiet hours end.
+  const scheduleTimer = setInterval(() => {
+    deps.scheduled?.publishDue().catch((e: unknown) => log.error(`scheduled announcements failed: ${String(e)}`));
+    deps.notifications.releaseHeld().catch((e: unknown) => log.error(`releasing held messages failed: ${String(e)}`));
+  }, 60 * 1000);
   const sweepTimer = setInterval(() => {
     deps.online?.sweep().catch((e: unknown) => log.error(`payment sweep failed: ${String(e)}`));
   }, 10 * 60 * 1000);
@@ -115,6 +121,7 @@ export async function startWorker(
       stopped = true;
       clearInterval(reminderTimer);
       clearInterval(sweepTimer);
+      clearInterval(scheduleTimer);
       clearTimeout(timer);
       clearInterval(partitionTimer);
       await running;

@@ -1,3 +1,4 @@
+import { ScheduledAnnouncements } from './modules/announcements/scheduled.js';
 import { ScheduledReports } from './modules/engagement/reports.js';
 import type { INestApplicationContext } from '@nestjs/common';
 import type { Config } from './common/config.js';
@@ -19,5 +20,6 @@ export function startWorkerFor(app: INestApplicationContext) {
     alerts: app.get(AbsenceAlerts),
     reminders: app.get(Reminders), reports: app.get(ScheduledReports),
     online: app.get(OnlinePayments),
+    scheduled: app.get(ScheduledAnnouncements),
   });
 }

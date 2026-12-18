@@ -6,6 +6,8 @@ enum Gender {
 }
 
 model Person {
+  announcementAcks           AnnouncementAck[]
+  notificationPreference     NotificationPreference?
   conversationGuardianPerson Conversation[] @relation("Conversation_guardianPerson")
   whatsAppOptInPerson        WhatsAppOptIn? @relation("WhatsAppOptIn_person")
   loanBorrower               Loan[]         @relation("Loan_borrower")

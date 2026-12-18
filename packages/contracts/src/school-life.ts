@@ -33,7 +33,14 @@ export const announcementSchema = z.object({
   title: name,
   body: z.string().trim().min(1).max(5000),
   audience: audienceSchema,
+  requiresAck: z.boolean().optional(),
 });
+export const scheduleAnnouncementSchema = z.object({ publishAt: z.iso.datetime({ offset: true }) });
+const clock = z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/, 'Use hours and minutes, like 21:00.');
+export const notificationPreferencesSchema = z
+  .object({ emailOn: z.boolean(), smsOn: z.boolean(), pushOn: z.boolean(), quietFrom: clock.nullable(), quietUntil: clock.nullable() })
+  .refine((v) => (v.quietFrom === null) === (v.quietUntil === null), { path: ['quietUntil'], message: 'Give both the start and the end of quiet hours, or neither.' });
+export type NotificationPreferences = z.output<typeof notificationPreferencesSchema>;
 export const audiencePreviewSchema = z.object({ audience: audienceSchema });
 
 export const homeQuerySchema = z.object({ student: z.uuid() });
@@ -67,6 +74,21 @@ export interface AnnouncementView {
   body: string;
   audience: Audience;
   status: 'DRAFT' | 'SCHEDULED' | 'PUBLISHED' | 'RETRACTED';
+  publishAt: string | null;
+  requiresAck: boolean;
+}
+export interface MyAnnouncement {
+  id: string;
+  title: string;
+  body: string;
+  publishedAt: string | null;
+  requiresAck: boolean;
+  acknowledged: boolean;
+}
+export interface AckSummary {
+  recipients: number;
+  acknowledged: number;
+  pending: { personId: string; name: string }[];
 }
 export interface DeliveryLogRow {
   id: string;

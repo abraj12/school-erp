@@ -528,7 +528,19 @@
     "to": "To",
     "result": "Result",
     "files": "Files",
-    "filesFor": "Files for {name}"
+    "filesFor": "Files for {name}",
+    "schedule": "Schedule",
+    "scheduleTitle": "Schedule: {title}",
+    "sendAt": "Send at",
+    "unschedule": "Take back to draft",
+    "publishNow": "Publish now",
+    "needsAck": "Ask recipients to confirm they have read it",
+    "readBy": "Who has read it",
+    "readByTitle": "Read by: {title}",
+    "ackCount": "{done} of {total} have confirmed.",
+    "noPending": "Everyone has confirmed.",
+    "stillToRead": "Still to confirm",
+    "scheduledFor": "Scheduled for {when}"
   },
   "facilities": {
     "title": "Rooms",
@@ -2478,5 +2490,21 @@
     "give": "Give {name} a sign-in",
     "email": "Student's email address",
     "send": "Send invitation"
+  },
+  "notices": {
+    "title": "Notices from the school",
+    "confirmed": "You have confirmed this notice.",
+    "confirm": "I have read: {title}",
+    "settings": "How the school contacts you",
+    "settingsHelp": "Safety alerts, such as an emergency, always reach you.",
+    "channels": "Use these ways to reach me",
+    "email": "Email",
+    "sms": "Text message",
+    "push": "Phone alerts",
+    "quiet": "Quiet hours",
+    "quietFrom": "Quiet from",
+    "quietUntil": "Quiet until",
+    "quietHelp": "Texts and phone alerts wait until the quiet hours end. Leave both empty for no quiet hours.",
+    "saved": "Saved."
   }
 }

@@ -1,4 +1,7 @@
-import { Controller, Get, HttpCode, Param, ParseUUIDPipe, Post } from '@nestjs/common';
+import { Body, Controller, Get, HttpCode, Param, ParseUUIDPipe, Post, Put } from '@nestjs/common';
+import { notificationPreferencesSchema } from '@erp/contracts';
+import type { z } from 'zod';
+import { Valid } from '../../common/zod.js';
 import { Auth, type AuthContext } from '../../common/request-context.js';
 import { Authenticated, RequirePermission } from '../iam/http/decorators.js';
 import { NotificationsService } from './notifications.service.js';
@@ -22,6 +25,18 @@ export class NotificationsController {
   @Get()
   list(@Auth() ctx: AuthContext) {
     return this.notifications.listFor(ctx);
+  }
+
+  @Authenticated()
+  @Get('/preferences')
+  preferences(@Auth() ctx: AuthContext) {
+    return this.notifications.preferencesOf(ctx.personId);
+  }
+
+  @Authenticated()
+  @Put('/preferences')
+  setPreferences(@Body(new Valid(notificationPreferencesSchema)) b: z.output<typeof notificationPreferencesSchema>, @Auth() ctx: AuthContext) {
+    return this.notifications.setPreferences(ctx.personId, b, ctx.userId);
   }
 
   @Authenticated()

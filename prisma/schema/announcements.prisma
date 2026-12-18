@@ -19,6 +19,43 @@ model Announcement {
   createdBy   String?            @map("created_by") @db.Uuid
   updatedBy   String?            @map("updated_by") @db.Uuid
 
+  acks AnnouncementAck[]
+
   @@index([status])
   @@map("announcements")
+}
+
+/// A recipient saying they have read an announcement that asked them to.
+model AnnouncementAck {
+  id             String       @id @default(dbgenerated("uuidv7()")) @db.Uuid
+  announcementId String       @map("announcement_id") @db.Uuid
+  announcement   Announcement @relation(fields: [announcementId], references: [id], onDelete: Restrict)
+  personId       String       @map("person_id") @db.Uuid
+  person         Person       @relation(fields: [personId], references: [id], onDelete: Restrict)
+  createdAt      DateTime     @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt      DateTime     @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(3)
+  createdBy      String?      @map("created_by") @db.Uuid
+  updatedBy      String?      @map("updated_by") @db.Uuid
+
+  @@unique([announcementId, personId])
+  @@index([personId])
+  @@map("announcement_acks")
+}
+
+/// Which channels a person wants, and the hours (Indian time) in which they are not to be disturbed.
+model NotificationPreference {
+  id         String   @id @default(dbgenerated("uuidv7()")) @db.Uuid
+  personId   String   @unique @map("person_id") @db.Uuid
+  person     Person   @relation(fields: [personId], references: [id], onDelete: Restrict)
+  emailOn    Boolean  @default(true) @map("email_on")
+  smsOn      Boolean  @default(true) @map("sms_on")
+  pushOn     Boolean  @default(true) @map("push_on")
+  quietFrom  String?  @map("quiet_from")
+  quietUntil String?  @map("quiet_until")
+  createdAt  DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt  DateTime @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(3)
+  createdBy  String?  @map("created_by") @db.Uuid
+  updatedBy  String?  @map("updated_by") @db.Uuid
+
+  @@map("notification_preferences")
 }
