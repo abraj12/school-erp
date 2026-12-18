@@ -96,7 +96,8 @@ export interface ResidentView {
 export interface RollCallView {
   id: string;
   status: 'OPEN' | 'SUBMITTED';
-  residents: { admissionId: string; student: string }[];
+  /** `expected` is where a child who is out on a leave should be, so the call is not read as a missing child. */
+  residents: { admissionId: string; student: string; expected: 'OUTING' | 'ON_LEAVE' | null }[];
 }
 export interface HostelVisitorView {
   id: string;
@@ -158,4 +159,22 @@ export interface FleetBus {
   lastHeardAt: string | null;
   /** Running, but nothing has been heard from the bus for several minutes. */
   quiet: boolean;
+}
+
+const instant = z.iso.datetime({ offset: true });
+export const hostelLeaveSchema = z
+  .object({ kind: z.enum(['OUTING', 'HOME_LEAVE']), fromAt: instant, untilAt: instant, destination: name, reason: z.string().trim().min(3).max(500) })
+  .refine((v) => Date.parse(v.untilAt) > Date.parse(v.fromAt), { path: ['untilAt'], message: 'The leave must end after it begins.' });
+export interface HostelLeaveView {
+  id: string;
+  admissionId: string;
+  student: string;
+  kind: 'OUTING' | 'HOME_LEAVE';
+  fromAt: string;
+  untilAt: string;
+  destination: string;
+  reason: string;
+  status: 'REQUESTED' | 'APPROVED' | 'REJECTED' | 'OUT' | 'BACK';
+  /** Still out after the time was up. */
+  overdue: boolean;
 }

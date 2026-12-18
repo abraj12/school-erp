@@ -1,7 +1,7 @@
 import { Body, Controller, Get, HttpCode, Inject, Injectable, Param, ParseUUIDPipe, Post } from '@nestjs/common';
 import {
-  assignBedSchema, bedSchema, hostelApplicationSchema, hostelDecisionSchema, hostelSchema, hostelVisitorSchema, openRollCallSchema, submitRollCallSchema, wardenSchema,
-  type BedView, type ChildHostel, type HostelOptions, type HostelView, type HostelVisitorView, type ResidentView, type RollCallView,
+  assignBedSchema, bedSchema, hostelApplicationSchema, hostelDecisionSchema, hostelLeaveSchema, hostelSchema, hostelVisitorSchema, openRollCallSchema, submitRollCallSchema, wardenSchema,
+  type BedView, type ChildHostel, type HostelLeaveView, type HostelOptions, type HostelView, type HostelVisitorView, type ResidentView, type RollCallView,
 } from '@erp/contracts';
 import type { z } from 'zod';
 import { CLOCK, type Clock } from '../../common/clock.js';
@@ -181,7 +181,9 @@ export class Hostels {
     const date = new Date(input.date);
     const rc = await this.db.rollCall.upsert({ where: { hostelId_date_slot: { hostelId, date, slot: input.slot } }, create: { hostelId, date, slot: input.slot, createdBy: auth.userId }, update: {} });
     const residents = await this.db.hostelAdmission.findMany({ where: { hostelId, status: 'ACTIVE' }, orderBy: { student: { person: { firstName: 'asc' } } }, include: { student: { include: { person: true } } } });
-    return { id: rc.id, status: rc.status, residents: residents.map((a) => ({ admissionId: a.id, student: fullName(a.student.person) })) };
+    const away = await this.db.hostelLeave.findMany({ where: { status: 'OUT', admissionId: { in: residents.map((a) => a.id) } }, select: { admissionId: true, kind: true } });
+    const expected = new Map(away.map((l) => [l.admissionId, l.kind === 'HOME_LEAVE' ? 'ON_LEAVE' as const : 'OUTING' as const]));
+    return { id: rc.id, status: rc.status, residents: residents.map((a) => ({ admissionId: a.id, student: fullName(a.student.person), expected: expected.get(a.id) ?? null })) };
   }
 
   async submitRollCall(id: string, input: In<typeof submitRollCallSchema>, auth: AuthContext, actor: Actor) {
@@ -200,6 +202,84 @@ export class Hostels {
       await audit(tx, actor, { action: 'hostel_roll_call.submitted', entityType: 'hostel_roll_call', entityId: id, after: { missing } });
       return { id, status: 'SUBMITTED' as const, missing };
     });
+  }
+
+  /** Moves a resident to another bed of the same hostel from a date. The old bed is free from that date. */
+  async transfer(id: string, input: In<typeof assignBedSchema>, auth: AuthContext, actor: Actor) {
+    return this.db.$transaction(async (tx) => {
+      await tx.$executeRaw`SELECT 1 FROM beds WHERE id = ${input.bedId}::uuid FOR UPDATE`;
+      await tx.$executeRaw`SELECT 1 FROM hostel_admissions WHERE id = ${id}::uuid FOR UPDATE`;
+      const found = await this.admission(tx, id, auth);
+      if (found.status !== 'ACTIVE') throw errors.rule('INVALID_TRANSITION', 'Only a child who lives in the hostel can be moved to another bed.');
+      if (!(await tx.bed.count({ where: { id: input.bedId, hostelId: found.hostelId, inService: true } }))) throw errors.notFound();
+      const from = new Date(input.from);
+      const current = await tx.bedAllocation.findFirst({ where: { admissionId: id, untilDate: null } });
+      if (!current) throw errors.rule('BED_REQUIRED', 'This child has no bed to move from.');
+      if (current.bedId === input.bedId) throw errors.rule('ALREADY_IN_BED', 'This child is already in that bed.');
+      if (from < current.fromDate) throw errors.rule('BEFORE_ALLOCATION', 'The move cannot be dated before the child got their present bed.');
+      if (await tx.bedAllocation.count({ where: { bedId: input.bedId, OR: [{ untilDate: null }, { untilDate: { gt: from } }] } })) throw errors.conflict('BED_TAKEN', 'That bed is taken. Choose another.');
+      await tx.bedAllocation.update({ where: { id: current.id }, data: { untilDate: from, updatedBy: actor.userId } });
+      await tx.bedAllocation.create({ data: { admissionId: id, bedId: input.bedId, fromDate: from, createdBy: actor.userId } });
+      await audit(tx, actor, { action: 'hostel_admission.bed_changed', entityType: 'hostel_admission', entityId: id, before: { bedId: current.bedId }, after: { bedId: input.bedId, from: input.from } });
+      return { id };
+    });
+  }
+
+  // ---- outings and home leave
+
+  private leaveView(l: { id: string; admissionId: string; kind: 'OUTING' | 'HOME_LEAVE'; fromAt: Date; untilAt: Date; destination: string; reason: string; status: HostelLeaveView['status']; admission: { student: { person: { firstName: string; lastName: string | null } } } }): HostelLeaveView {
+    return {
+      id: l.id, admissionId: l.admissionId, student: fullName(l.admission.student.person), kind: l.kind, fromAt: l.fromAt.toISOString(), untilAt: l.untilAt.toISOString(),
+      destination: l.destination, reason: l.reason, status: l.status, overdue: l.status === 'OUT' && l.untilAt < this.clock.now(),
+    };
+  }
+
+  /** The warden asks on a child's behalf; the parent has to agree. A parent's own request is agreed already. */
+  async requestLeave(admissionId: string, input: In<typeof hostelLeaveSchema>, by: 'warden' | 'parent', auth: AuthContext) {
+    const a = by === 'warden' ? await this.admission(this.db, admissionId, auth) : await this.linkedAdmission(admissionId, auth.personId);
+    if (a.status !== 'ACTIVE') throw errors.rule('INVALID_TRANSITION', 'Only a child who lives in the hostel can go on leave.');
+    return this.db.hostelLeave.create({
+      data: { admissionId, kind: input.kind, fromAt: new Date(input.fromAt), untilAt: new Date(input.untilAt), destination: input.destination, reason: input.reason, status: by === 'parent' ? 'APPROVED' : 'REQUESTED', createdBy: auth.userId },
+      select: { id: true },
+    });
+  }
+
+  async decideLeave(id: string, approve: boolean, auth: AuthContext, actor: Actor) {
+    return this.db.$transaction(async (tx) => {
+      const l = await tx.hostelLeave.findFirst({ where: { id, admission: { student: { guardians: { some: { portalAccess: true, guardian: { personId: auth.personId } } } } } } });
+      if (!l) throw errors.notFound();
+      const status = approve ? 'APPROVED' as const : 'REJECTED' as const;
+      const r = await tx.hostelLeave.updateMany({ where: { id, status: 'REQUESTED' }, data: { status, updatedBy: auth.userId } });
+      if (r.count === 0) throw errors.rule('ALREADY_DECIDED', 'This leave has already been decided.');
+      await audit(tx, actor, { action: `hostel_leave.${status.toLowerCase()}`, entityType: 'hostel_leave', entityId: id });
+      return { id, status };
+    });
+  }
+
+  async moveLeave(id: string, step: 'out' | 'back', auth: AuthContext, actor: Actor) {
+    return this.db.$transaction(async (tx) => {
+      const l = await tx.hostelLeave.findFirst({ where: { id, admission: { hostel: this.scope(auth) } } });
+      if (!l) throw errors.notFound();
+      const [from, to] = step === 'out' ? ['APPROVED', 'OUT'] as const : ['OUT', 'BACK'] as const;
+      if (l.status !== from) throw errors.rule('INVALID_TRANSITION', step === 'out' ? 'This leave has not been agreed by the parent, or has been used.' : 'This child is not out on a leave.');
+      const now = this.clock.now();
+      if (step === 'out' && now < l.fromAt) throw errors.rule('LEAVE_NOT_STARTED', 'The leave has not begun yet.');
+      await tx.hostelLeave.update({ where: { id }, data: { status: to, ...(step === 'out' ? { outAt: now } : { backAt: now }), updatedBy: auth.userId } });
+      await audit(tx, actor, { action: `hostel_leave.${step}`, entityType: 'hostel_leave', entityId: id });
+      return { id, status: to };
+    });
+  }
+
+  async leaves(hostelId: string, auth: AuthContext): Promise<HostelLeaveView[]> {
+    await this.assertHostel(this.db, hostelId, auth);
+    const rows = await this.db.hostelLeave.findMany({ where: { admission: { hostelId } }, orderBy: { id: 'desc' }, take: 200, include: { admission: { include: { student: { include: { person: true } } } } } });
+    return rows.map((l) => this.leaveView(l));
+  }
+
+  async leavesOfChild(personId: string, studentId: string): Promise<HostelLeaveView[]> {
+    if (!(await this.db.studentGuardian.count({ where: { studentId, portalAccess: true, guardian: { personId } } }))) throw errors.notFound();
+    const rows = await this.db.hostelLeave.findMany({ where: { admission: { studentId } }, orderBy: { id: 'desc' }, take: 100, include: { admission: { include: { student: { include: { person: true } } } } } });
+    return rows.map((l) => this.leaveView(l));
   }
 
   async visitors(id: string, auth: AuthContext): Promise<HostelVisitorView[]> {
@@ -342,6 +422,58 @@ export class HostelController {
   @Get('hostel-admissions/:id/visitors')
   async visitors(@Param('id', ParseUUIDPipe) id: string, @Auth() ctx: AuthContext) {
     return list(await this.hostels.visitors(id, ctx));
+  }
+
+  @RequirePermission('hostels.operate')
+  @Post('hostel-admissions/:id/transfer')
+  @HttpCode(200)
+  transfer(@Param('id', ParseUUIDPipe) id: string, @Body(new Valid(assignBedSchema)) b: In<typeof assignBedSchema>, @Auth() ctx: AuthContext, @CurrentActor() actor: Actor) {
+    return this.hostels.transfer(id, b, ctx, actor);
+  }
+
+  @RequirePermission('hostels.operate')
+  @Post('hostel-admissions/:id/leaves')
+  askLeave(@Param('id', ParseUUIDPipe) id: string, @Body(new Valid(hostelLeaveSchema)) b: In<typeof hostelLeaveSchema>, @Auth() ctx: AuthContext) {
+    return this.hostels.requestLeave(id, b, 'warden', ctx);
+  }
+
+  @RequirePermission('hostels.operate')
+  @Get('hostels/:id/leaves')
+  async leaves(@Param('id', ParseUUIDPipe) id: string, @Auth() ctx: AuthContext) {
+    return list(await this.hostels.leaves(id, ctx));
+  }
+
+  @RequirePermission('hostels.operate')
+  @Post('hostel-leaves/:id/out')
+  @HttpCode(200)
+  leaveOut(@Param('id', ParseUUIDPipe) id: string, @Auth() ctx: AuthContext, @CurrentActor() actor: Actor) {
+    return this.hostels.moveLeave(id, 'out', ctx, actor);
+  }
+
+  @RequirePermission('hostels.operate')
+  @Post('hostel-leaves/:id/back')
+  @HttpCode(200)
+  leaveBack(@Param('id', ParseUUIDPipe) id: string, @Auth() ctx: AuthContext, @CurrentActor() actor: Actor) {
+    return this.hostels.moveLeave(id, 'back', ctx, actor);
+  }
+
+  @Authenticated()
+  @Post('me/hostel-admissions/:id/leaves')
+  parentLeave(@Param('id', ParseUUIDPipe) id: string, @Body(new Valid(hostelLeaveSchema)) b: In<typeof hostelLeaveSchema>, @Auth() ctx: AuthContext) {
+    return this.hostels.requestLeave(id, b, 'parent', ctx);
+  }
+
+  @Authenticated()
+  @Post('me/hostel-leaves/:id/decision')
+  @HttpCode(200)
+  decideLeave(@Param('id', ParseUUIDPipe) id: string, @Body(new Valid(hostelDecisionSchema)) b: In<typeof hostelDecisionSchema>, @Auth() ctx: AuthContext, @CurrentActor() actor: Actor) {
+    return this.hostels.decideLeave(id, b.approve, ctx, actor);
+  }
+
+  @Authenticated()
+  @Get('me/children/:id/hostel-leaves')
+  async childLeaves(@Param('id', ParseUUIDPipe) id: string, @Auth() ctx: AuthContext) {
+    return list(await this.hostels.leavesOfChild(ctx.personId, id));
   }
 
   /** The /me routes are limited to children the caller is linked to with portal access. */

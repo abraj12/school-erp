@@ -217,6 +217,7 @@ model HostelAdmission {
   bedAllocationAdmission      BedAllocation[]       @relation("BedAllocation_admission")
   rollCallRecordAdmission     RollCallRecord[]      @relation("RollCallRecord_admission")
   hostelVisitorAllowAdmission HostelVisitorAllow[]  @relation("HostelVisitorAllow_admission")
+  hostelLeaveAdmission        HostelLeave[]         @relation("HostelLeave_admission")
   id                          String                @id @default(dbgenerated("uuidv7()")) @db.Uuid
   hostelId                    String                @map("hostel_id") @db.Uuid
   hostel                      Hostel                @relation("HostelAdmission_hostel", fields: [hostelId], references: [id], onDelete: Restrict)
@@ -426,4 +427,39 @@ model CanteenSale {
   updatedBy String?       @map("updated_by") @db.Uuid
 
   @@map("canteen_sales")
+}
+
+enum HostelLeaveKind {
+  OUTING
+  HOME_LEAVE
+}
+
+enum HostelLeaveStatus {
+  REQUESTED
+  APPROVED
+  REJECTED
+  OUT
+  BACK
+}
+
+/// A resident's outing or home leave. A parent approves it (or asked for it); the warden records the child going and returning.
+model HostelLeave {
+  id          String            @id @default(dbgenerated("uuidv7()")) @db.Uuid
+  admissionId String            @map("admission_id") @db.Uuid
+  admission   HostelAdmission   @relation("HostelLeave_admission", fields: [admissionId], references: [id], onDelete: Restrict)
+  kind        HostelLeaveKind
+  fromAt      DateTime          @map("from_at") @db.Timestamptz(3)
+  untilAt     DateTime          @map("until_at") @db.Timestamptz(3)
+  destination String
+  reason      String
+  status      HostelLeaveStatus @default(REQUESTED)
+  outAt       DateTime?         @map("out_at") @db.Timestamptz(3)
+  backAt      DateTime?         @map("back_at") @db.Timestamptz(3)
+  createdAt   DateTime          @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt   DateTime          @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(3)
+  createdBy   String?           @map("created_by") @db.Uuid
+  updatedBy   String?           @map("updated_by") @db.Uuid
+
+  @@index([admissionId, status])
+  @@map("hostel_leaves")
 }
