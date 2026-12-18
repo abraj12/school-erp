@@ -80,8 +80,9 @@ export class ContactService {
   async verify(auth: AuthContext, change: Change & { code: string; currentPassword: string }, actor: Actor): Promise<{ changed: true }> {
     await this.assertAllowed(auth.personId);
     // Changing the email or number changes how this account can be reached and signed in to, so the password is asked for again.
-    await this.limiter.hit(`contact-verify:${auth.personId}`, 10, WINDOW_MIN);
     const account = await this.db.user.findUnique({ where: { personId: auth.personId }, select: { id: true, passwordHash: true } });
+    // The same counter as the change-password screen, so guessing the password here is no easier than there.
+    if (account) await this.limiter.hit(`password-change:${account.id}`, 10, WINDOW_MIN);
     if (!account?.passwordHash || !(await argon2.verify(account.passwordHash, change.currentPassword))) {
       throw errors.rule('PASSWORD_WRONG', 'That password is not right.');
     }

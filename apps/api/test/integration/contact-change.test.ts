@@ -86,6 +86,14 @@ describe('changing an email address', () => {
     ok(await verify(parent, 'EMAIL', NEW, code));
   });
 
+  test('guessing the password is limited, sharing its allowance with the password screen', async () => {
+    ok(await ask(parent, 'EMAIL', NEW));
+    const code = codeSentTo(NEW);
+    for (let i = 0; i < 10; i++) expect((await verify(parent, 'EMAIL', NEW, code, `wrong ${i}`)).status).toBe(422);
+    expect((await verify(parent, 'EMAIL', NEW, code, PASSWORD)).status).toBe(429);
+    expect((await parent.post('/auth/password/change').send({ currentPassword: 'nope', newPassword: 'another long password 1' })).status).toBe(429);
+  });
+
   test('every other signed-in device is signed out, and the one used stays in', async () => {
     const laptop = await signIn(t, OLD);
     ok(await ask(parent, 'EMAIL', NEW));
