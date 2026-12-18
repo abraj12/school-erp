@@ -1,5 +1,5 @@
-import { Body, Controller, Get, HttpCode, Inject, Injectable, Param, ParseUUIDPipe, Post } from '@nestjs/common';
-import { messageSchema, moderationReasonSchema, startConversationSchema, type ConversationListItem, type ConversationView, type TeacherOption } from '@erp/contracts';
+import { Body, Controller, Get, HttpCode, Inject, Injectable, OnModuleInit, Param, ParseUUIDPipe, Post } from '@nestjs/common';
+import { messageSchema, moderationReasonSchema, startConversationSchema, type AttachedFileView, type ConversationListItem, type ConversationView, type TeacherOption } from '@erp/contracts';
 import type { z } from 'zod';
 import { CLOCK, type Clock } from '../../common/clock.js';
 import type { Db } from '../../common/db.js';
@@ -9,19 +9,35 @@ import { DB } from '../../common/tokens.js';
 import { Valid } from '../../common/zod.js';
 import { audit } from '../audit/index.js';
 import { Authenticated, RequirePermission } from '../iam/http/decorators.js';
+import { FilesService } from '../files/application/files.service.js';
 import { NotificationsService } from '../notifications/notifications.service.js';
 import { fullName, list } from '../operations/shared.js';
 import { linkedChild, teachingNow } from './shared.js';
 
 type In<S extends z.ZodType> = z.output<S>;
 
+const MESSAGE_FILE = 'message';
+
 @Injectable()
-export class Messaging {
+export class Messaging implements OnModuleInit {
   constructor(
     @Inject(DB) private readonly db: Db,
     @Inject(CLOCK) private readonly clock: Clock,
     private readonly notifications: NotificationsService,
+    private readonly files: FilesService,
   ) {}
+
+  onModuleInit() {
+    // Only the two people in the thread, and reviewers, and never once a message has been hidden.
+    this.files.registerOwner(MESSAGE_FILE, async (id, auth) => {
+      const m = await this.db.message.findUnique({ where: { id }, include: { conversation: { include: { employee: true } } } });
+      if (!m || m.hiddenAt) return false;
+      if (auth.permissions.has('conversations.review')) return true;
+      const c = m.conversation;
+      if (c.guardianPersonId === auth.personId) return (await this.db.studentGuardian.count({ where: { studentId: c.studentId, portalAccess: true, guardian: { personId: auth.personId } } })) > 0;
+      return c.employee.personId === auth.personId && (c.employee.status === 'ACTIVE' || c.employee.status === 'ON_NOTICE');
+    });
+  }
 
   async teachersOf(personId: string, studentId: string): Promise<TeacherOption[]> {
     const e = await linkedChild(this.db, personId, studentId);
@@ -55,19 +71,24 @@ export class Messaging {
     throw errors.notFound();
   }
 
-  private async add(conversationId: string, body: string, fromStaff: boolean, recipientPersonId: string, userId: string) {
-    const m = await this.db.message.create({ data: { conversationId, body, fromStaff, createdBy: userId }, select: { id: true } });
+  private async add(conversationId: string, body: string, fromStaff: boolean, recipientPersonId: string, actor: Actor, fileIds: string[] = []) {
+    // The message and its files are saved together: a file that cannot be used means nothing is sent.
+    const m = await this.db.$transaction(async (tx) => {
+      const created = await tx.message.create({ data: { conversationId, body, fromStaff, createdBy: actor.userId }, select: { id: true } });
+      for (const fileId of fileIds) await this.files.attach(tx, fileId, { type: MESSAGE_FILE, id: created.id, classification: 'CONFIDENTIAL' }, actor);
+      return created;
+    });
     // Deliberately says nothing about the content: notifications travel by email and appear on locked phones.
     await this.notifications.notify({ eventKey: 'message.received', personId: recipientPersonId, dedupeKey: `message:${m.id}`, title: 'You have a new message', body: 'Open Messages to read it.', channels: [] });
     return m;
   }
 
-  async start(input: In<typeof startConversationSchema>, auth: AuthContext) {
+  async start(input: In<typeof startConversationSchema>, auth: AuthContext, actor: Actor) {
     const teachers = await this.teachersOf(auth.personId, input.studentId);
     if (!teachers.some((t) => t.id === input.employeeId)) throw errors.notFound();
     const key = { studentId: input.studentId, employeeId: input.employeeId, guardianPersonId: auth.personId };
     const c = await this.db.conversation.upsert({ where: { studentId_employeeId_guardianPersonId: key }, create: { ...key, createdBy: auth.userId }, update: {}, include: { employee: true } });
-    await this.add(c.id, input.body, false, c.employee.personId, auth.userId);
+    await this.add(c.id, input.body, false, c.employee.personId, actor, input.fileIds);
     return { id: c.id };
   }
 
@@ -85,9 +106,16 @@ export class Messaging {
       where: { id },
       include: { student: { include: { person: true } }, employee: { include: { person: true } }, guardianPerson: true, messageConversation: { where: { hiddenAt: null }, orderBy: { id: 'asc' } } },
     });
+    const attached = await this.db.file.findMany({ where: { ownerType: MESSAGE_FILE, ownerId: { in: c.messageConversation.map((m) => m.id) } }, orderBy: { linkedAt: 'asc' } });
+    const viewerIsStaff = personId !== null && c.employee.personId === personId;
+    // The sender sees what they sent while it is still being checked; the other side sees it only once it is clean.
+    const filesOf = (m: { id: string; fromStaff: boolean }): AttachedFileView[] =>
+      attached
+        .filter((f) => f.ownerId === m.id && (f.scanStatus === 'CLEAN' || (personId !== null && m.fromStaff === viewerIsStaff && f.scanStatus === 'PENDING')))
+        .map((f) => ({ id: f.id, name: f.originalName, scan: f.scanStatus }));
     return {
       id, student: fullName(c.student.person), with: fullName(c.employee.personId === personId ? c.guardianPerson : c.employee.person),
-      messages: c.messageConversation.map((m) => ({ id: m.id, body: m.body, fromStaff: m.fromStaff, at: m.createdAt.toISOString() })),
+      messages: c.messageConversation.map((m) => ({ id: m.id, body: m.body, fromStaff: m.fromStaff, at: m.createdAt.toISOString(), files: filesOf(m) })),
     };
   }
 
@@ -96,10 +124,10 @@ export class Messaging {
     return this.view(id, personId);
   }
 
-  async reply(id: string, body: string, auth: AuthContext) {
+  async reply(id: string, body: string, fileIds: string[] | undefined, auth: AuthContext, actor: Actor) {
     const { c, fromStaff } = await this.mine(id, auth.personId);
     if (fromStaff && !(await this.teaches(auth.personId, c.studentId))) throw errors.rule('NO_LONGER_TEACHES', 'You no longer teach this child, so this conversation is closed to new messages from you.');
-    return this.add(id, body, fromStaff, fromStaff ? c.guardianPersonId : c.employee.personId, auth.userId);
+    return this.add(id, body, fromStaff, fromStaff ? c.guardianPersonId : c.employee.personId, actor, fileIds);
   }
 
   async review(id: string, reason: string, actor: Actor) {
@@ -131,8 +159,8 @@ export class MessagingController {
 
   @Authenticated()
   @Post('me/conversations')
-  start(@Body(new Valid(startConversationSchema)) b: In<typeof startConversationSchema>, @Auth() ctx: AuthContext) {
-    return this.messaging.start(b, ctx);
+  start(@Body(new Valid(startConversationSchema)) b: In<typeof startConversationSchema>, @Auth() ctx: AuthContext, @CurrentActor() actor: Actor) {
+    return this.messaging.start(b, ctx, actor);
   }
 
   @Authenticated()
@@ -149,8 +177,8 @@ export class MessagingController {
 
   @Authenticated()
   @Post('me/conversations/:id/messages')
-  reply(@Param('id', ParseUUIDPipe) id: string, @Body(new Valid(messageSchema)) b: In<typeof messageSchema>, @Auth() ctx: AuthContext) {
-    return this.messaging.reply(id, b.body, ctx);
+  reply(@Param('id', ParseUUIDPipe) id: string, @Body(new Valid(messageSchema)) b: In<typeof messageSchema>, @Auth() ctx: AuthContext, @CurrentActor() actor: Actor) {
+    return this.messaging.reply(id, b.body, b.fileIds, ctx, actor);
   }
 
   @RequirePermission('conversations.review')

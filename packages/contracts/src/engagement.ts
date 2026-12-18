@@ -1,11 +1,13 @@
 import { z } from 'zod';
+import type { AttachedFileView } from './files.js';
 
 const name = z.string().trim().min(1).max(200);
 const text = z.string().trim().min(1).max(5000);
 const instant = z.iso.datetime({ offset: true });
 
-export const startConversationSchema = z.object({ studentId: z.uuid(), employeeId: z.uuid(), body: text });
-export const messageSchema = z.object({ body: text });
+const fileIds = z.array(z.uuid()).max(3).refine((v) => new Set(v).size === v.length, 'A file is listed twice.').optional();
+export const startConversationSchema = z.object({ studentId: z.uuid(), employeeId: z.uuid(), body: text, fileIds });
+export const messageSchema = z.object({ body: text, fileIds });
 export const moderationReasonSchema = z.object({ reason: z.string().trim().min(3).max(500) });
 export interface TeacherOption {
   id: string;
@@ -18,7 +20,7 @@ export interface ConversationListItem {
   with: string;
 }
 export interface ConversationView extends ConversationListItem {
-  messages: { id: string; body: string; fromStaff: boolean; at: string }[];
+  messages: { id: string; body: string; fromStaff: boolean; at: string; files: AttachedFileView[] }[];
 }
 
 export const courseSchema = z.object({ classId: z.uuid(), subjectId: z.uuid(), title: name });

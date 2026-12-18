@@ -992,6 +992,8 @@ test('a parent signs in with a text message code and asks for leave, and the off
 
     await nav(page, 'Students');
     await page.getByRole('link', { name: 'Divya' }).click();
+    // The link navigates client-side: reloading before the URL changes would reload the list instead.
+    await expect(page).toHaveURL(/\/app\/students\/[\w-]+$/);
     await page.reload();
     await expect(page.getByText('Cousin\'s wedding')).toBeVisible();
   } finally {
@@ -1837,6 +1839,19 @@ test('a parent writes to their child\'s teacher and gets an answer', async ({ br
     await p.getByRole('button', { name: 'Open' }).click();
     await expect(p.getByText('ask her to halve a recipe', { exact: false })).toBeVisible();
     await axe(p);
+
+    // A file goes with the next reply, and reaches the parent once it has been checked.
+    await t.getByLabel('Your message').fill('Here is a practice sheet.');
+    await t.getByLabel('Attach a file (PDF or picture)').setInputFiles({ name: 'practice.pdf', mimeType: 'application/pdf', buffer: pdf('practice') });
+    await t.getByRole('button', { name: 'Send' }).click();
+    await expect(t.getByRole('button', { name: 'Download practice.pdf' })).toBeVisible({ timeout: 45_000 });
+    await expect(async () => {
+      await p.reload();
+      await p.getByRole('button', { name: 'Open' }).click();
+      await expect(p.getByRole('button', { name: 'Download practice.pdf' })).toBeVisible({ timeout: 2000 });
+    }).toPass({ timeout: 60_000 });
+    const [file] = await Promise.all([p.waitForEvent('download'), p.getByRole('button', { name: 'Download practice.pdf' }).click()]);
+    expect(file.suggestedFilename()).toBe('practice.pdf');
   } finally {
     await home.context.close();
     await teacher6.context.close();

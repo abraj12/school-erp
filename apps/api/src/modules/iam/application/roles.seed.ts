@@ -33,7 +33,7 @@ export const SYSTEM_ROLES: SystemRole[] = [
   { key: 'ADMISSION_OFFICER', name: 'Admission Officer', mfa: true, grants: [...staff, 'students.read', 'students.create', 'students.update', 'student_documents.read', 'student_documents.manage', 'certificates.read', 'certificates.prepare', 'fees.read', 'enquiries.read', 'enquiries.create', 'enquiries.manage', 'applications.read', 'applications.manage', 'applications.register', 'id_cards.manage', 'guardians.read', 'guardians.manage', 'enrollments.create', 'enrollments.section_change'] },
   { key: 'TEACHER', name: 'Teacher', grants: staff, assigned: ['lms.manage', 'health.summary.read', 'attendance.read', 'attendance.mark', 'student_leave.read', 'student_leave.manage', 'marks.enter', 'report_cards.read', 'report_cards.remarks', 'homework.read', 'homework.manage', 'materials.manage', 'analytics.academic.read'] },
   { key: 'STUDENT', name: 'Student', grants: ['school.read'] },
-  { key: 'PARENT', name: 'Parent / Guardian', grants: ['school.read'] },
+  { key: 'PARENT', name: 'Parent / Guardian', grants: ['school.read', 'files.upload'] },
   { key: 'HR_MANAGER', name: 'HR Manager', mfa: true, grants: [...staff, 'departments.manage', 'employees.read', 'employees.manage', 'staff_attendance.manage', 'staff_leave.manage', 'duties.manage', 'recruitment.manage', 'staff_reviews.manage', 'staff_documents.manage', 'payroll.read', 'payroll.prepare'] },
   { key: 'LIBRARIAN', name: 'Librarian', grants: [...staff, 'library.manage'] },
   { key: 'TRANSPORT_MANAGER', name: 'Transport Manager', grants: [...staff, 'transport.manage'] },

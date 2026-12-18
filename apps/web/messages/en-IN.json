@@ -2208,7 +2208,10 @@
     "day5": "Friday",
     "day6": "Saturday",
     "photoUploading": "Uploading…",
-    "photoUnreadable": "This photo could not be read. Use a JPEG or PNG. iPhone photos in HEIC format need to be saved as JPEG first."
+    "photoUnreadable": "This photo could not be read. Use a JPEG or PNG. iPhone photos in HEIC format need to be saved as JPEG first.",
+    "attach": "Attach a file (PDF or picture)",
+    "attachFailed": "The file could not be sent. Try again.",
+    "scanning": "Being checked"
   },
   "insights": {
     "title": "Insights and devices",

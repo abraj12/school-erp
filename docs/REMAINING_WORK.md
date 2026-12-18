@@ -46,7 +46,7 @@ Everything still to be coded, from all phases, in the order it is being done. An
 - [x] OTP sign-in screen for parents
 - [x] Leave requests by parents
 - [ ] Parents changing their own email or mobile, with verification
-- [ ] Attachments on messages
+- [x] Attachments on messages (replies in the screen; starting a thread with a file works through the API)
 - [ ] Parent-teacher meeting slots
 - [x] Notification preferences and quiet hours
 - [x] Scheduled announcements and acknowledgements
