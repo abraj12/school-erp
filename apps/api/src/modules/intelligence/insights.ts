@@ -1,5 +1,5 @@
-import { Body, Controller, Get, HttpCode, Inject, Injectable, Param, ParseUUIDPipe, Post } from '@nestjs/common';
-import { aiDecisionSchema, aiDraftRequestSchema, type AiDraftView, type AttendancePatternRow, type FeeForecast } from '@erp/contracts';
+import { Body, Controller, Get, HttpCode, Inject, Injectable, Param, ParseUUIDPipe, Post, Query } from '@nestjs/common';
+import { aiDecisionSchema, aiDraftRequestSchema, classComparisonQuery, classTrendQuery, type AiDraftView, type AttendancePatternRow, type ClassComparisonRow, type ClassTrendPoint, type FeeForecast } from '@erp/contracts';
 import type { z } from 'zod';
 import { CLOCK, type Clock } from '../../common/clock.js';
 import type { Db } from '../../common/db.js';
@@ -7,6 +7,7 @@ import { errors } from '../../common/errors.js';
 import { Auth, CurrentActor, type Actor, type AuthContext } from '../../common/request-context.js';
 import { DB } from '../../common/tokens.js';
 import { Valid } from '../../common/zod.js';
+import type { Prisma } from '../../generated/prisma/client.js';
 import { audit } from '../audit/index.js';
 import { istDate } from '../calendar/working-days.js';
 import { teachingNow } from '../engagement/shared.js';
@@ -59,6 +60,55 @@ export class Insights {
       if (patterns.length) out.push({ studentId: e.studentId, student: fullName(e.student.person), class: e.section.class.name, section: e.section.name, patterns });
     }
     return out.sort((a, b) => a.student.localeCompare(b.student));
+  }
+
+  /** Marks count only once the exam has left marks entry, so a half-entered paper does not make a class look weak. */
+  private static readonly SETTLED = ['MODERATION', 'APPROVED', 'PUBLISHED'] as const;
+
+  private classes(auth: AuthContext): Prisma.SectionWhereInput {
+    return auth.permissions.has('analytics.academic.read') ? {} : { assignments: { some: teachingNow(this.clock, auth.personId) } };
+  }
+
+  /** How each class did in each subject of one exam. A teacher sees the classes they teach. */
+  async classComparison(examId: string, auth: AuthContext): Promise<ClassComparisonRow[]> {
+    const exam = await this.db.exam.findUnique({ where: { id: examId }, select: { status: true } });
+    if (!exam) throw errors.notFound();
+    if (!(Insights.SETTLED as readonly string[]).includes(exam.status)) return [];
+    const marks = await this.db.mark.findMany({
+      where: { examPaper: { examId }, status: 'PRESENT', marks: { not: null }, enrollment: { section: this.classes(auth) } },
+      include: { examPaper: { include: { classSubject: { include: { subject: true } } } }, enrollment: { include: { section: { include: { class: true } } } } },
+    });
+    const groups = new Map<string, { class: string; section: string; subject: string; percents: number[]; passed: number }>();
+    for (const m of marks) {
+      const key = `${m.enrollment.sectionId}:${m.examPaper.classSubjectId}`;
+      const g = groups.get(key) ?? { class: m.enrollment.section.class.name, section: m.enrollment.section.name, subject: m.examPaper.classSubject.subject.name, percents: [], passed: 0 };
+      g.percents.push((Number(m.marks) / m.examPaper.maxMarks) * 100);
+      if (Number(m.marks) >= m.examPaper.passMarks) g.passed++;
+      groups.set(key, g);
+    }
+    return [...groups.values()]
+      .map((g) => ({ class: g.class, section: g.section, subject: g.subject, students: g.percents.length, average: Math.round((g.percents.reduce((a, b) => a + b, 0) / g.percents.length) * 10) / 10, passed: g.passed }))
+      .sort((a, b) => a.class.localeCompare(b.class) || a.section.localeCompare(b.section) || a.subject.localeCompare(b.subject));
+  }
+
+  /** One class's average in each settled exam of its year, in the order they were set. */
+  async classTrend(sectionId: string, auth: AuthContext): Promise<ClassTrendPoint[]> {
+    const section = await this.db.section.findFirst({ where: { id: sectionId, ...this.classes(auth) }, select: { academicYearId: true } });
+    if (!section) throw errors.notFound();
+    const marks = await this.db.mark.findMany({
+      where: { status: 'PRESENT', marks: { not: null }, enrollment: { sectionId }, examPaper: { exam: { academicYearId: section.academicYearId, status: { in: [...Insights.SETTLED] } } } },
+      include: { examPaper: { include: { exam: true } } },
+    });
+    const by = new Map<string, { exam: string; at: number; percents: number[] }>();
+    for (const m of marks) {
+      const e = m.examPaper.exam;
+      const g = by.get(e.id) ?? { exam: e.name, at: e.createdAt.getTime(), percents: [] };
+      g.percents.push((Number(m.marks) / m.examPaper.maxMarks) * 100);
+      by.set(e.id, g);
+    }
+    return [...by.entries()]
+      .sort((a, b) => a[1].at - b[1].at)
+      .map(([examId, g]) => ({ examId, exam: g.exam, average: Math.round((g.percents.reduce((x, y) => x + y, 0) / g.percents.length) * 10) / 10 }));
   }
 
   async feeForecast(): Promise<FeeForecast> {
@@ -121,6 +171,18 @@ export class InsightsController {
   @Get('insights/attendance-patterns')
   async patterns(@Auth() ctx: AuthContext) {
     return list(await this.insights.attendancePatterns(ctx));
+  }
+
+  @RequirePermission('analytics.academic.read', { scopes: ['ALL', 'ASSIGNED'] })
+  @Get('insights/class-comparison')
+  async comparison(@Query(new Valid(classComparisonQuery)) q: In<typeof classComparisonQuery>, @Auth() ctx: AuthContext) {
+    return list(await this.insights.classComparison(q.examId, ctx));
+  }
+
+  @RequirePermission('analytics.academic.read', { scopes: ['ALL', 'ASSIGNED'] })
+  @Get('insights/class-trend')
+  async trend(@Query(new Valid(classTrendQuery)) q: In<typeof classTrendQuery>, @Auth() ctx: AuthContext) {
+    return list(await this.insights.classTrend(q.sectionId, ctx));
   }
 
   @RequirePermission('invoices.read')

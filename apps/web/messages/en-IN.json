@@ -2894,5 +2894,19 @@
     "excelNamed": "Download the {title} report as Excel",
     "pdfNamed": "Download the {title} report as PDF",
     "rows": "{count} rows"
+  },
+  "examstats": {
+    "compare": "How classes compare in an exam",
+    "exam": "Exam",
+    "class": "Class",
+    "subject": "Subject",
+    "students": "Sat the paper",
+    "average": "Average",
+    "passed": "Passed",
+    "noExams": "No exam has reached moderation yet.",
+    "noMarks": "No marks to show for this exam.",
+    "trend": "How a class has done over the exams",
+    "classLabel": "Class",
+    "noTrend": "No exam results to show for this class yet."
   }
 }

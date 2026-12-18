@@ -42,3 +42,21 @@ export interface AiDraftView {
   text: string;
   status: 'PENDING' | 'APPROVED' | 'REJECTED';
 }
+
+export const classComparisonQuery = z.object({ examId: z.uuid() });
+export const classTrendQuery = z.object({ sectionId: z.uuid() });
+export interface ClassComparisonRow {
+  class: string;
+  section: string;
+  subject: string;
+  /** Children whose marks are counted: those who sat the paper. */
+  students: number;
+  /** Average as a percentage of the paper's total, to one decimal place. */
+  average: number;
+  passed: number;
+}
+export interface ClassTrendPoint {
+  examId: string;
+  exam: string;
+  average: number;
+}

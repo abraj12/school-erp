@@ -4,6 +4,7 @@ import { useQuery } from '@tanstack/react-query';
 import { useTranslations } from 'next-intl';
 import { useState } from 'react';
 import { AiDrafts } from '@/components/ai-drafts';
+import { ExamAnalytics } from '@/components/exam-analytics';
 import { TablePanel } from '@/components/table';
 import { Button, Dialog, Field, FormError, LoadError, Loading, PageTitle, Panel, Select } from '@/components/ui';
 import { api } from '@/lib/api';
@@ -108,6 +109,7 @@ export default function InsightsPage() {
             <p className="mt-2 text-sm">{t('outstanding', { amount: rupees(forecast.data.outstanding) })}</p>
           </Panel>
         )}
+        {(can('analytics.academic.read') && can('exams.read')) && <ExamAnalytics />}
         {can('ai.use') && <AiDrafts />}
         {can('attendance_devices.manage') && <Devices />}
       </div>
