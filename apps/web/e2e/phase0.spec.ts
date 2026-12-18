@@ -1376,12 +1376,8 @@ test('a book is lent to a student, and the parent can see it is out', async ({ b
   await dialog(page).getByRole('button', { name: 'Lend' }).click();
   await expect(row(page, /LIB-001.*Malgudi Days.*Divya/)).toBeVisible();
   await axe(page);
-  // With the only copy out, others can queue for it; and what a lost copy would cost can be set.
+  // With the only copy out, others can queue for it. Finance, not the library, sets what a lost copy costs.
   await expect(row(page, /Malgudi Days.*0 of 1/).getByRole('button', { name: 'Reserve a book' })).toBeVisible();
-  await row(page, /Malgudi Days/).getByRole('button', { name: 'Set the replacement cost' }).click();
-  await dialog(page).getByLabel('Cost to replace (rupees)').fill('250');
-  await save(page);
-  await expect(row(page, /Malgudi Days.*Narayan/)).toContainText('250.00');
 
   family = await signedIn(browser, 'ramesh@example.test');
   await expect(family.tab.getByRole('heading', { name: 'Library books' })).toBeVisible();

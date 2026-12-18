@@ -13,6 +13,7 @@ type Forms = ReturnType<typeof useForms>;
 
 function Desk({ f }: { f: Forms }) {
   const t = useTranslations('ops');
+  const can = useCan();
   const loans = useQuery({ queryKey: ['library-loans'], queryFn: list<LoanView>('/library/loans') });
   const titles = useQuery({ queryKey: ['library-titles'], queryFn: list<BookTitleView>('/library/titles') });
   const rules = useQuery({ queryKey: ['library-policies'], queryFn: list<LibraryPolicyView>('/library/policies') });
@@ -57,7 +58,7 @@ function Desk({ f }: { f: Forms }) {
         rows={titles.data.items.map((b) => ({ key: b.id, cells: [b.title, b.authors, t('availableOf', { available: b.available, copies: b.copies }), b.replacementCost === null ? t('noCost') : rupees(b.replacementCost),
           <span key="c" className="flex flex-wrap gap-2">
             <Button variant="secondary" onClick={() => f.show({ title: t('addCopyOf', { title: b.title }), path: `/library/titles/${b.id}/copies`, fields: [{ name: 'no', label: t('accessionNumber') }], body: (v) => ({ accessionNo: v.no }) })}>{t('addCopy')}</Button>
-            <Button variant="secondary" onClick={() => f.show({ title: t('replacementOf', { title: b.title }), path: `/library/titles/${b.id}`, method: 'PATCH', fields: [{ name: 'cost', label: t('replacementCost'), type: 'number', value: b.replacementCost === null ? '' : String(b.replacementCost / 100) }], body: (v) => ({ replacementCost: !v.cost ? null : paiseOf(v.cost) }) })}>{t('setCost')}</Button>
+            {can('fees.manage') && <Button variant="secondary" onClick={() => f.show({ title: t('replacementOf', { title: b.title }), path: `/library/titles/${b.id}`, method: 'PATCH', fields: [{ name: 'cost', label: t('replacementCost'), type: 'number', value: b.replacementCost === null ? '' : String(b.replacementCost / 100) }], body: (v) => ({ replacementCost: !v.cost ? null : paiseOf(v.cost) }) })}>{t('setCost')}</Button>}
             {b.available === 0 && <Button variant="secondary" onClick={() => f.show({ title: t('reserveFor', { title: b.title }), path: '/library/reservations', fields: [{ name: 'student', label: t('admissionNumber'), optional: true }, { name: 'staff', label: t('staffCode'), optional: true }], body: (v) => ({ titleId: b.id, ...(v.student ? { admissionNo: v.student } : {}), ...(v.staff ? { employeeCode: v.staff } : {}) }) })}>{t('reserveBook')}</Button>}
           </span>,
         ] }))}

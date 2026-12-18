@@ -107,7 +107,7 @@ describe('reserving a book', () => {
 
 describe('a book that is lost', () => {
   test('the student is charged the replacement cost on top of any late fine', async () => {
-    ok(await lib.patch(`/library/titles/${titleId}`).send({ replacementCost: 25_000 }));
+    ok(await accountant.patch(`/library/titles/${titleId}`).send({ replacementCost: 25_000 }));
     ok(await issue('B001'));
     await overdueBy(5);
     const res = await giveBack('B001', 'LOST');
@@ -123,13 +123,14 @@ describe('a book that is lost', () => {
   });
 
   test('a member of staff is not charged', async () => {
-    ok(await lib.patch(`/library/titles/${titleId}`).send({ replacementCost: 25_000 }));
+    ok(await accountant.patch(`/library/titles/${titleId}`).send({ replacementCost: 25_000 }));
     const code = (await t.db.employee.findUniqueOrThrow({ where: { id: s.meeraId } })).employeeCode;
     ok(await lib.post('/library/loans').send({ accessionNo: 'B001', employeeCode: code }));
     expect((await giveBack('B001', 'LOST')).body.lostCharge).toBe(0);
   });
 
-  test('only the library can set the replacement cost', async () => {
+  test('finance sets the replacement cost: neither the librarian nor a teacher can', async () => {
+    expect((await lib.patch(`/library/titles/${titleId}`).send({ replacementCost: 100 })).status).toBe(403);
     expect((await s.meera.patch(`/library/titles/${titleId}`).send({ replacementCost: 100 })).status).toBe(403);
     expect((await lib.get('/library/titles')).body.items[0]).toMatchObject({ replacementCost: null });
   });

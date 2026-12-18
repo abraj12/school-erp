@@ -71,7 +71,7 @@ export class Library {
 
   async setReplacementCost(id: string, cost: number | null, actor: Actor) {
     return this.db.$transaction(async (tx) => {
-      const r = await tx.bookTitle.updateMany({ where: { id }, data: { replacementCost: cost, updatedBy: actor.userId } });
+      const r = await tx.bookTitle.updateMany({ where: { id, archivedAt: null }, data: { replacementCost: cost, updatedBy: actor.userId } });
       if (r.count === 0) throw errors.notFound();
       await audit(tx, actor, { action: 'book_title.replacement_cost_set', entityType: 'book_title', entityId: id, after: { replacementCost: cost } });
       return { id };
@@ -349,7 +349,8 @@ export class LibraryController {
     return list(await this.library.open());
   }
 
-  @RequirePermission('library.manage')
+  // Like the fine rates, what a lost book costs is a money amount, so finance sets it.
+  @RequirePermission('fees.manage')
   @Patch('library/titles/:id')
   setCost(@Param('id', ParseUUIDPipe) id: string, @Body(new Valid(titleCostSchema)) b: In<typeof titleCostSchema>, @CurrentActor() actor: Actor) {
     return this.library.setReplacementCost(id, b.replacementCost, actor);
