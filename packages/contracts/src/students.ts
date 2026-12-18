@@ -16,6 +16,7 @@ const identity = {
 };
 export const createStudentSchema = z.object({ ...identity, admittedOn: date });
 export const updateStudentSchema = z.object({ ...identity, lastName: name.nullable(), dateOfBirth: date.nullable() }).partial();
+export const studentAccountSchema = z.object({ email: z.email().max(200) });
 export const studentQuerySchema = z.object({
   limit: z.coerce.number().int().min(1).max(100).default(25),
   cursor: z.uuid().optional(),

@@ -1,4 +1,4 @@
-import { startApp, type Ctx, type Client } from '../support/app.js';
+import { startApp, signIn, PASSWORD, ORIGIN, type Ctx, type Client } from '../support/app.js';
 import { buildSchool, day, ok, type School } from '../support/school.js';
 
 let t: Ctx;
@@ -61,5 +61,64 @@ describe('leave requests from parents', () => {
   test('another family cannot withdraw it', async () => {
     const { id } = ok(await ask(parent, s.kiran));
     expect((await other.post(`/me/leave-requests/${id}/cancel`)).status).toBe(404);
+  });
+});
+
+describe('students signing in', () => {
+  const give = (c: Client, studentId: string, email = 'kiran.student@school.test') => c.post(`/students/${studentId}/account`).send({ email });
+  const accept = async (email: string): Promise<Client> => {
+    const mail = t.mail.sent.filter((m) => m.to === email).at(-1)!;
+    const token = /#token=([\w-]+)/.exec(mail.text)![1]!;
+    await t.http().post('/api/v1/auth/invite/accept').set('Origin', ORIGIN).send({ token, newPassword: PASSWORD });
+    return signIn(t, email);
+  };
+
+  test('the office gives a student a sign-in, and the student accepts the invitation', async () => {
+    t.mail.sent.length = 0;
+    expect(ok(await give(s.admin, s.kiran))).toEqual({ invited: true });
+    const kiran = await accept('kiran.student@school.test');
+    const me = ok(await kiran.get('/me/children')).items as { id: string; firstName: string }[];
+    expect(me).toEqual([expect.objectContaining({ id: s.kiran, firstName: 'Kiran' })]);
+  });
+
+  test('a teacher cannot give a student a sign-in', async () => {
+    expect((await give(s.meera, s.kiran)).status).toBe(403);
+  });
+
+  test('an email that already signs in elsewhere is refused', async () => {
+    const res = await give(s.admin, s.kiran, 'admin@school.test');
+    expect(res.status).toBe(409);
+  });
+
+  describe('once signed in', () => {
+    let kiran: Client;
+    beforeEach(async () => {
+      t.mail.sent.length = 0;
+      ok(await give(s.admin, s.kiran));
+      kiran = await accept('kiran.student@school.test');
+    });
+
+    test('a student sees their own attendance, timetable and homework', async () => {
+      expect((await kiran.get(`/me/home`).query({ student: s.kiran })).status).toBe(200);
+      expect((await kiran.get(`/me/children/${s.kiran}/timetable`)).status).toBe(200);
+      expect((await kiran.get('/me/homework').query({ student: s.kiran })).status).toBe(200);
+      expect((await kiran.get('/me/study-materials').query({ student: s.kiran })).status).toBe(200);
+    });
+
+    test('a student cannot see another student\'s records', async () => {
+      expect((await kiran.get('/me/home').query({ student: s.divya })).status).toBe(404);
+      expect((await kiran.get('/me/homework').query({ student: s.divya })).status).toBe(404);
+      expect((await kiran.get(`/me/children/${s.divya}/timetable`)).status).toBe(404);
+    });
+
+    test('fees, hostel, bus and leave remain with the parents', async () => {
+      expect((await kiran.get('/me/fees').query({ student: s.kiran })).status).toBe(404);
+      expect((await kiran.get(`/me/children/${s.kiran}/hostel`)).status).toBe(404);
+      expect((await kiran.post(`/me/children/${s.kiran}/leave-requests`).send({ from: day(1), to: day(1), reason: 'Unwell' })).status).toBe(404);
+    });
+
+    test('a student gets no staff screens', async () => {
+      expect((await kiran.get('/students')).status).toBe(403);
+    });
   });
 });

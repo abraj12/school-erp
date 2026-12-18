@@ -907,6 +907,27 @@ test('the teacher sets homework, a parent hands it in, and the marks come back',
   await expect(p.getByText('Teacher: Neat work')).toBeVisible();
 });
 
+test('a student is given a sign-in and sees their own school work but not the fees', async ({ browser }) => {
+  await nav(page, 'Students');
+  await page.getByRole('link', { name: 'Divya' }).click();
+  await page.getByRole('button', { name: 'Give Divya a sign-in' }).click();
+  await dialog(page).getByLabel("Student's email address").fill('divya.student@example.test');
+  await dialog(page).getByRole('button', { name: 'Send invitation' }).click();
+  await expect(dialog(page)).toHaveCount(0);
+
+  const { context, tab } = await invitedPerson(browser);
+  try {
+    await signInAs(tab, 'divya.student@example.test');
+    await expect(tab).toHaveURL(/\/portal$/);
+    await expect(tab.getByText('Mathematics: Fractions worksheet')).toBeVisible();
+    await expect(tab.getByRole('heading', { name: 'Fees' })).toHaveCount(0);
+    await expect(tab.getByRole('button', { name: 'Ask for leave' })).toHaveCount(0);
+    await axe(tab);
+  } finally {
+    await context.close();
+  }
+});
+
 test('a parent signs in with a text message code and asks for leave, and the office sees the request', async ({ browser }) => {
   const context = await browser.newContext();
   const p = await context.newPage();
@@ -932,6 +953,7 @@ test('a parent signs in with a text message code and asks for leave, and the off
 
     await nav(page, 'Students');
     await page.getByRole('link', { name: 'Divya' }).click();
+    await page.reload();
     await expect(page.getByText('Cousin\'s wedding')).toBeVisible();
   } finally {
     await context.close();

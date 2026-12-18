@@ -2471,5 +2471,12 @@
     "REJECTED": "Not approved",
     "CANCELLED": "Withdrawn",
     "withdraw": "Withdraw"
+  },
+  "studentAccount": {
+    "title": "Student sign-in",
+    "help": "Lets the student sign in to see their own attendance, timetable, homework and report cards.",
+    "give": "Give {name} a sign-in",
+    "email": "Student's email address",
+    "send": "Send invitation"
   }
 }

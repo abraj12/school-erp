@@ -47,6 +47,8 @@ export default function PortalPage() {
   const children = useQuery({ queryKey: ['children'], enabled: me.isSuccess, queryFn: () => api<Page<ChildView>>('/me/children') });
   const notices = useQuery({ queryKey: ['notifications'], enabled: me.isSuccess, queryFn: () => api<NotificationList>('/me/notifications') });
   const [chosen, setChosen] = useState('');
+  // A student's own sign-in shows their school work; money, health, transport and leave stay with parents.
+  const studentOnly = (me.data?.roles ?? []).length > 0 && (me.data?.roles ?? []).every((r) => r === 'STUDENT');
   const signOut = useMutation({
     mutationFn: () => api('/auth/logout', { method: 'POST' }),
     onSuccess: () => {
@@ -78,15 +80,19 @@ export default function PortalPage() {
               </Select>
             )}
             <Child key={child.id} child={child} />
-            <LeaveRequests key={`leave-${child.id}`} studentId={child.id} />
-            <Fees key={`fees-${child.id}`} studentId={child.id} />
-            <Learning key={`learning-${child.id}`} studentId={child.id} />
-            <LibraryBooks key={`library-${child.id}`} studentId={child.id} />
-            <Residential key={`residential-${child.id}`} studentId={child.id} />
-            <ChildEngagement key={`engagement-${child.id}`} studentId={child.id} />
-            <SharedAlbums />
-            <UpcomingCalendar />
-            <ParentComplaints />
+            {!studentOnly && <LeaveRequests key={`leave-${child.id}`} studentId={child.id} />}
+            {!studentOnly && <Fees key={`fees-${child.id}`} studentId={child.id} />}
+            <Learning key={`learning-${child.id}`} studentId={child.id} student={studentOnly} />
+            {!studentOnly && (
+              <>
+                <LibraryBooks key={`library-${child.id}`} studentId={child.id} />
+                <Residential key={`residential-${child.id}`} studentId={child.id} />
+                <ChildEngagement key={`engagement-${child.id}`} studentId={child.id} />
+                <SharedAlbums />
+                <UpcomingCalendar />
+                <ParentComplaints />
+              </>
+            )}
           </>
         )}
         {notices.data && (

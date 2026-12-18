@@ -1,4 +1,5 @@
 'use client';
+import { StudentSignIn } from '@/components/student-account';
 import type { AcademicYearView, AttendanceHistoryView, LeaveRequestView, Page, SectionView, StudentView } from '@erp/contracts';
 import { genders, guardianRelations, studentDocumentKinds, studentStatuses } from '@erp/contracts';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
@@ -286,6 +287,8 @@ export default function StudentPage() {
             canManage={can('student_documents.manage')}
           />
         )}
+
+        {can('students.update') && s.status === 'ACTIVE' && <StudentSignIn studentId={id} name={s.firstName} />}
 
         {current && <AttendancePanel studentId={id} academicYearId={current.academicYearId} year={current.year} />}
 

@@ -61,13 +61,13 @@ function Homework({ studentId }: { studentId: string }) {
   );
 }
 
-function ReportCards({ studentId }: { studentId: string }) {
+function ReportCards({ studentId, student }: { studentId: string; student: boolean }) {
   const t = useTranslations('portalLearning');
   const cards = useQuery({ queryKey: ['child-report-cards', studentId], queryFn: list<ChildReportCard>(`/me/report-cards?student=${studentId}`) });
-  const certificates = useQuery({ queryKey: ['child-certificates', studentId], queryFn: list<ChildCertificate>(`/me/certificates?student=${studentId}`) });
-  const error = cards.error ?? certificates.error;
+  const certificates = useQuery({ queryKey: ['child-certificates', studentId], enabled: !student, queryFn: list<ChildCertificate>(`/me/certificates?student=${studentId}`) });
+  const error = cards.error ?? (student ? null : certificates.error);
   if (error) return <LoadError error={error} retry={() => { void cards.refetch(); void certificates.refetch(); }} />;
-  if (!cards.data || !certificates.data) return <Loading />;
+  if (!cards.data || (!student && !certificates.data)) return <Loading />;
   return (
     <Panel>
       <h2 className="mb-3 text-lg font-semibold">{t('reportCards')}</h2>
@@ -98,7 +98,7 @@ function ReportCards({ studentId }: { studentId: string }) {
           ))}
         </ul>
       )}
-      {certificates.data.items.length > 0 && (
+      {certificates.data && certificates.data.items.length > 0 && (
         <>
           <h3 className="mb-2 mt-5 text-sm font-semibold">{t('certificates')}</h3>
           <ul>
@@ -157,11 +157,11 @@ function Materials({ studentId }: { studentId: string }) {
   );
 }
 
-export function Learning({ studentId }: { studentId: string }) {
+export function Learning({ studentId, student = false }: { studentId: string; student?: boolean }) {
   return (
     <>
       <Homework studentId={studentId} />
-      <ReportCards studentId={studentId} />
+      <ReportCards studentId={studentId} student={student} />
       <Week studentId={studentId} />
       <Materials studentId={studentId} />
     </>

@@ -42,7 +42,7 @@ Everything still to be coded, from all phases, in the order it is being done. An
 - [x] Monthly attendance register and low-attendance report
 
 ## Batch 5: parents, students and communication
-- [ ] Student sign-in
+- [x] Student sign-in (own attendance, timetable, homework, study material and report cards only)
 - [x] OTP sign-in screen for parents
 - [x] Leave requests by parents
 - [ ] Parents changing their own email or mobile, with verification

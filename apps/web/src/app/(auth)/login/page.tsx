@@ -41,7 +41,7 @@ export default function LoginPage() {
       if (result.status === 'MFA_REQUIRED') return setChallenge(result.challengeToken);
       qc.clear();
       const me = await api<Me>('/me');
-      const parentOnly = me.roles.length > 0 && me.roles.every((r) => r === 'PARENT');
+      const parentOnly = me.roles.length > 0 && me.roles.every((r) => r === 'PARENT' || r === 'STUDENT');
       router.replace(me.mfaSetupRequired ? '/setup-mfa' : parentOnly ? '/portal' : '/app');
     },
   });

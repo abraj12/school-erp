@@ -12,6 +12,7 @@ import { DB } from '../../common/tokens.js';
 import { Valid } from '../../common/zod.js';
 import { Prisma } from '../../generated/prisma/client.js';
 import { AttendanceService } from '../attendance/attendance.service.js';
+import { guardianOrSelf } from '../../common/student-access.js';
 import { audit } from '../audit/index.js';
 import { FilesService } from '../files/application/files.service.js';
 import { today } from '../iam/application/access.service.js';
@@ -44,7 +45,7 @@ export class HomeworkService {
       if (auth.permissions.has('homework.read')) return true;
       if (await this.db.teachingAssignment.count({ where: { ...this.teaching(auth.personId, h.subjectId), sectionId: h.sectionId } })) return true;
       if (h.status !== 'PUBLISHED' && h.status !== 'CLOSED') return false;
-      return (await this.db.enrollment.count({ where: { sectionId: h.sectionId, status: 'ACTIVE', student: { guardians: { some: { portalAccess: true, guardian: { personId: auth.personId } } } } } })) > 0;
+      return (await this.db.enrollment.count({ where: { sectionId: h.sectionId, status: 'ACTIVE', student: { OR: [{ personId: auth.personId }, { guardians: { some: { portalAccess: true, guardian: { personId: auth.personId } } } }] } } })) > 0;
     });
     this.files.registerOwner(MATERIAL_FILE, async (id, auth) => {
       const m = await this.db.studyMaterial.findUnique({ where: { id } });
@@ -52,7 +53,7 @@ export class HomeworkService {
       if (auth.permissions.has('materials.manage') || m.createdBy === auth.userId) return true;
       if (!m.published) return false;
       return (await this.db.enrollment.count({
-        where: { status: 'ACTIVE', section: { classId: m.classId, ...(m.sectionId ? { id: m.sectionId } : {}) }, student: { guardians: { some: { portalAccess: true, guardian: { personId: auth.personId } } } } },
+        where: { status: 'ACTIVE', section: { classId: m.classId, ...(m.sectionId ? { id: m.sectionId } : {}) }, student: { OR: [{ personId: auth.personId }, { guardians: { some: { portalAccess: true, guardian: { personId: auth.personId } } } }] } },
       })) > 0;
     });
   }
@@ -211,7 +212,7 @@ export class HomeworkService {
   // ---- parents
 
   private async linked(personId: string, studentId: string) {
-    if (!(await this.db.studentGuardian.count({ where: { studentId, portalAccess: true, guardian: { personId } } }))) throw errors.notFound();
+    if (!(await guardianOrSelf(this.db, personId, studentId))) throw errors.notFound();
   }
 
   async forChild(personId: string, studentId: string): Promise<ChildHomework[]> {

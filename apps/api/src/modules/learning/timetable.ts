@@ -12,6 +12,7 @@ import { Auth, CurrentActor, type Actor, type AuthContext } from '../../common/r
 import { DB } from '../../common/tokens.js';
 import { Valid } from '../../common/zod.js';
 import { Prisma } from '../../generated/prisma/client.js';
+import { guardianOrSelf } from '../../common/student-access.js';
 import { audit } from '../audit/index.js';
 import { day, istDate } from '../calendar/working-days.js';
 import { Approvals } from '../finance/approvals.js';
@@ -221,7 +222,7 @@ export class Timetables implements OnModuleInit {
   }
 
   async forChild(personId: string, studentId: string): Promise<LessonView[]> {
-    if (!(await this.db.studentGuardian.count({ where: { studentId, portalAccess: true, guardian: { personId } } }))) throw errors.notFound();
+    if (!(await guardianOrSelf(this.db, personId, studentId))) throw errors.notFound();
     const rows = await this.db.timetableSlot.findMany({
       where: { timetable: { ...inForce(new Date(this.today())), section: { enrollments: { some: { studentId, status: 'ACTIVE' } } } } },
       include: lessonInclude,

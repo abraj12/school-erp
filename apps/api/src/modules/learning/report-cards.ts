@@ -15,6 +15,7 @@ import { Auth, CurrentActor, Req, type Actor, type AppRequest, type AuthContext 
 import { CONFIG, DB } from '../../common/tokens.js';
 import { Valid } from '../../common/zod.js';
 import { AttendanceService } from '../attendance/attendance.service.js';
+import { guardianOrSelf } from '../../common/student-access.js';
 import { audit } from '../audit/index.js';
 import { istDate } from '../calendar/working-days.js';
 import { Approvals } from '../finance/approvals.js';
@@ -235,7 +236,7 @@ export class ReportCards implements OnModuleInit {
   }
 
   private async linked(personId: string, studentId: string) {
-    if (!(await this.db.studentGuardian.count({ where: { studentId, portalAccess: true, guardian: { personId } } }))) throw errors.notFound();
+    if (!(await guardianOrSelf(this.db, personId, studentId))) throw errors.notFound();
   }
 
   async forChild(personId: string, studentId: string): Promise<ChildReportCard[]> {
@@ -305,7 +306,7 @@ export class ReportCards implements OnModuleInit {
 
   async childPdf(id: string, personId: string) {
     const found = await this.db.reportCard.findFirst({
-      where: { id, status: 'PUBLISHED', enrollment: { student: { guardians: { some: { portalAccess: true, guardian: { personId } } } } } },
+      where: { id, status: 'PUBLISHED', enrollment: { student: { OR: [{ personId }, { guardians: { some: { portalAccess: true, guardian: { personId } } } }] } } },
       select: { id: true },
     });
     if (!found) throw errors.notFound();

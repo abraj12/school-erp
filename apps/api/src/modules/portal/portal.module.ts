@@ -1,5 +1,5 @@
 import { Body, Controller, Get, HttpCode, Inject, Injectable, Logger, Module, Param, ParseUUIDPipe, Post, Query } from '@nestjs/common';
-import { createLeaveRequestSchema, homeQuerySchema, type ChildView, type LeaveRequestView, type PortalHome } from '@erp/contracts';
+import { createLeaveRequestSchema, homeQuerySchema, studentAccountSchema, type ChildView, type LeaveRequestView, type PortalHome } from '@erp/contracts';
 import type { z } from 'zod';
 import { CLOCK, type Clock } from '../../common/clock.js';
 import type { Config } from '../../common/config.js';
@@ -11,6 +11,7 @@ import { CONFIG, DB } from '../../common/tokens.js';
 import { Valid } from '../../common/zod.js';
 import { AttendanceModule } from '../attendance/attendance.module.js';
 import { AttendanceService } from '../attendance/attendance.service.js';
+import { guardianOrSelf } from '../../common/student-access.js';
 import { audit } from '../audit/index.js';
 import { day, istDate } from '../calendar/working-days.js';
 import { today } from '../iam/application/access.service.js';
@@ -75,6 +76,38 @@ export class PortalService {
     return { invited: true };
   }
 
+  /** Gives a student their own sign-in, with access to their own school work only. */
+  async giveStudentAccount(studentId: string, email: string, actor: Actor): Promise<{ invited: boolean }> {
+    const login = email.trim().toLowerCase();
+    const token = randomToken();
+    await this.db.$transaction(async (tx) => {
+      const student = await tx.student.findUnique({ where: { id: studentId }, include: { person: { include: { user: true } } } });
+      if (!student || student.status !== 'ACTIVE') throw errors.notFound();
+      if (student.person.user) throw errors.conflict('ALREADY_HAS_ACCOUNT', 'This student already has a sign-in.');
+      if ((await tx.user.count({ where: { loginIdentifier: login } })) || (await tx.person.count({ where: { email: login, id: { not: student.personId } } }))) {
+        throw errors.conflict('USER_EXISTS', 'Another account already uses this email address.');
+      }
+      await tx.person.update({ where: { id: student.personId }, data: { email: login, updatedBy: actor.userId } });
+      const user = await tx.user.create({ data: { personId: student.personId, loginIdentifier: login } });
+      await tx.authToken.create({
+        data: { userId: user.id, purpose: 'INVITE', tokenHash: sha256(token), expiresAt: new Date(this.clock.now().getTime() + 7 * 86_400_000) },
+      });
+      const role = await tx.role.findUniqueOrThrow({ where: { key: 'STUDENT' } });
+      await tx.userRole.create({ data: { userId: user.id, roleId: role.id, validFrom: today(this.clock) } });
+      await audit(tx, actor, { action: 'student.account_created', entityType: 'student', entityId: studentId });
+    });
+    try {
+      await this.messenger.send({
+        channel: 'EMAIL', to: login, subject: 'Your school account',
+        text: `The school has set up your account. Choose a password within 7 days:\n${this.config.APP_ORIGIN}/accept-invite#token=${token}`,
+      });
+    } catch (e) {
+      new Logger('PortalService').error(`Student invitation email was not sent: ${e instanceof Error ? e.message : String(e)}`);
+      throw errors.unavailable('EMAIL_NOT_SENT', 'The account was created, but the email could not be sent. Try again later.');
+    }
+    return { invited: true };
+  }
+
   async children(personId: string): Promise<ChildView[]> {
     const links = await this.db.studentGuardian.findMany({
       where: { portalAccess: true, guardian: { personId }, student: { status: { in: ['ACTIVE', 'SUSPENDED'] } } },
@@ -88,8 +121,12 @@ export class PortalService {
         },
       },
     });
+    const own = await this.db.student.findFirst({
+      where: { personId, status: { in: ['ACTIVE', 'SUSPENDED'] }, id: { notIn: links.map((l) => l.studentId) } },
+      include: { person: true, enrollments: { where: { status: 'ACTIVE' }, orderBy: { joinedOn: 'desc' }, include: { section: { include: { class: true } } } } },
+    });
     const now = istDate(this.clock.now());
-    return links.map(({ student: s }) => {
+    return [...links.map((l) => l.student), ...(own ? [own] : [])].map((s) => {
       const e = s.enrollments.find((x) => day(x.joinedOn) <= now) ?? s.enrollments[0];
       return {
         id: s.id, firstName: s.person.firstName, lastName: s.person.lastName, admissionNo: s.admissionNo,
@@ -147,10 +184,7 @@ export class PortalService {
 
   async home(personId: string, studentId: string): Promise<PortalHome> {
     // The link is re-checked on every request; a student id from the client proves nothing.
-    const allowed = await this.db.studentGuardian.count({
-      where: { studentId, portalAccess: true, guardian: { personId }, student: { status: { in: ['ACTIVE', 'SUSPENDED'] } } },
-    });
-    if (!allowed) throw errors.notFound();
+    if (!(await guardianOrSelf(this.db, personId, studentId))) throw errors.notFound();
     const now = today(this.clock);
     const e = await this.db.enrollment.findFirst({
       where: { studentId, academicYear: { startsOn: { lte: now }, endsOn: { gte: now } } },
@@ -173,6 +207,13 @@ export class PortalController {
   @HttpCode(200)
   invite(@Param('id', ParseUUIDPipe) id: string, @Param('guardianId', ParseUUIDPipe) guardianId: string, @CurrentActor() actor: Actor) {
     return this.portal.inviteGuardian(id, guardianId, actor);
+  }
+
+  @RequirePermission('students.update')
+  @Post('students/:id/account')
+  @HttpCode(200)
+  account(@Param('id', ParseUUIDPipe) id: string, @Body(new Valid(studentAccountSchema)) b: z.output<typeof studentAccountSchema>, @CurrentActor() actor: Actor) {
+    return this.portal.giveStudentAccount(id, b.email, actor);
   }
 
   /** Everything under /me is limited to students linked to the caller as a guardian with portal access. */
