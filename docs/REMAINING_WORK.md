@@ -82,7 +82,7 @@ Everything still to be coded, from all phases, in the order it is being done. An
 - [x] Check-out times and late detection from card readers (first punch is the arrival and is late after the start plus grace; the latest punch at least half an hour later is the departure; the school sets the hours; HR days are never overwritten. Tested with signed test punches, not with real hardware)
 - [x] Report library with Excel and PDF export (students, staff and fees outstanding; each offered only to people whose school-wide permission covers it; every run and print is in the audit log. More reports can be added to the same list)
 - [x] Performance trends and class comparison (average and pass count per class and subject for an exam; a class's average from exam to exam; only exams past marks entry; teachers see their own classes. Shown on the Insights page; covered by API tests, not by a browser test)
-- [ ] Custom role editor
+- [x] Custom role editor (create and change custom roles from the permission list, each with its reach; built-in roles stay fixed; you can only give out what you hold yourself)
 - [ ] Integrations screen
 - [ ] Logo upload and set-up wizard
 - [x] Nightly audit-log verification (the worker checks the chain between 2 and 3 am; a break is reported once to whoever may read the log)

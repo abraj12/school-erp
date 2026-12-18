@@ -161,7 +161,10 @@
     "builtIn": "Built-in",
     "custom": "Custom",
     "mfa": "Two-step sign-in required",
-    "none": "No permissions in this area yet"
+    "none": "No permissions in this area yet",
+    "create": "Create a role",
+    "edit": "Change",
+    "editNamed": "Change the role {name}"
   },
   "audit": {
     "title": "Audit log",
@@ -2908,5 +2911,25 @@
     "trend": "How a class has done over the exams",
     "classLabel": "Class",
     "noTrend": "No exam results to show for this class yet."
+  },
+  "roleeditor": {
+    "create": "Create a role",
+    "edit": "Change the role {name}",
+    "key": "Short code (capitals, digits and underscores)",
+    "keyHelp": "Start with a capital letter; use capitals, digits and underscores, 3 to 64 characters",
+    "name": "Name",
+    "description": "What it is for",
+    "permissions": "What it can do ({count} chosen)",
+    "filter": "Search the list",
+    "sensitive": "sensitive",
+    "reachOf": "How far {key} reaches",
+    "scope_OWN": "Their own records",
+    "scope_LINKED": "Linked children",
+    "scope_ASSIGNED": "What they are assigned to",
+    "scope_CLASS": "Their class",
+    "scope_DEPARTMENT": "Their department",
+    "scope_HOSTEL": "Their hostel",
+    "scope_TRIP": "Their trip",
+    "scope_ALL": "Everyone"
   }
 }

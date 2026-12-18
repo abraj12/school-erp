@@ -2380,6 +2380,27 @@ test('a report is shown, taken to Excel and printed as a PDF', async () => {
   await axe(page);
 });
 
+test('a custom role is made from the list of permissions, and changed later', async () => {
+  await nav(page, 'Roles');
+  await page.getByRole('button', { name: 'Create a role' }).click();
+  await dialog(page).getByLabel(/Short code/).fill('FRONT_HELPER');
+  await dialog(page).getByLabel('Name', { exact: true }).fill('Front desk helper');
+  await dialog(page).getByLabel('What it is for').fill('Helps at the front desk');
+  await dialog(page).getByLabel('Search the list').fill('visitor');
+  await dialog(page).getByRole('checkbox').first().check();
+  await expect(dialog(page).getByText('What it can do (1 chosen)')).toBeVisible();
+  await save(page);
+  await expect(dialog(page)).toHaveCount(0);
+  const mine = page.getByRole('listitem').filter({ hasText: 'Front desk helper' });
+  await expect(mine).toContainText('Custom');
+  await mine.getByText('Front desk helper').click();
+  await mine.getByRole('button', { name: 'Change the role Front desk helper' }).click();
+  await dialog(page).getByLabel('What it is for').fill('Helps at the front desk and the gate');
+  await save(page);
+  await expect(dialog(page)).toHaveCount(0);
+  await axe(page);
+});
+
 test('a staff document is uploaded from the HR page', async () => {
   await nav(page, 'Staff admin');
   await page.getByLabel('Staff member').selectOption({ label: 'Meera Iyer' });
