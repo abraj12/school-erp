@@ -129,6 +129,32 @@ export class FilesService {
     );
   }
 
+  /**
+   * Removes the stored bytes of uploads that were never attached to anything, once they are old enough that nobody is
+   * still filling in the form. A file that a photo, document or import points at is never touched. The record stays for the access log.
+   */
+  async clearAbandoned(olderThanDays: number): Promise<number> {
+    const cutoff = new Date(this.clock.now().getTime() - olderThanDays * 86_400_000);
+    const files = await this.db.file.findMany({
+      where: {
+        ownerType: null, createdAt: { lt: cutoff },
+        profiles: { none: {} }, photos: { none: {} }, importSources: { none: {} }, importErrors: { none: {} }, personDocuments: { none: {} },
+        documentVersions: { none: {} }, applicationDocuments: { none: {} }, jobApplicationResume: { none: {} }, staffDocumentFile: { none: {} },
+      },
+      take: 200,
+    });
+    let cleared = 0;
+    for (const f of files) {
+      // Claimed first: whoever sets the marker removes the bytes.
+      const r = await this.db.file.updateMany({ where: { id: f.id, ownerType: null }, data: { ownerType: 'abandoned' } });
+      if (r.count === 0) continue;
+      await this.store.delete(this.config.S3_QUARANTINE_BUCKET, f.objectKey);
+      await this.store.delete(this.config.S3_BUCKET, f.objectKey);
+      cleared++;
+    }
+    return cleared;
+  }
+
   /** Run by the worker. Idempotent. Throws when a verdict cannot be reached, so the job is retried. */
   async process(id: string): Promise<void> {
     const file = await this.db.file.findUnique({ where: { id } });

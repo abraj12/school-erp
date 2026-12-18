@@ -85,8 +85,8 @@ Everything still to be coded, from all phases, in the order it is being done. An
 - [ ] Custom role editor
 - [ ] Integrations screen
 - [ ] Logo upload and set-up wizard
-- [ ] Nightly audit-log verification
-- [ ] Clean-up of uploads that were never attached
+- [x] Nightly audit-log verification (the worker checks the chain between 2 and 3 am; a break is reported once to whoever may read the log)
+- [x] Clean-up of uploads that were never attached (after two days; bytes removed, record kept; anything a photo, document or import points at is left)
 
 ## Batch 9: mobile app
 - [ ] The Android and iOS app (M043). The server side exists; the app has not been started. This is the largest single item.

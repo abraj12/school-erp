@@ -1,4 +1,5 @@
 import { ComplaintEscalation } from './modules/operations/complaint-escalation.js';
+import type { NightlyChecks } from './modules/platform/nightly-checks.js';
 import type { HostelWatch } from './modules/residential/hostel-watch.js';
 import type { TripAutomation } from './modules/residential/trip-automation.js';
 import { StaffDocumentReminders } from './modules/operations/staff-document-reminders.js';
@@ -28,7 +29,7 @@ function connectionFrom(redisUrl: string) {
 }
 
 export async function startWorker(
-  deps: { db: Db; redisUrl: string; files: FilesService; notifications: NotificationsService; alerts: AbsenceAlerts; reminders?: Reminders; online?: OnlinePayments; reports?: ScheduledReports; scheduled?: ScheduledAnnouncements; documents?: StaffDocumentReminders; complaints?: ComplaintEscalation; trips?: TripAutomation; hostels?: HostelWatch },
+  deps: { db: Db; redisUrl: string; files: FilesService; notifications: NotificationsService; alerts: AbsenceAlerts; reminders?: Reminders; online?: OnlinePayments; reports?: ScheduledReports; scheduled?: ScheduledAnnouncements; documents?: StaffDocumentReminders; complaints?: ComplaintEscalation; trips?: TripAutomation; hostels?: HostelWatch; nightly?: NightlyChecks },
   options: { pollMs: number } = { pollMs: 1000 },
 ) {
   const log = new Logger('Worker');
@@ -126,6 +127,12 @@ export async function startWorker(
   const sweepTimer = setInterval(() => {
     deps.online?.sweep().catch((e: unknown) => log.error(`payment sweep failed: ${String(e)}`));
     void makeTrips();
+    // Between two and three in the night, Indian time. Both checks are safe to repeat, so the six runs in that hour do no harm.
+    const hour = Number(new Intl.DateTimeFormat('en-GB', { hour: '2-digit', hour12: false, timeZone: 'Asia/Kolkata' }).format(new Date()));
+    if (hour === 2) {
+      deps.nightly?.auditChain().catch((e: unknown) => log.error(`audit check failed: ${String(e)}`));
+      deps.nightly?.clearUnattached().catch((e: unknown) => log.error(`upload clean-up failed: ${String(e)}`));
+    }
   }, 10 * 60 * 1000);
 
   return {
