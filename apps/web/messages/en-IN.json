@@ -92,7 +92,8 @@
     "website": "Website and photos",
     "more": "Labs, reviews and reports",
     "insights": "Insights and devices",
-    "dataImport": "Import data"
+    "dataImport": "Import data",
+    "reports": "Reports"
   },
   "home": {
     "greeting": "Hello, {name}",
@@ -2878,5 +2879,20 @@
     "noMessages": "No messages are showing.",
     "whyHide": "Why hide this message?",
     "hide": "Hide this message"
+  },
+  "reportlib": {
+    "title": "Reports",
+    "none": "There are no reports for you to run.",
+    "available": "Reports you can run",
+    "report": "Report",
+    "about": "What it shows",
+    "actions": "Actions",
+    "show": "Show",
+    "excel": "Excel",
+    "pdf": "PDF",
+    "showNamed": "Show the {title} report",
+    "excelNamed": "Download the {title} report as Excel",
+    "pdfNamed": "Download the {title} report as PDF",
+    "rows": "{count} rows"
   }
 }

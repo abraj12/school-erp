@@ -2368,6 +2368,18 @@ test('the hours of the working day are set, and kept', async () => {
   await axe(page);
 });
 
+test('a report is shown, taken to Excel and printed as a PDF', async () => {
+  await nav(page, 'Reports');
+  await page.getByRole('button', { name: 'Show the Students report' }).click();
+  await expect(page.getByRole('columnheader', { name: 'Admission number' })).toBeVisible();
+  await expect(page.getByRole('cell', { name: 'Divya' })).toBeVisible();
+  const [sheet] = await Promise.all([page.waitForEvent('download'), page.getByRole('button', { name: 'Download the Students report as Excel' }).click()]);
+  expect(sheet.suggestedFilename()).toBe('students.xlsx');
+  const [pdfFile] = await Promise.all([page.waitForEvent('download'), page.getByRole('link', { name: 'Download the Students report as PDF' }).click()]);
+  expect(pdfFile.suggestedFilename()).toBe('students.pdf');
+  await axe(page);
+});
+
 test('a staff document is uploaded from the HR page', async () => {
   await nav(page, 'Staff admin');
   await page.getByLabel('Staff member').selectOption({ label: 'Meera Iyer' });

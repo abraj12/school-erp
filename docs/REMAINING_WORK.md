@@ -80,7 +80,7 @@ Everything still to be coded, from all phases, in the order it is being done. An
 - [x] Principal's review screen for messages (list shows who and how many, never the words; reading needs a reason and is logged; a message can be hidden)
 - [x] Screen for AI drafts (works when the school has switched a provider on; otherwise it says AI summaries are off. Not exercised in the browser tests because no provider is configured)
 - [x] Check-out times and late detection from card readers (first punch is the arrival and is late after the start plus grace; the latest punch at least half an hour later is the departure; the school sets the hours; HR days are never overwritten. Tested with signed test punches, not with real hardware)
-- [ ] Report library with Excel and PDF export
+- [x] Report library with Excel and PDF export (students, staff and fees outstanding; each offered only to people whose school-wide permission covers it; every run and print is in the audit log. More reports can be added to the same list)
 - [ ] Performance trends and class comparison
 - [ ] Custom role editor
 - [ ] Integrations screen

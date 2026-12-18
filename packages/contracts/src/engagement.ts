@@ -222,3 +222,15 @@ export interface ReviewerThread {
   messages: number;
   lastAt: string | null;
 }
+
+export interface ReportEntry {
+  key: 'STUDENTS' | 'STAFF' | 'FEES_OUTSTANDING';
+  title: string;
+  description: string;
+}
+export interface ReportResult {
+  key: ReportEntry['key'];
+  title: string;
+  columns: string[];
+  rows: (string | number)[][];
+}
