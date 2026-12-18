@@ -24,7 +24,13 @@ export interface StaffAttendanceRow {
   employeeId: string;
   name: string;
   status: (typeof staffAttendanceStatuses)[number] | null;
+  /** From the card reader. */
+  firstIn: string | null;
+  lastOut: string | null;
+  late: boolean;
 }
+export const staffHoursSchema = z.object({ startsAt: z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/, 'Use a time such as 08:00'), graceMinutes: z.int().min(0).max(120) });
+export type StaffHoursView = z.output<typeof staffHoursSchema>;
 export interface RegularisationView {
   id: string;
   employee: string;

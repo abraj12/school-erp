@@ -1,7 +1,7 @@
 import { Body, Controller, Get, HttpCode, Inject, Injectable, Param, ParseUUIDPipe, Post, Put, Query } from '@nestjs/common';
 import {
-  approveSchema, carryForwardSchema, dateQuerySchema, dutySchema, leaveTypeSchema, leaveYearQuery, monthLockSchema, monthQuerySchema, regularisationSchema, staffAttendanceSchema, staffLeaveSchema,
-  type DutyView, type LeaveTypeView, type MyLeave, type RegularisationView, type StaffAttendanceRow, type StaffLeaveView,
+  approveSchema, carryForwardSchema, dateQuerySchema, dutySchema, leaveTypeSchema, leaveYearQuery, monthLockSchema, monthQuerySchema, regularisationSchema, staffAttendanceSchema, staffHoursSchema, staffLeaveSchema,
+  type DutyView, type LeaveTypeView, type MyLeave, type RegularisationView, type StaffAttendanceRow, type StaffHoursView, type StaffLeaveView,
 } from '@erp/contracts';
 import type { z } from 'zod';
 import { CLOCK, type Clock } from '../../common/clock.js';
@@ -56,7 +56,25 @@ export class StaffTime {
       include: { person: true, staffAttendanceEmployee: { where: { date: new Date(date) } } },
       orderBy: { person: { firstName: 'asc' } },
     });
-    return rows.map((e) => ({ employeeId: e.id, name: fullName(e.person), status: e.staffAttendanceEmployee[0]?.status ?? null }));
+    return rows.map((e) => {
+      const a = e.staffAttendanceEmployee[0];
+      return { employeeId: e.id, name: fullName(e.person), status: a?.status ?? null, firstIn: a?.firstInAt?.toISOString() ?? null, lastOut: a?.lastOutAt?.toISOString() ?? null, late: a?.late ?? false };
+    });
+  }
+
+  async hours(): Promise<StaffHoursView> {
+    const h = await this.db.staffHours.findFirst();
+    return { startsAt: h?.startsAt ?? '08:00', graceMinutes: h?.graceMinutes ?? 10 };
+  }
+
+  async setHours(input: In<typeof staffHoursSchema>, actor: Actor) {
+    return this.db.$transaction(async (tx) => {
+      const before = await tx.staffHours.findFirst();
+      if (before) await tx.staffHours.update({ where: { id: before.id }, data: { ...input, updatedBy: actor.userId } });
+      else await tx.staffHours.create({ data: { ...input, createdBy: actor.userId } });
+      await audit(tx, actor, { action: 'staff_hours.changed', entityType: 'staff_hours', entityId: actor.userId!, before: before ? { startsAt: before.startsAt, graceMinutes: before.graceMinutes } : null, after: input });
+      return input;
+    });
   }
 
   async record(input: In<typeof staffAttendanceSchema>, auth: AuthContext, actor: Actor) {
@@ -323,6 +341,18 @@ export class StaffTimeController {
   @Get('staff-attendance')
   async onDate(@Query(new Valid(dateQuerySchema)) q: In<typeof dateQuerySchema>) {
     return list(await this.time.onDate(q.date));
+  }
+
+  @RequirePermission('staff_attendance.manage')
+  @Get('staff-hours')
+  hours() {
+    return this.time.hours();
+  }
+
+  @RequirePermission('staff_attendance.manage')
+  @Put('staff-hours')
+  setHours(@Body(new Valid(staffHoursSchema)) b: In<typeof staffHoursSchema>, @CurrentActor() actor: Actor) {
+    return this.time.setHours(b, actor);
   }
 
   @RequirePermission('staff_attendance.manage')

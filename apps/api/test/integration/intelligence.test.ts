@@ -41,6 +41,55 @@ describe('biometric and RFID devices', () => {
     expect(await t.db.staffAttendance.findFirstOrThrow({ where: { employeeId: s.meeraId } })).toMatchObject({ status: 'PRESENT', source: 'BIOMETRIC' });
   });
 
+  describe('arrival, departure and lateness', () => {
+    const at = (hhmm: string) => `${day(0)}T${hhmm}:00+05:30`;
+    const row = async () => (await s.admin.get('/staff-attendance').query({ date: day(0) })).body.items.find((r: { employeeId: string }) => r.employeeId === s.meeraId);
+
+    test('the first punch of the day is the arrival, and is on time before the start and its grace', async () => {
+      ok(await punch({ occurredAt: at('08:09') }));
+      expect(await row()).toMatchObject({ status: 'PRESENT', late: false, lastOut: null });
+      expect((await row()).firstIn).toBe(new Date(at('08:09')).toISOString());
+    });
+
+    test('after the grace the day is marked late', async () => {
+      ok(await punch({ occurredAt: at('08:11') }));
+      expect(await row()).toMatchObject({ late: true });
+    });
+
+    test('the hours are the school\'s to set', async () => {
+      expect((await s.admin.get('/staff-hours')).body).toEqual({ startsAt: '08:00', graceMinutes: 10 });
+      ok(await s.admin.put('/staff-hours').send({ startsAt: '09:00', graceMinutes: 5 }));
+      ok(await punch({ occurredAt: at('09:04') }));
+      expect(await row()).toMatchObject({ late: false });
+      expect((await s.meera.put('/staff-hours').send({ startsAt: '10:00', graceMinutes: 0 })).status).toBe(403);
+      expect((await s.admin.put('/staff-hours').send({ startsAt: '25:00', graceMinutes: 5 })).status).toBe(400);
+    });
+
+    test('a later punch is the departure, the latest one counts, and a second tap at the door is not a departure', async () => {
+      ok(await punch({ occurredAt: at('08:05') }));
+      ok(await punch({ occurredAt: at('08:07') }));
+      expect(await row()).toMatchObject({ lastOut: null });
+      ok(await punch({ occurredAt: at('15:40') }));
+      ok(await punch({ occurredAt: at('16:20') }));
+      expect((await row()).lastOut).toBe(new Date(at('16:20')).toISOString());
+      expect((await row()).firstIn).toBe(new Date(at('08:05')).toISOString());
+    });
+
+    test('punches that arrive out of order still give the earliest arrival', async () => {
+      ok(await punch({ occurredAt: at('16:00') }));
+      ok(await punch({ occurredAt: at('08:30') }));
+      expect(await row()).toMatchObject({ late: true });
+      expect((await row()).firstIn).toBe(new Date(at('08:30')).toISOString());
+      expect((await row()).lastOut).toBe(new Date(at('16:00')).toISOString());
+    });
+
+    test('a day HR marked on leave is not touched by punches', async () => {
+      await t.db.staffAttendance.create({ data: { employeeId: s.meeraId, date: new Date(day(0)), status: 'ON_LEAVE', source: 'LEAVE' } });
+      ok(await punch({ occurredAt: at('08:30') }));
+      expect(await row()).toMatchObject({ status: 'ON_LEAVE', firstIn: null, late: false });
+    });
+  });
+
   test('a message signed with the wrong secret is refused', async () => {
     expect((await punch({ secret: 'not-the-secret' })).status).toBe(401);
     expect(await t.db.staffAttendance.count()).toBe(0);

@@ -79,7 +79,7 @@ Everything still to be coded, from all phases, in the order it is being done. An
 - [x] Website menu, images and news (menu order and visibility per page; one picture per page, location data removed; news posts; public menu and news pages. The photo gallery stays for signed-in families only, because it shows children)
 - [x] Principal's review screen for messages (list shows who and how many, never the words; reading needs a reason and is logged; a message can be hidden)
 - [x] Screen for AI drafts (works when the school has switched a provider on; otherwise it says AI summaries are off. Not exercised in the browser tests because no provider is configured)
-- [ ] Check-out times and late detection from card readers
+- [x] Check-out times and late detection from card readers (first punch is the arrival and is late after the start plus grace; the latest punch at least half an hour later is the departure; the school sets the hours; HR days are never overwritten. Tested with signed test punches, not with real hardware)
 - [ ] Report library with Excel and PDF export
 - [ ] Performance trends and class comparison
 - [ ] Custom role editor

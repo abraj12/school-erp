@@ -17,6 +17,10 @@ import { RateLimiter } from '../iam/infra/rate-limiter.js';
 import { fullName, isUniqueViolation, list } from '../operations/shared.js';
 
 type In<S extends z.ZodType> = z.output<S>;
+const minutesOf = (hhmm: string) => Number(hhmm.slice(0, 2)) * 60 + Number(hhmm.slice(3));
+const clockTime = new Intl.DateTimeFormat('en-GB', { hour: '2-digit', minute: '2-digit', hour12: false, timeZone: 'Asia/Kolkata' });
+/** A second punch soon after the first is somebody tapping again at the door, not leaving. */
+const MIN_STAY_MS = 30 * 60_000;
 /** How far a device's clock may differ from ours, and so how long a captured message could be replayed. */
 const MAX_SKEW_SECONDS = 300;
 
@@ -79,8 +83,18 @@ export class Devices {
         if (!employee) return;
         const day = istDate(occurredAt);
         if (await tx.staffMonthLock.count({ where: { month: day.slice(0, 7) } })) return;
-        // Only fills an empty day. Whatever HR or an approved leave has put there stands.
-        await tx.staffAttendance.createMany({ data: [{ employeeId: employee.id, date: new Date(day), status: 'PRESENT', source: 'BIOMETRIC' }], skipDuplicates: true });
+        const hours = (await tx.staffHours.findFirst()) ?? { startsAt: '08:00', graceMinutes: 10 };
+        const where = { employeeId_date: { employeeId: employee.id, date: new Date(day) } };
+        const row = await tx.staffAttendance.findUnique({ where });
+        // Whatever HR or an approved leave has put there stands: only an empty day, or a day already present, takes the times.
+        if (row && row.status !== 'PRESENT') return;
+        const taps = [row?.firstInAt, row?.lastOutAt, occurredAt].filter((x): x is Date => !!x);
+        const first = new Date(Math.min(...taps.map((x) => x.getTime())));
+        const outs = taps.filter((x) => x.getTime() >= first.getTime() + MIN_STAY_MS);
+        const last = outs.length ? new Date(Math.max(...outs.map((x) => x.getTime()))) : null;
+        const late = minutesOf(clockTime.format(first)) > minutesOf(hours.startsAt) + hours.graceMinutes;
+        if (row) await tx.staffAttendance.update({ where, data: { firstInAt: first, lastOutAt: last, late } });
+        else await tx.staffAttendance.create({ data: { employeeId: employee.id, date: new Date(day), status: 'PRESENT', source: 'BIOMETRIC', firstInAt: first, lastOutAt: last, late } });
       });
     } catch (e) {
       if (isUniqueViolation(e)) return { result: 'DUPLICATE' };

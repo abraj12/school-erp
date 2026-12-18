@@ -2015,7 +2015,13 @@
     "disposeTag": "Dispose of {tag}",
     "disposeReason": "Why is it being disposed of?",
     "details": "Details",
-    "detailsOf": "Details of {name}"
+    "detailsOf": "Details of {name}",
+    "late": "Late",
+    "arrived": "Arrived",
+    "left": "Left",
+    "workingHours": "Working hours",
+    "dayStartsAt": "The working day starts at",
+    "graceMinutes": "Minutes of grace after that"
   },
   "residential": {
     "transport": "Transport",

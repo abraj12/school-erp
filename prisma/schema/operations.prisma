@@ -22,6 +22,10 @@ model StaffAttendance {
   date       DateTime              @db.Date
   status     StaffAttendanceStatus
   source     StaffAttendanceSource @default(MANUAL)
+  /// From the card reader: the first punch of the day, the last punch at least half an hour later, and whether the first was after the start and its grace.
+  firstInAt  DateTime?             @map("first_in_at") @db.Timestamptz(3)
+  lastOutAt  DateTime?             @map("last_out_at") @db.Timestamptz(3)
+  late       Boolean               @default(false)
   createdAt  DateTime              @default(now()) @map("created_at") @db.Timestamptz(3)
   updatedAt  DateTime              @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(3)
   createdBy  String?               @map("created_by") @db.Uuid
@@ -1168,4 +1172,17 @@ model BookReservation {
   @@index([titleId, status])
   @@index([personId])
   @@map("book_reservations")
+}
+
+/// When the working day for staff begins, and how long after that they are still on time. One row.
+model StaffHours {
+  id           String   @id @default(dbgenerated("'00000000-0000-7000-8000-000000000002'::uuid")) @db.Uuid
+  startsAt     String   @default("08:00") @map("starts_at")
+  graceMinutes Int      @default(10) @map("grace_minutes")
+  createdAt    DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt    DateTime @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(3)
+  createdBy    String?  @map("created_by") @db.Uuid
+  updatedBy    String?  @map("updated_by") @db.Uuid
+
+  @@map("staff_hours")
 }

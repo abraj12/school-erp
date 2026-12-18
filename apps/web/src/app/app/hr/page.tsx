@@ -1,5 +1,5 @@
 'use client';
-import type { DepartmentView, DutyView, EmployeeView, JobApplicationView, JobOpeningView, LeaveTypeView, Page, RegularisationView, StaffAttendanceRow, StaffDocumentView, StaffLeaveView } from '@erp/contracts';
+import type { DepartmentView, DutyView, EmployeeView, JobApplicationView, JobOpeningView, LeaveTypeView, Page, RegularisationView, StaffAttendanceRow, StaffDocumentView, StaffHoursView, StaffLeaveView } from '@erp/contracts';
 import { dutyKinds, staffAttendanceStatuses } from '@erp/contracts';
 import { useState } from 'react';
 import { DocumentsPanel } from '@/components/documents';
@@ -20,22 +20,32 @@ function Attendance({ f }: { f: ReturnType<typeof useForms> }) {
   const [date, setDate] = useState(today());
   const rows = useQuery({ queryKey: ['staff-attendance', date], queryFn: list<StaffAttendanceRow>(`/staff-attendance?date=${date}`) });
   const locks = useQuery({ queryKey: ['staff-month-locks'], queryFn: list<{ month: string }>('/staff-month-locks') });
+  const hours = useQuery({ queryKey: ['staff-hours'], queryFn: () => api<StaffHoursView>('/staff-hours') });
   const fixes = useQuery({ queryKey: ['staff-regularisations'], queryFn: list<RegularisationView>('/staff-regularisations') });
   const error = rows.error ?? locks.error ?? fixes.error;
   if (error) return <LoadError error={error} retry={() => window.location.reload()} />;
-  if (!rows.data || !locks.data || !fixes.data) return <Loading />;
+  if (!rows.data || !locks.data || !fixes.data || !hours.data) return <Loading />;
+  const clock = new Intl.DateTimeFormat('en-IN', { hour: '2-digit', minute: '2-digit', hour12: false, timeZone: 'Asia/Kolkata' });
+  const at = (iso: string | null) => (iso ? clock.format(new Date(iso)) : '');
   return (
     <>
       <div className="max-w-56"><Field label={t('day')} type="date" value={date} max={today()} onChange={(e) => e.target.value && setDate(e.target.value)} /></div>
       <TablePanel
         title={t('staffAttendance')}
-        head={[t('name'), t('status')]}
+        action={<Button variant="secondary" onClick={() => f.show({
+          title: t('workingHours'), path: '/staff-hours', method: 'PUT',
+          fields: [{ name: 'startsAt', label: t('dayStartsAt'), type: 'time', value: hours.data!.startsAt }, { name: 'grace', label: t('graceMinutes'), type: 'number', value: String(hours.data!.graceMinutes) }],
+          body: (v) => ({ startsAt: v.startsAt, graceMinutes: Number(v.grace) }),
+        })}>{t('workingHours')}</Button>}
+        head={[t('name'), t('status'), t('arrived'), t('left')]}
         empty={t('noStaff')}
         rows={rows.data.items.map((r) => ({ key: r.employeeId, cells: [r.name,
           <select key="s" aria-label={t('attendanceFor', { name: r.name })} className="min-h-10 rounded-control border border-[#8495a6] bg-paper px-2 text-sm" value={r.status ?? ''} onChange={(e) => e.target.value && f.act('/staff-attendance', { date, records: [{ employeeId: r.employeeId, status: e.target.value }] }, 'PUT')}>
             <option value="">{t('notRecorded')}</option>
             {staffAttendanceStatuses.map((s) => <option key={s} value={s}>{t(s)}</option>)}
           </select>,
+          r.firstIn ? <span key="in">{at(r.firstIn)}{r.late && <span className="ml-2 font-semibold text-alarm">{t('late')}</span>}</span> : '',
+          at(r.lastOut),
         ] }))}
       />
       {fixes.data.items.length > 0 && (

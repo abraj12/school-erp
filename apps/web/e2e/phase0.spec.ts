@@ -2353,6 +2353,21 @@ test('an infected upload is reported and cannot be downloaded or verified', asyn
   await axe(page);
 });
 
+test('the hours of the working day are set, and kept', async () => {
+  await nav(page, 'Staff admin');
+  await page.getByRole('button', { name: 'Working hours' }).click();
+  await dialog(page).getByLabel('The working day starts at').fill('09:00');
+  await dialog(page).getByLabel('Minutes of grace after that').fill('5');
+  await save(page);
+  await expect(dialog(page)).toHaveCount(0);
+  await page.reload();
+  await page.getByRole('button', { name: 'Working hours' }).click();
+  await expect(dialog(page).getByLabel('The working day starts at')).toHaveValue('09:00');
+  await expect(dialog(page).getByLabel('Minutes of grace after that')).toHaveValue('5');
+  await dialog(page).getByRole('button', { name: 'Cancel' }).click();
+  await axe(page);
+});
+
 test('a staff document is uploaded from the HR page', async () => {
   await nav(page, 'Staff admin');
   await page.getByLabel('Staff member').selectOption({ label: 'Meera Iyer' });
