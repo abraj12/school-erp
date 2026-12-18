@@ -1,9 +1,10 @@
 import { Body, Controller, Get, Headers, HttpCode, Inject, Injectable, Param, ParseUUIDPipe, Post, Put, type OnModuleInit } from '@nestjs/common';
 import {
-  assignAssetSchema, bankAccountSchema, closeOrderSchema, goodsReceiptSchema, inventoryItemSchema, itemRequestSchema, purchaseOrderSchema, requisitionSchema,
+  assignAssetSchema, bankAccountSchema, closeOrderSchema, disposeAssetSchema, goodsReceiptSchema, inventoryItemSchema, itemRequestSchema, purchaseOrderSchema, requisitionSchema, stockCountSchema,
   vendorBillSchema, vendorSchema, vendorStatusSchema,
-  type AssetView, type InventoryItemView, type ItemRequestView, type PurchaseOrderListItem, type PurchaseOrderView, type RequisitionView, type VendorBillView, type VendorView,
+  type AssetView, type InventoryItemView, type ItemRequestView, type PurchaseOrderListItem, type PurchaseOrderView, type RequisitionView, type StockVariance, type VendorBillView, type VendorView,
 } from '@erp/contracts';
+import { randomUUID } from 'node:crypto';
 import type { z } from 'zod';
 import { CLOCK, type Clock } from '../../common/clock.js';
 import type { Config } from '../../common/config.js';
@@ -44,6 +45,14 @@ export class Procurement implements OnModuleInit {
     this.approvals.register('PURCHASE_ORDER', {
       approve: async (tx, c) => void (await tx.purchaseOrder.update({ where: { id: c.entityId }, data: { status: 'APPROVED', approvedBy: c.actor.userId, updatedBy: c.actor.userId } })),
       reject: async (tx, c) => void (await tx.purchaseOrder.update({ where: { id: c.entityId }, data: { status: 'CANCELLED', closeReason: c.comment, updatedBy: c.actor.userId } })),
+    });
+    this.approvals.register('ASSET_DISPOSAL', {
+      approve: async (tx, c) => {
+        const r = await tx.asset.updateMany({ where: { id: c.entityId, status: { in: ['IN_STORE', 'IN_REPAIR', 'LOST'] } }, data: { status: 'DISPOSED', updatedBy: c.actor.userId } });
+        if (r.count === 0) throw errors.rule('NOT_DISPOSABLE', 'This asset is no longer in a state where it can be disposed of.');
+        await audit(tx, c.actor, { action: 'asset.disposed', entityType: 'asset', entityId: c.entityId, reason: (c.payload as { reason?: string } | null)?.reason ?? 'Approved' });
+      },
+      reject: async () => undefined,
     });
     this.approvals.register('VENDOR_BILL_MISMATCH', {
       approve: async (tx, c) => {
@@ -327,6 +336,41 @@ export class Procurement implements OnModuleInit {
     });
   }
 
+  /** Counts the shelf: each difference becomes an adjustment, so the books match what is physically there. */
+  async stockCount(input: In<typeof stockCountSchema>, actor: Actor): Promise<{ variances: StockVariance[] }> {
+    return this.db.$transaction(async (tx) => {
+      const ids = input.lines.map((l) => l.itemId).sort();
+      const items = await tx.inventoryItem.findMany({ where: { id: { in: ids }, kind: 'CONSUMABLE', archivedAt: null } });
+      if (items.length !== ids.length) throw errors.notFound();
+      const countId = randomUUID();
+      const variances: StockVariance[] = [];
+      // Locked in a fixed order, so two counts cannot wait on each other.
+      for (const id of ids) {
+        await tx.$executeRaw`SELECT 1 FROM inventory_items WHERE id = ${id}::uuid FOR UPDATE`;
+        const item = items.find((i) => i.id === id)!;
+        const counted = input.lines.find((l) => l.itemId === id)!.counted;
+        const before = (await tx.stockMovement.aggregate({ where: { itemId: id }, _sum: { quantity: true } }))._sum.quantity ?? 0;
+        if (counted === before) continue;
+        await tx.stockMovement.create({ data: { itemId: id, quantity: counted - before, reason: 'ADJUSTMENT', sourceType: 'stock_count', sourceId: countId, note: input.note, createdBy: actor.userId } });
+        variances.push({ itemId: id, item: item.name, before, counted, difference: counted - before });
+      }
+      await audit(tx, actor, { action: 'stock.counted', entityType: 'inventory_item', entityId: ids[0]!, reason: input.note, after: { items: ids.length, variances: variances.length } });
+      return { variances };
+    });
+  }
+
+  async requestDisposal(id: string, reason: string, actor: Actor) {
+    return this.db.$transaction(async (tx) => {
+      const a = await tx.asset.findUnique({ where: { id }, include: { item: true } });
+      if (!a) throw errors.notFound();
+      if (!['IN_STORE', 'IN_REPAIR', 'LOST'].includes(a.status)) {
+        throw errors.rule('NOT_DISPOSABLE', a.status === 'ASSIGNED' ? 'This asset is with somebody. Record its return first.' : 'This asset has already been disposed of.');
+      }
+      await this.approvals.submit(tx, { process: 'ASSET_DISPOSAL', entityType: 'asset', entityId: id, amount: Number(a.cost), payload: { reason }, summary: `Dispose of ${a.assetTag} (${a.item.name}): ${reason}`, actor });
+      return { id };
+    });
+  }
+
   async assignAsset(id: string, input: In<typeof assignAssetSchema>, actor: Actor) {
     return this.db.$transaction(async (tx) => {
       if (input.employeeId && !(await tx.employee.count({ where: { id: input.employeeId, status: { in: ['ACTIVE', 'ON_NOTICE'] } } }))) throw errors.notFound();
@@ -501,6 +545,20 @@ export class ProcurementController {
   @HttpCode(200)
   assignAsset(@Param('id', ParseUUIDPipe) id: string, @Body(new Valid(assignAssetSchema)) b: In<typeof assignAssetSchema>, @CurrentActor() actor: Actor) {
     return this.p.assignAsset(id, b, actor);
+  }
+
+  @RequirePermission('inventory.manage')
+  @Post('stock-counts')
+  @HttpCode(200)
+  stockCount(@Body(new Valid(stockCountSchema)) b: In<typeof stockCountSchema>, @CurrentActor() actor: Actor) {
+    return this.p.stockCount(b, actor);
+  }
+
+  @RequirePermission('inventory.manage')
+  @Post('assets/:id/dispose')
+  @HttpCode(200)
+  dispose(@Param('id', ParseUUIDPipe) id: string, @Body(new Valid(disposeAssetSchema)) b: In<typeof disposeAssetSchema>, @CurrentActor() actor: Actor) {
+    return this.p.requestDisposal(id, b.reason, actor);
   }
 
   @RequirePermission('inventory.manage')

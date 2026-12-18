@@ -285,3 +285,82 @@ describe('assets', () => {
     });
   });
 });
+
+describe('counting the stock', () => {
+  const count = (lines: { itemId: string; counted: number }[], c: Client = store, note = 'Year-end count') => c.post('/stock-counts').send({ note, lines });
+
+  test('the shelf is counted, and the books are corrected by the difference', async () => {
+    const po = await approvedOrder();
+    ok(await receive(po, 100));
+    const res = ok(await count([{ itemId: paper, counted: 92 }]));
+    expect(res.variances).toEqual([expect.objectContaining({ itemId: paper, before: 100, counted: 92, difference: -8 })]);
+    expect(await onHand()).toBe(92);
+    expect(await t.db.stockMovement.count({ where: { itemId: paper, reason: 'ADJUSTMENT' } })).toBe(1);
+  });
+
+  test('a count that agrees changes nothing', async () => {
+    const po = await approvedOrder();
+    ok(await receive(po, 100));
+    expect(ok(await count([{ itemId: paper, counted: 100 }])).variances).toEqual([]);
+    expect(await t.db.stockMovement.count({ where: { reason: 'ADJUSTMENT' } })).toBe(0);
+  });
+
+  test('equipment is not counted here, and an item cannot be listed twice', async () => {
+    expect((await count([{ itemId: projector, counted: 1 }])).status).toBe(404);
+    expect((await count([{ itemId: paper, counted: 1 }, { itemId: paper, counted: 2 }])).status).toBe(400);
+  });
+
+  test('a count cannot be negative, and a reason is kept', async () => {
+    expect((await count([{ itemId: paper, counted: -1 }])).status).toBe(400);
+    const po = await approvedOrder();
+    ok(await receive(po, 10));
+    ok(await count([{ itemId: paper, counted: 9 }], store, 'Spoiled by damp'));
+    expect((await t.db.stockMovement.findFirstOrThrow({ where: { reason: 'ADJUSTMENT' } })).note).toBe('Spoiled by damp');
+  });
+
+  test('only the store can count', async () => {
+    expect((await count([{ itemId: paper, counted: 1 }], s.meera)).status).toBe(403);
+  });
+});
+
+describe('disposing of equipment', () => {
+  let asset: string;
+  const dispose = (c: Client = store, reason = 'Beyond repair') => c.post(`/assets/${asset}/dispose`).send({ reason });
+  beforeEach(async () => {
+    const po = await approvedOrder([{ itemId: projector, quantity: 1, unitPrice: 4_000_000 }]);
+    ok(await store.post(`/purchase-orders/${po.id}/receipts`).set('Idempotency-Key', 'dispose-1').send({ receivedOn: today, lines: [{ orderLineId: po.lines[0]!.id, accepted: 1, rejected: 0 }] }));
+    asset = (await store.get('/assets')).body.items[0].id;
+  });
+
+  test('is asked for, and happens only once the Principal agrees', async () => {
+    ok(await dispose());
+    expect((await t.db.asset.findUniqueOrThrow({ where: { id: asset } })).status).toBe('IN_STORE');
+    await s.approve('ASSET_DISPOSAL');
+    expect((await t.db.asset.findUniqueOrThrow({ where: { id: asset } })).status).toBe('DISPOSED');
+  });
+
+  test('a refusal leaves it where it was', async () => {
+    ok(await dispose());
+    const [req] = (await s.principal.get('/me/approvals')).body.items as { id: string }[];
+    ok(await s.principal.post(`/approval-requests/${req!.id}/decisions`).send({ decision: 'REJECT', comment: 'Try repairing it' }));
+    expect((await t.db.asset.findUniqueOrThrow({ where: { id: asset } })).status).toBe('IN_STORE');
+  });
+
+  test('something that is with somebody must come back first', async () => {
+    const code = (await t.db.employee.findUniqueOrThrow({ where: { id: s.meeraId } })).id;
+    ok(await store.post(`/assets/${asset}/assign`).send({ employeeId: code }));
+    expect((await dispose()).body.error.code).toBe('NOT_DISPOSABLE');
+  });
+
+  test('a disposed asset cannot be given out, and cannot be disposed of twice', async () => {
+    ok(await dispose());
+    await s.approve('ASSET_DISPOSAL');
+    expect((await store.post(`/assets/${asset}/assign`).send({ employeeId: s.meeraId })).status).toBe(422);
+    expect((await dispose()).body.error.code).toBe('NOT_DISPOSABLE');
+  });
+
+  test('a reason is needed, and only the store can ask', async () => {
+    expect((await store.post(`/assets/${asset}/dispose`).send({})).status).toBe(400);
+    expect((await dispose(s.meera)).status).toBe(403);
+  });
+});

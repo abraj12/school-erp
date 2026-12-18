@@ -104,8 +104,19 @@ function Buying({ f }: { f: Forms }) {
         title={t('orders')}
         action={can('purchases.manage') && active.length > 0 && items.data.items.length > 0 && <Button onClick={() => f.show({
           title: t('newOrder'), path: '/purchase-orders', submit: t('sendForApproval'),
-          fields: [{ name: 'vendor', label: t('vendor'), options: opts(active) }, { name: 'request', label: t('forRequest'), options: [{ value: '', label: t('noRequest') }, ...approved.map((r) => ({ value: r.id, label: r.reqNo }))] }, { name: 'item', label: t('item'), options: opts(items.data!.items) }, { name: 'quantity', label: t('quantity'), type: 'number' }, { name: 'price', label: t('unitPriceRupees'), type: 'number' }],
-          body: (v) => ({ vendorId: v.vendor, ...(v.request ? { requisitionId: v.request } : {}), lines: [{ itemId: v.item, quantity: Number(v.quantity), unitPrice: paiseOf(v.price!) }] }),
+          fields: [{ name: 'vendor', label: t('vendor'), options: opts(active) }, { name: 'request', label: t('forRequest'), options: [{ value: '', label: t('noRequest') }, ...approved.map((r) => ({ value: r.id, label: r.reqNo }))] }, { name: 'item', label: t('item'), options: opts(items.data!.items) }, { name: 'quantity', label: t('quantity'), type: 'number' }, { name: 'price', label: t('unitPriceRupees'), type: 'number' },
+            ...[2, 3].flatMap((n) => [
+              { name: `item${n}`, label: t(n === 2 ? 'secondItem' : 'thirdItem'), options: [{ value: '', label: t('noOtherItem') }, ...opts(items.data!.items)] },
+              { name: `quantity${n}`, label: t('quantityOf', { n: t(n === 2 ? 'second' : 'third') }), type: 'number' as const, optional: true },
+              { name: `price${n}`, label: t('priceOf', { n: t(n === 2 ? 'second' : 'third') }), type: 'number' as const, optional: true },
+            ])],
+          body: (v) => ({
+            vendorId: v.vendor, ...(v.request ? { requisitionId: v.request } : {}),
+            lines: [
+              { itemId: v.item, quantity: Number(v.quantity), unitPrice: paiseOf(v.price!) },
+              ...[2, 3].filter((n) => v[`item${n}`]).map((n) => ({ itemId: v[`item${n}`]!, quantity: Number(v[`quantity${n}`]), unitPrice: paiseOf(v[`price${n}`] ?? '') })),
+            ],
+          }),
         })}>{t('newOrder')}</Button>}
         head={[t('number'), t('vendor'), t('total'), t('status'), t('actions')]}
         empty={t('noOrders')}
@@ -160,11 +171,16 @@ function Store({ f }: { f: Forms }) {
     <>
       <TablePanel
         title={t('stock')}
-        action={<Button variant="secondary" onClick={() => f.show({
+        action={<span className="flex flex-wrap gap-2"><Button variant="secondary" onClick={() => f.show({
+          title: t('countTitle'), path: '/stock-counts', submit: t('countStock'),
+          fields: [...items.data.items.filter((i) => i.kind === 'CONSUMABLE').map((i) => ({ name: i.id, label: t('countOf', { name: i.name, unit: i.unit }), type: 'number' as const, optional: true })), { name: 'note', label: t('countNote') }],
+          body: (v) => ({ note: v.note, lines: items.data!.items.filter((i) => i.kind === 'CONSUMABLE' && v[i.id] !== undefined && v[i.id] !== '').map((i) => ({ itemId: i.id, counted: Number(v[i.id]) })) }),
+        })}>{t('countStock')}</Button>
+          <Button variant="secondary" onClick={() => f.show({
           title: t('addItem'), path: '/inventory-items',
           fields: [{ name: 'sku', label: t('code') }, { name: 'name', label: t('name') }, { name: 'unit', label: t('unit') }, { name: 'kind', label: t('kind'), options: (['CONSUMABLE', 'ASSET'] as const).map((k) => ({ value: k, label: t(k) })) }, { name: 'reorder', label: t('reorderLevel'), type: 'number', value: '0' }],
           body: (v) => ({ sku: v.sku, name: v.name, unit: v.unit, kind: v.kind, reorderLevel: Number(v.reorder) }),
-        })}>{t('addItem')}</Button>}
+        })}>{t('addItem')}</Button></span>}
         head={[t('code'), t('name'), t('inStock'), t('note')]}
         empty={t('noItems')}
         rows={items.data.items.map((i) => ({ key: i.id, cells: [i.sku, i.name, i.kind === 'CONSUMABLE' ? `${i.onHand} ${i.unit}` : t('tagged'), i.low ? t('runningLow') : ''] }))}
@@ -187,8 +203,11 @@ function Store({ f }: { f: Forms }) {
         head={[t('tag'), t('item'), t('status'), t('with'), t('actions')]}
         empty={t('noEquipment')}
         rows={assets.data.items.map((a) => ({ key: a.id, cells: [a.assetTag, a.item, t(a.status), a.holder ?? '',
-          a.status === 'IN_STORE' ? <Button key="a" variant="secondary" onClick={() => f.show({ title: t('giveTo', { tag: a.assetTag }), path: `/assets/${a.id}/assign`, fields: [{ name: 'who', label: t('name'), options: people }], body: (v) => ({ employeeId: v.who }) })}>{t('giveOut')}</Button>
-          : a.status === 'ASSIGNED' && <Button key="r" variant="secondary" onClick={() => f.act(`/assets/${a.id}/return`)}>{t('takeBack')}</Button>,
+          <span key="x" className="flex flex-wrap gap-2">
+            {a.status === 'IN_STORE' ? <Button key="a" variant="secondary" onClick={() => f.show({ title: t('giveTo', { tag: a.assetTag }), path: `/assets/${a.id}/assign`, fields: [{ name: 'who', label: t('name'), options: people }], body: (v) => ({ employeeId: v.who }) })}>{t('giveOut')}</Button>
+            : a.status === 'ASSIGNED' ? <Button key="r" variant="secondary" onClick={() => f.act(`/assets/${a.id}/return`)}>{t('takeBack')}</Button> : null}
+            {['IN_STORE', 'IN_REPAIR', 'LOST'].includes(a.status) && <Button key="d" variant="secondary" aria-label={t('disposeTag', { tag: a.assetTag })} onClick={() => f.show({ title: t('disposeTag', { tag: a.assetTag }), path: `/assets/${a.id}/dispose`, fields: [{ name: 'reason', label: t('disposeReason') }], body: (v) => ({ reason: v.reason }) })}>{t('askDispose')}</Button>}
+          </span>,
         ] }))}
       />
     </>

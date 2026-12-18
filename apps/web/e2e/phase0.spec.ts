@@ -1469,7 +1469,7 @@ test('something is ordered, approved, delivered, billed and paid for', async ({ 
   await dialog(a).getByLabel('Name').fill('Pune School Supplies');
   await save(a);
   await a.getByRole('button', { name: 'New order' }).click();
-  await dialog(a).getByLabel('Quantity').fill('40');
+  await dialog(a).getByLabel('Quantity', { exact: true }).fill('40');
   await dialog(a).getByLabel('Price of one, in rupees').fill('250');
   await dialog(a).getByRole('button', { name: 'Send for approval' }).click();
   await expect(row(a, /PO\/.*Pune School Supplies.*10,000.*Waiting for approval/)).toBeVisible();
@@ -1484,6 +1484,13 @@ test('something is ordered, approved, delivered, billed and paid for', async ({ 
   await expect(row(page, /PAPER-A4/)).toContainText('40 reams');
   await expect(row(page, /PAPER-A4/)).not.toContainText('Running low');
   await axe(page);
+
+  // The shelf is counted, and two reams turn out to be missing.
+  await page.getByRole('button', { name: 'Count the stock' }).click();
+  await dialog(page).getByLabel('A4 paper, counted (reams)').fill('38');
+  await dialog(page).getByLabel('Note on this count').fill('Year-end count');
+  await dialog(page).getByRole('button', { name: 'Count the stock' }).click();
+  await expect(row(page, /PAPER-A4/)).toContainText('38 reams');
 
   await a.reload();
   await row(a, /PO\//).getByRole('button', { name: 'Open' }).click();

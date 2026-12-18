@@ -42,6 +42,7 @@ const CHAINS: Record<string, { role: string; upTo?: number }[]> = {
   PAYROLL: [{ role: 'PRINCIPAL' }],
   REQUISITION: [{ role: 'PRINCIPAL' }, { role: 'VICE_PRINCIPAL' }],
   PURCHASE_ORDER: [{ role: 'PRINCIPAL' }],
+  ASSET_DISPOSAL: [{ role: 'PRINCIPAL' }],
   VENDOR_BILL_MISMATCH: [{ role: 'PRINCIPAL' }],
   SCHOLARSHIP_AWARD: [{ role: 'PRINCIPAL' }, { role: 'VICE_PRINCIPAL' }],
   INVOICE_CANCEL: [{ role: 'PRINCIPAL' }],

@@ -245,6 +245,19 @@ export const purchaseOrderSchema = z.object({
   requisitionId: z.uuid().optional(),
   lines: z.array(z.object({ itemId: z.uuid(), quantity: z.int().min(1).max(1_000_000), unitPrice: paise })).min(1).max(100),
 });
+export const stockCountSchema = z.object({
+  note: z.string().trim().min(3).max(500),
+  lines: z.array(z.object({ itemId: z.uuid(), counted: z.int().min(0).max(10_000_000) })).min(1).max(500)
+    .refine((l) => new Set(l.map((x) => x.itemId)).size === l.length, 'An item is listed twice.'),
+});
+export const disposeAssetSchema = z.object({ reason: text });
+export interface StockVariance {
+  itemId: string;
+  item: string;
+  before: number;
+  counted: number;
+  difference: number;
+}
 export const goodsReceiptSchema = z.object({
   receivedOn: date,
   lines: z
