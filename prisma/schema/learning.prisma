@@ -69,6 +69,7 @@ enum SubmissionStatus {
 enum MaterialKind {
   LINK
   VIDEO
+  FILE
 }
 
 enum PromotionStatus {

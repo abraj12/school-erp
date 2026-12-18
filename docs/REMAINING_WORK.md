@@ -32,13 +32,13 @@ Everything still to be coded, from all phases, in the order it is being done. An
 - [ ] Invoice runs as a background job
 
 ## Batch 4: academics
-- [ ] File attachments on homework
-- [ ] File uploads for study material
+- [x] File attachments on homework
+- [x] File uploads for study material
 - [ ] Marks moderation screen
 - [ ] Exam seating and admit cards
 - [ ] Rank lists
-- [ ] Attachments on circulars and announcements
-- [ ] Edit an event; per-class audience on screen
+- [x] Attachments on circulars and announcements
+- [x] Edit an event; per-class audience on screen
 - [ ] Monthly attendance register and low-attendance report
 
 ## Batch 5: parents, students and communication

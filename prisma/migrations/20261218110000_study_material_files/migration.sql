@@ -1,0 +1,1 @@
+ALTER TYPE "MaterialKind" ADD VALUE 'FILE';

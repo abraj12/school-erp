@@ -3,6 +3,7 @@ import type { AttentionRow, HomeworkMatrixRow, HomeworkView, Page, StudyMaterial
 import { useQuery } from '@tanstack/react-query';
 import { useTranslations } from 'next-intl';
 import { useState } from 'react';
+import { AttachmentsDialog } from '@/components/documents';
 import { TablePanel } from '@/components/table';
 import { Button, Dialog, Field, FormError, LoadError, Loading, PageTitle, Panel, Select } from '@/components/ui';
 import { api } from '@/lib/api';
@@ -82,6 +83,8 @@ export default function HomeworkPage() {
   const can = useCan();
   const [open, setOpen] = useState<Open | null>(null);
   const [viewing, setViewing] = useState<HomeworkView | null>(null);
+  const [kind, setKind] = useState('LINK');
+  const [filesOf, setFilesOf] = useState<{ title: string; path: string } | null>(null);
   const act = useSend(() => setOpen(null));
   const homework = useQuery({ queryKey: ['homework'], queryFn: list<HomeworkView>('/homework') });
   const teaching = useQuery({ queryKey: ['my-teaching'], queryFn: list<TeachingPair>('/me/teaching') });
@@ -100,7 +103,7 @@ export default function HomeworkPage() {
     if (open?.kind === 'homework') {
       return act.mutate({ path: '/homework', body: { sectionId: p.sectionId, subjectId: p.subjectId, title: text('title'), instructions: text('instructions'), dueAt: inIndia(text('dueAt')), online: f.get('online') === 'on', allowLate: f.get('allowLate') === 'on', ...(text('maxMarks') ? { maxMarks: Number(text('maxMarks')) } : {}) } });
     }
-    act.mutate({ path: '/study-materials', body: { classId: p.classId, sectionId: p.sectionId, subjectId: p.subjectId, kind: text('kind'), title: text('title'), url: text('url') } });
+    act.mutate({ path: '/study-materials', body: { classId: p.classId, sectionId: p.sectionId, subjectId: p.subjectId, kind: text('kind'), title: text('title'), ...(text('kind') === 'FILE' ? {} : { url: text('url') }) } });
   };
   return (
     <>
@@ -116,6 +119,7 @@ export default function HomeworkPage() {
             <span key="a" className="flex flex-wrap gap-2">
               {can('homework.manage') && h.status === 'DRAFT' && <Button variant="secondary" onClick={() => act.mutate({ path: `/homework/${h.id}/publish` })}>{t('publish')}</Button>}
               {can('homework.manage') && h.status === 'PUBLISHED' && <Button variant="secondary" onClick={() => act.mutate({ path: `/homework/${h.id}/close` })}>{t('closeIt')}</Button>}
+              <Button variant="secondary" onClick={() => setFilesOf({ title: t('filesFor', { name: h.title }), path: `/homework/${h.id}/files` })}>{t('files')}</Button>
               {h.status !== 'DRAFT' && <Button variant="secondary" onClick={() => setViewing(h)}>{t('classList')}</Button>}
             </span>,
           ] }))}
@@ -127,9 +131,12 @@ export default function HomeworkPage() {
             head={[t('homeworkTitle'), t('section'), t('subject'), t('actions')]}
             empty={t('noMaterials')}
             rows={(materials.data?.items ?? []).map((m) => ({ key: m.id, cells: [
-              <a key="l" className="underline" href={m.url} target="_blank" rel="noopener noreferrer">{m.title}</a>,
+              m.kind === 'FILE' ? m.title : <a key="l" className="underline" href={m.url} target="_blank" rel="noopener noreferrer">{m.title}</a>,
               m.section ? `${m.class} ${m.section}` : m.class, m.subject,
-              <Button key="b" variant="secondary" onClick={() => act.mutate({ path: `/study-materials/${m.id}/publish`, body: { published: !m.published } })}>{m.published ? t('hide') : t('showParents')}</Button>,
+              <span key="b" className="flex flex-wrap gap-2">
+                <Button variant="secondary" onClick={() => setFilesOf({ title: t('filesFor', { name: m.title }), path: `/study-materials/${m.id}/files` })}>{t('files')}</Button>
+                <Button variant="secondary" onClick={() => act.mutate({ path: `/study-materials/${m.id}/publish`, body: { published: !m.published } })}>{m.published ? t('hide') : t('showParents')}</Button>
+              </span>,
             ] }))}
           />
         )}
@@ -162,11 +169,12 @@ export default function HomeworkPage() {
           )}
           {open?.kind === 'material' && (
             <>
-              <Select label={t('kind')} name="kind">
+              <Select label={t('kind')} name="kind" value={kind} onChange={(e) => setKind(e.target.value)}>
                 <option value="LINK">{t('LINK')}</option>
                 <option value="VIDEO">{t('VIDEO')}</option>
+                <option value="FILE">{t('FILE')}</option>
               </Select>
-              <Field label={t('url')} name="url" type="url" placeholder="https://" required />
+              {kind === 'FILE' ? <p className="text-sm text-ink-soft">{t('uploadAfter')}</p> : <Field label={t('url')} name="url" type="url" placeholder="https://" required />}
             </>
           )}
           <FormError error={act.error} />
@@ -176,6 +184,7 @@ export default function HomeworkPage() {
           </div>
         </form>
       </Dialog>
+      <AttachmentsDialog title={filesOf?.title ?? ''} path={filesOf?.path ?? ''} open={filesOf !== null} onClose={() => setFilesOf(null)} canAdd={can('homework.manage') || can('materials.manage')} />
     </>
   );
 }

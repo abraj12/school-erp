@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import type { AttachedFileView } from './files.js';
 
 const name = z.string().trim().min(1).max(150);
 const date = z.iso.date();
@@ -231,15 +232,19 @@ export const returnSchema = z.object({ feedback });
 export const tickSchema = z.object({ enrollmentId: z.uuid(), marks: z.int().min(0).optional(), feedback: feedback.optional() });
 export const submitHomeworkSchema = z.object({ student: z.uuid(), text: z.string().trim().min(1).max(20_000) });
 
-export const materialSchema = z.object({
-  classId: z.uuid(),
-  sectionId: z.uuid().optional(),
-  subjectId: z.uuid(),
-  kind: z.enum(['LINK', 'VIDEO']),
-  title: name,
-  // Only https: a stored javascript: or file: link would run or open in a parent's browser.
-  url: z.url({ protocol: /^https$/ }).max(2000),
-});
+export const materialSchema = z
+  .object({
+    classId: z.uuid(),
+    sectionId: z.uuid().optional(),
+    subjectId: z.uuid(),
+    kind: z.enum(['LINK', 'VIDEO', 'FILE']),
+    title: name,
+    // Only https: a stored javascript: or file: link would run or open in a parent's browser.
+    url: z.url({ protocol: /^https$/ }).max(2000).optional(),
+  })
+  .refine((v) => v.kind === 'FILE' || v.url !== undefined, { path: ['url'], message: 'Give the link to share.' });
+/** Attaches an upload to the record named in the path. */
+export const attachFileSchema = z.object({ fileId: z.uuid() });
 export const publishMaterialSchema = z.object({ published: z.boolean() });
 
 export interface HomeworkView {
@@ -280,16 +285,20 @@ export interface ChildHomework {
   state: 'PENDING' | 'SUBMITTED' | 'RETURNED' | 'EVALUATED';
   marks: number | null;
   feedback: string | null;
+  /** Only files that have passed the virus check. */
+  files: AttachedFileView[];
 }
 export interface StudyMaterialView {
   id: string;
   title: string;
   url: string;
-  kind: 'LINK' | 'VIDEO';
+  kind: 'LINK' | 'VIDEO' | 'FILE';
   subject: string;
   class: string;
   section: string | null;
   published: boolean;
+  /** For parents, only files that have passed the virus check. */
+  files: AttachedFileView[];
 }
 export interface AttentionRow {
   studentId: string;
@@ -333,20 +342,21 @@ export interface PromotionRunView {
 }
 export type PromotionRunListItem = Omit<PromotionRunView, 'items'>;
 
-export const eventSchema = z
-  .object({
-    academicYearId: z.uuid(),
-    title: name,
-    startsAt: z.iso.datetime({ offset: true }),
-    endsAt: z.iso.datetime({ offset: true }),
-    audience: z
-      .object({
-        staff: z.boolean().optional(),
-        guardians: z.union([z.strictObject({ all: z.literal(true) }), z.strictObject({ classIds: z.array(z.uuid()).min(1).max(100) })]).optional(),
-      })
-      .refine((v) => v.staff || v.guardians, 'Choose who this event is for.'),
-  })
-  .refine((v) => Date.parse(v.endsAt) > Date.parse(v.startsAt), { path: ['endsAt'], message: 'The event must end after it starts.' });
+const eventFields = {
+  title: name,
+  startsAt: z.iso.datetime({ offset: true }),
+  endsAt: z.iso.datetime({ offset: true }),
+  audience: z
+    .object({
+      staff: z.boolean().optional(),
+      guardians: z.union([z.strictObject({ all: z.literal(true) }), z.strictObject({ classIds: z.array(z.uuid()).min(1).max(100) })]).optional(),
+    })
+    .refine((v) => v.staff || v.guardians, 'Choose who this event is for.'),
+};
+const endsAfterStart = (v: { startsAt: string; endsAt: string }) => Date.parse(v.endsAt) > Date.parse(v.startsAt);
+const endsAfterStartMessage = { path: ['endsAt'], message: 'The event must end after it starts.' };
+export const eventSchema = z.object({ academicYearId: z.uuid(), ...eventFields }).refine(endsAfterStart, endsAfterStartMessage);
+export const updateEventSchema = z.object(eventFields).refine(endsAfterStart, endsAfterStartMessage);
 export const calendarQuerySchema = z
   .object({ from: date, to: date })
   .refine((v) => v.to >= v.from && Date.parse(v.to) - Date.parse(v.from) <= 400 * 86_400_000, { path: ['to'], message: 'Choose a shorter range.' });

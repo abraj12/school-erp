@@ -3,6 +3,7 @@ import type { AnnouncementView, Audience, DeliveryLogRow, Page } from '@erp/cont
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useTranslations } from 'next-intl';
 import { useState } from 'react';
+import { AttachmentsDialog } from '@/components/documents';
 import { TablePanel } from '@/components/table';
 import { Button, Dialog, Field, FormError, LoadError, Loading, PageTitle } from '@/components/ui';
 import { api } from '@/lib/api';
@@ -12,6 +13,7 @@ export default function AnnouncementsPage() {
   const c = useTranslations('common');
   const qc = useQueryClient();
   const [writing, setWriting] = useState(false);
+  const [filesOf, setFilesOf] = useState<AnnouncementView | null>(null);
   const [confirming, setConfirming] = useState<{ item: AnnouncementView; recipients: number } | null>(null);
   const list = useQuery({ queryKey: ['announcements'], queryFn: () => api<Page<AnnouncementView>>('/announcements') });
   const log = useQuery({ queryKey: ['deliveries'], queryFn: () => api<Page<DeliveryLogRow>>('/notification-deliveries') });
@@ -50,9 +52,12 @@ export default function AnnouncementsPage() {
           head={[t('subject'), t('status'), t('actions')]}
           empty={t('none')}
           rows={list.data.items.map((a) => ({ key: a.id, cells: [a.title, t(a.status),
-            a.status === 'DRAFT' ? <Button variant="secondary" onClick={() => preview.mutate(a)}>{t('publish')}</Button>
-            : a.status === 'PUBLISHED' ? <Button variant="secondary" onClick={() => move.mutate({ id: a.id, to: 'retract' })}>{t('retract')}</Button>
-            : null,
+            <span key="a" className="flex flex-wrap gap-2">
+              <Button variant="secondary" onClick={() => setFilesOf(a)}>{t('files')}</Button>
+              {a.status === 'DRAFT' ? <Button variant="secondary" onClick={() => preview.mutate(a)}>{t('publish')}</Button>
+                : a.status === 'PUBLISHED' ? <Button variant="secondary" onClick={() => move.mutate({ id: a.id, to: 'retract' })}>{t('retract')}</Button>
+                : null}
+            </span>,
           ] }))}
         />
         <FormError error={preview.error ?? (confirming ? null : move.error)} />
@@ -88,6 +93,7 @@ export default function AnnouncementsPage() {
           </div>
         </form>
       </Dialog>
+      <AttachmentsDialog title={filesOf ? t('filesFor', { name: filesOf.title }) : ''} path={filesOf ? `/announcements/${filesOf.id}/files` : ''} open={filesOf !== null} onClose={() => setFilesOf(null)} canAdd={filesOf?.status === 'DRAFT'} />
       <Dialog title={confirming ? t('confirmTitle', { title: confirming.item.title }) : ''} open={confirming !== null} onClose={() => setConfirming(null)}>
         {confirming && (
           <div className="flex flex-col gap-4">

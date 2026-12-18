@@ -1,5 +1,6 @@
 import { Module } from '@nestjs/common';
 import { AttendanceModule } from '../attendance/attendance.module.js';
+import { FilesModule } from '../files/files.module.js';
 import { FinanceModule } from '../finance/finance.module.js';
 import { IamModule } from '../iam/iam.module.js';
 import { Certificates, CertificatesController } from './certificates.js';
@@ -14,7 +15,7 @@ import { NotificationsModule } from '../notifications/notifications.module.js';
 import { Timetables, TimetablesController } from './timetable.js';
 
 @Module({
-  imports: [FinanceModule, NotificationsModule, AttendanceModule, IamModule],
+  imports: [FinanceModule, FilesModule, NotificationsModule, AttendanceModule, IamModule],
   controllers: [TimetablesController, ExamsController, ReportCardsController, HomeworkController, PromotionController, EventsController, CertificatesController, SchoolDocumentsController, SyncController],
   providers: [Timetables, Exams, ReportCards, HomeworkService, Promotion, Events, Certificates, SchoolDocuments, Sync],
 })

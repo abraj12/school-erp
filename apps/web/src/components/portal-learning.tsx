@@ -3,6 +3,7 @@ import type { CalendarItem, ChildCertificate, ChildHomework, ChildReportCard, Le
 import { useQuery } from '@tanstack/react-query';
 import { useTranslations } from 'next-intl';
 import { useState } from 'react';
+import { FileLinks } from '@/components/documents';
 import { Button, Dialog, FormError, LoadError, Loading, Panel } from '@/components/ui';
 import { dateTime, list, useSend } from '@/lib/learning';
 
@@ -26,6 +27,7 @@ function Homework({ studentId }: { studentId: string }) {
             <li key={h.id} className="py-3 text-sm">
               <div className="font-semibold">{h.subject}: {h.title}</div>
               <p className="mt-1 whitespace-pre-line">{h.instructions}</p>
+              <FileLinks files={h.files} />
               <p className="mt-1 text-ink-soft">{t('due', { when: dateTime.format(new Date(h.dueAt)) })}</p>
               <p className="mt-1">
                 {h.online || h.state !== 'PENDING' ? t(h.state) : t('notebook')}
@@ -146,7 +148,8 @@ function Materials({ studentId }: { studentId: string }) {
       <ul>
         {q.data.items.map((m) => (
           <li key={m.id}>
-            <a className="inline-flex min-h-10 items-center text-sm underline" href={m.url} target="_blank" rel="noopener noreferrer">{m.subject}: {m.title}</a>
+            {m.kind === 'FILE' ? <span className="text-sm">{m.subject}: {m.title}</span> : <a className="inline-flex min-h-10 items-center text-sm underline" href={m.url} target="_blank" rel="noopener noreferrer">{m.subject}: {m.title}</a>}
+            <FileLinks files={m.files} />
           </li>
         ))}
       </ul>

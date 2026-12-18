@@ -1,7 +1,7 @@
 import { Body, Controller, Get, HttpCode, Inject, Injectable, Param, ParseUUIDPipe, Post, Query } from '@nestjs/common';
 import {
-  evaluateSchema, homeworkSchema, materialSchema, publishMaterialSchema, returnSchema, studentQuery, submitHomeworkSchema, tickSchema,
-  type AttentionRow, type ChildHomework, type HomeworkMatrixRow, type HomeworkView, type StudyMaterialView, type TeachingPair,
+  attachFileSchema, evaluateSchema, homeworkSchema, materialSchema, publishMaterialSchema, returnSchema, studentQuery, submitHomeworkSchema, tickSchema,
+  type AttachedFileView, type AttentionRow, type ChildHomework, type HomeworkMatrixRow, type HomeworkView, type StudyMaterialView, type TeachingPair,
 } from '@erp/contracts';
 import type { z } from 'zod';
 import { CLOCK, type Clock } from '../../common/clock.js';
@@ -13,6 +13,7 @@ import { Valid } from '../../common/zod.js';
 import { Prisma } from '../../generated/prisma/client.js';
 import { AttendanceService } from '../attendance/attendance.service.js';
 import { audit } from '../audit/index.js';
+import { FilesService } from '../files/application/files.service.js';
 import { today } from '../iam/application/access.service.js';
 import { Authenticated, RequirePermission } from '../iam/http/decorators.js';
 import { SETTINGS } from '../platform/application/settings.js';
@@ -24,13 +25,79 @@ type Permission = 'homework.read' | 'homework.manage' | 'materials.manage' | 'an
 const fullName = (p: { firstName: string; lastName: string | null }) => [p.firstName, p.lastName].filter(Boolean).join(' ');
 const joinNames = (names: string[]) => (names.length < 2 ? names.join('') : `${names.slice(0, -1).join(', ')} and ${names.at(-1)}`);
 
+const HOMEWORK_FILE = 'homework';
+const MATERIAL_FILE = 'study_material';
+
 @Injectable()
 export class HomeworkService {
   constructor(
     @Inject(DB) private readonly db: Db,
     @Inject(CLOCK) private readonly clock: Clock,
     private readonly attendance: AttendanceService,
+    private readonly files: FilesService,
   ) {}
+
+  onModuleInit() {
+    this.files.registerOwner(HOMEWORK_FILE, async (id, auth) => {
+      const h = await this.db.homework.findUnique({ where: { id } });
+      if (!h) return false;
+      if (auth.permissions.has('homework.read')) return true;
+      if (await this.db.teachingAssignment.count({ where: { ...this.teaching(auth.personId, h.subjectId), sectionId: h.sectionId } })) return true;
+      if (h.status !== 'PUBLISHED' && h.status !== 'CLOSED') return false;
+      return (await this.db.enrollment.count({ where: { sectionId: h.sectionId, status: 'ACTIVE', student: { guardians: { some: { portalAccess: true, guardian: { personId: auth.personId } } } } } })) > 0;
+    });
+    this.files.registerOwner(MATERIAL_FILE, async (id, auth) => {
+      const m = await this.db.studyMaterial.findUnique({ where: { id } });
+      if (!m) return false;
+      if (auth.permissions.has('materials.manage') || m.createdBy === auth.userId) return true;
+      if (!m.published) return false;
+      return (await this.db.enrollment.count({
+        where: { status: 'ACTIVE', section: { classId: m.classId, ...(m.sectionId ? { id: m.sectionId } : {}) }, student: { guardians: { some: { portalAccess: true, guardian: { personId: auth.personId } } } } },
+      })) > 0;
+    });
+  }
+
+  /** Files by owner, newest last. Parents are shown only what has passed the virus check. */
+  private async filesOf(type: string, ids: string[], cleanOnly: boolean): Promise<Map<string, AttachedFileView[]>> {
+    const out = new Map<string, AttachedFileView[]>();
+    if (ids.length === 0) return out;
+    const rows = await this.db.file.findMany({ where: { ownerType: type, ownerId: { in: ids }, ...(cleanOnly ? { scanStatus: 'CLEAN' } : {}) }, orderBy: { linkedAt: 'asc' } });
+    for (const f of rows) out.set(f.ownerId!, [...(out.get(f.ownerId!) ?? []), { id: f.id, name: f.originalName, scan: f.scanStatus }]);
+    return out;
+  }
+
+  async homeworkFiles(id: string, auth: AuthContext): Promise<AttachedFileView[]> {
+    await this.load(id, auth, 'homework.read');
+    return (await this.filesOf(HOMEWORK_FILE, [id], false)).get(id) ?? [];
+  }
+
+  async attachToHomework(id: string, fileId: string, auth: AuthContext, actor: Actor) {
+    await this.load(id, auth, 'homework.manage');
+    return this.db.$transaction(async (tx) => {
+      await this.files.attach(tx, fileId, { type: HOMEWORK_FILE, id, classification: 'CONFIDENTIAL' }, actor);
+      await audit(tx, actor, { action: 'homework.file_attached', entityType: 'homework', entityId: id });
+      return { fileId };
+    });
+  }
+
+  private async ownMaterial(id: string, auth: AuthContext) {
+    const m = await this.db.studyMaterial.findFirst({ where: { id, ...(auth.permissions.has('materials.manage') ? {} : { createdBy: auth.userId }) }, select: { id: true } });
+    if (!m) throw errors.notFound();
+  }
+
+  async materialFiles(id: string, auth: AuthContext): Promise<AttachedFileView[]> {
+    await this.ownMaterial(id, auth);
+    return (await this.filesOf(MATERIAL_FILE, [id], false)).get(id) ?? [];
+  }
+
+  async attachToMaterial(id: string, fileId: string, auth: AuthContext, actor: Actor) {
+    await this.ownMaterial(id, auth);
+    return this.db.$transaction(async (tx) => {
+      await this.files.attach(tx, fileId, { type: MATERIAL_FILE, id, classification: 'CONFIDENTIAL' }, actor);
+      await audit(tx, actor, { action: 'study_material.file_attached', entityType: 'study_material', entityId: id });
+      return { fileId };
+    });
+  }
 
   private teaching(personId: string, subjectId?: string): Prisma.TeachingAssignmentWhereInput {
     const now = today(this.clock);
@@ -157,9 +224,10 @@ export class HomeworkService {
       take: 100,
       include: { subject: true, submissions: { where: { enrollmentId: e.id }, orderBy: { attempt: 'desc' }, take: 1 } },
     });
+    const attached = await this.filesOf(HOMEWORK_FILE, rows.map((h) => h.id), true);
     return rows.map((h) => {
       const x = h.submissions[0];
-      return { id: h.id, title: h.title, instructions: h.instructions, subject: h.subject.name, dueAt: h.dueAt.toISOString(), online: h.online, maxMarks: h.maxMarks, state: x?.status ?? 'PENDING', marks: x?.marks ?? null, feedback: x?.feedback ?? null };
+      return { id: h.id, title: h.title, instructions: h.instructions, subject: h.subject.name, dueAt: h.dueAt.toISOString(), online: h.online, maxMarks: h.maxMarks, state: x?.status ?? 'PENDING', marks: x?.marks ?? null, feedback: x?.feedback ?? null, files: attached.get(h.id) ?? [] };
     });
   }
 
@@ -198,7 +266,7 @@ export class HomeworkService {
       });
       if (!teaches) throw errors.notFound();
     }
-    return this.db.studyMaterial.create({ data: { ...input, sectionId: input.sectionId ?? null, createdBy: actor.userId }, select: { id: true } });
+    return this.db.studyMaterial.create({ data: { ...input, url: input.url ?? '', sectionId: input.sectionId ?? null, createdBy: actor.userId }, select: { id: true } });
   }
 
   async materials(auth: AuthContext): Promise<StudyMaterialView[]> {
@@ -208,7 +276,8 @@ export class HomeworkService {
       take: 300,
       include: { class: true, section: true, subject: true },
     });
-    return rows.map((m) => ({ id: m.id, title: m.title, url: m.url, kind: m.kind, subject: m.subject.name, class: m.class.name, section: m.section?.name ?? null, published: m.published }));
+    const attached = await this.filesOf(MATERIAL_FILE, rows.map((m) => m.id), false);
+    return rows.map((m) => ({ id: m.id, title: m.title, url: m.url, kind: m.kind, subject: m.subject.name, class: m.class.name, section: m.section?.name ?? null, published: m.published, files: attached.get(m.id) ?? [] }));
   }
 
   async setPublished(id: string, published: boolean, auth: AuthContext) {
@@ -229,7 +298,8 @@ export class HomeworkService {
       orderBy: { id: 'desc' },
       include: { class: true, section: true, subject: true },
     });
-    return rows.map((m) => ({ id: m.id, title: m.title, url: m.url, kind: m.kind, subject: m.subject.name, class: m.class.name, section: m.section?.name ?? null, published: true }));
+    const attached = await this.filesOf(MATERIAL_FILE, rows.map((m) => m.id), true);
+    return rows.map((m) => ({ id: m.id, title: m.title, url: m.url, kind: m.kind, subject: m.subject.name, class: m.class.name, section: m.section?.name ?? null, published: true, files: attached.get(m.id) ?? [] }));
   }
 
   // ---- students who need attention
@@ -331,6 +401,30 @@ export class HomeworkController {
   @HttpCode(200)
   sendBack(@Param('id', ParseUUIDPipe) id: string, @Body(new Valid(returnSchema)) b: In<typeof returnSchema>, @Auth() ctx: AuthContext) {
     return this.homework.decide(id, 'RETURNED', b, ctx);
+  }
+
+  @RequirePermission('homework.read', { scopes })
+  @Get('homework/:id/files')
+  async homeworkFiles(@Param('id', ParseUUIDPipe) id: string, @Auth() ctx: AuthContext) {
+    return list(await this.homework.homeworkFiles(id, ctx));
+  }
+
+  @RequirePermission('homework.manage', { scopes })
+  @Post('homework/:id/files')
+  attachHomework(@Param('id', ParseUUIDPipe) id: string, @Body(new Valid(attachFileSchema)) b: In<typeof attachFileSchema>, @Auth() ctx: AuthContext, @CurrentActor() actor: Actor) {
+    return this.homework.attachToHomework(id, b.fileId, ctx, actor);
+  }
+
+  @RequirePermission('materials.manage', { scopes })
+  @Get('study-materials/:id/files')
+  async materialFiles(@Param('id', ParseUUIDPipe) id: string, @Auth() ctx: AuthContext) {
+    return list(await this.homework.materialFiles(id, ctx));
+  }
+
+  @RequirePermission('materials.manage', { scopes })
+  @Post('study-materials/:id/files')
+  attachMaterial(@Param('id', ParseUUIDPipe) id: string, @Body(new Valid(attachFileSchema)) b: In<typeof attachFileSchema>, @Auth() ctx: AuthContext, @CurrentActor() actor: Actor) {
+    return this.homework.attachToMaterial(id, b.fileId, ctx, actor);
   }
 
   /** Only the caller's own assignments. */

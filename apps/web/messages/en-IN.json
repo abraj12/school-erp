@@ -519,7 +519,9 @@
     "event": "About",
     "channel": "Channel",
     "to": "To",
-    "result": "Result"
+    "result": "Result",
+    "files": "Files",
+    "filesFor": "Files for {name}"
   },
   "facilities": {
     "title": "Rooms",
@@ -1305,7 +1307,11 @@
     "attention": "Students who need attention",
     "noAttention": "Nobody is below the attendance minimum or has failed two or more subjects.",
     "student": "Student",
-    "why": "Why"
+    "why": "Why",
+    "files": "Files",
+    "FILE": "A file you upload",
+    "uploadAfter": "Save, then use Files to upload it.",
+    "filesFor": "Files for {name}"
   },
   "promotion": {
     "title": "Promotion",
@@ -1372,7 +1378,12 @@
     "PUBLISHED": "Published",
     "CANCELLED": "Cancelled",
     "publish": "Publish",
-    "cancelEvent": "Cancel event"
+    "cancelEvent": "Cancel event",
+    "edit": "Edit event",
+    "editNamed": "Edit {name}",
+    "someClassesPick": "Parents of chosen classes",
+    "chooseClasses": "Choose the classes",
+    "pickClass": "Choose at least one class."
   },
   "certificates": {
     "title": "Certificates",
@@ -2278,7 +2289,11 @@
     "MARKSHEET": "Previous marksheet",
     "ADDRESS_PROOF": "Address proof",
     "MEDICAL": "Medical record",
-    "OTHER": "Other"
+    "OTHER": "Other",
+    "noFiles": "No files attached yet.",
+    "addFile": "Add a file",
+    "files": "Files",
+    "filesFor": "Files for {name}"
   },
   "photo": {
     "title": "Photo",

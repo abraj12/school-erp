@@ -1,5 +1,5 @@
-import { Body, Controller, Delete, Get, Header, HttpCode, Inject, Injectable, Param, ParseUUIDPipe, Post, Query, Req } from '@nestjs/common';
-import { calendarQuerySchema, eventSchema, yearQuerySchema, type CalendarItem, type EventView } from '@erp/contracts';
+import { Body, Controller, Delete, Get, Header, HttpCode, Inject, Injectable, Param, ParseUUIDPipe, Patch, Post, Query, Req } from '@nestjs/common';
+import { calendarQuerySchema, eventSchema, updateEventSchema, yearQuerySchema, type CalendarItem, type EventView } from '@erp/contracts';
 import type { z } from 'zod';
 import { CLOCK, type Clock } from '../../common/clock.js';
 import { randomToken, sha256 } from '../../common/crypto.js';
@@ -39,6 +39,23 @@ export class Events {
     return this.db.calendarEvent.create({
       data: { academicYearId: input.academicYearId, title: input.title, kind: 'EVENT', startsAt: new Date(input.startsAt), endsAt: new Date(input.endsAt), allDay: false, audience: input.audience as Prisma.InputJsonObject, createdBy: actor.userId },
       select: { id: true },
+    });
+  }
+
+  /** An event can be changed until it is cancelled, whether or not it has been published. */
+  async update(id: string, input: In<typeof updateEventSchema>, actor: Actor) {
+    return this.db.$transaction(async (tx) => {
+      const r = await tx.calendarEvent.updateMany({
+        where: { id, kind: 'EVENT', status: { in: ['DRAFT', 'PUBLISHED'] } },
+        data: { title: input.title, startsAt: new Date(input.startsAt), endsAt: new Date(input.endsAt), audience: input.audience as Prisma.InputJsonObject, updatedBy: actor.userId },
+      });
+      if (r.count === 0) {
+        if (!(await tx.calendarEvent.count({ where: { id, kind: 'EVENT' } }))) throw errors.notFound();
+        throw errors.rule('INVALID_TRANSITION', 'A cancelled event cannot be changed.');
+      }
+      await emit(tx, { type: 'event.changed', aggregateType: 'calendar_event', aggregateId: id, payload: {} });
+      await audit(tx, actor, { action: 'event.updated', entityType: 'calendar_event', entityId: id });
+      return { id };
     });
   }
 
@@ -152,6 +169,12 @@ export class EventsController {
   @Post('events')
   create(@Body(new Valid(eventSchema)) b: In<typeof eventSchema>, @CurrentActor() actor: Actor) {
     return this.events.create(b, actor);
+  }
+
+  @RequirePermission('events.manage')
+  @Patch('events/:id')
+  update(@Param('id', ParseUUIDPipe) id: string, @Body(new Valid(updateEventSchema)) b: In<typeof updateEventSchema>, @CurrentActor() actor: Actor) {
+    return this.events.update(id, b, actor);
   }
 
   @RequirePermission('events.manage')

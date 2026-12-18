@@ -27,6 +27,81 @@ export async function upload(file: File, classification: 'CONFIDENTIAL' | 'RESTR
   return intent.id;
 }
 
+/** Opens a checked file in the browser's download. */
+export function useDownload() {
+  return useMutation({
+    mutationFn: (fileId: string) => api<{ url: string }>(`/files/${fileId}/download-url`),
+    onSuccess: ({ url }) => {
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = '';
+      a.click();
+    },
+  });
+}
+
+/** Download buttons for files a parent or other reader may open. */
+export function FileLinks({ files }: { files: AttachedFileView[] }) {
+  const t = useTranslations('documents');
+  const download = useDownload();
+  if (files.length === 0) return null;
+  return (
+    <div className="mt-1 flex flex-wrap gap-2">
+      {files.map((f) => (
+        <Button key={f.id} variant="secondary" aria-label={t('downloadNamed', { name: f.name })} onClick={() => download.mutate(f.id)}>{f.name}</Button>
+      ))}
+      <FormError error={download.error} />
+    </div>
+  );
+}
+
+/** The files attached to one record, with a picker to add another. */
+export function AttachmentsDialog({ title, path, open, onClose, canAdd }: { title: string; path: string; open: boolean; onClose: () => void; canAdd: boolean }) {
+  const t = useTranslations('documents');
+  const c = useTranslations('common');
+  const qc = useQueryClient();
+  const q = useQuery({
+    queryKey: ['attachments', path],
+    enabled: open,
+    queryFn: () => api<{ items: AttachedFileView[] }>(path),
+    refetchInterval: (x) => (x.state.data?.items.some((f) => f.scan === 'PENDING') ? 3000 : false),
+  });
+  const add = useMutation({
+    mutationFn: async (file: File) => {
+      if (!TYPES.includes(file.type)) throw new Error(t('wrongType'));
+      const fileId = await upload(file, 'CONFIDENTIAL', t('uploadFailed'));
+      await api(path, { method: 'POST', body: { fileId } });
+    },
+    onSuccess: () => qc.invalidateQueries({ queryKey: ['attachments', path] }),
+  });
+  const download = useDownload();
+  return (
+    <Dialog title={title} open={open} onClose={onClose}>
+      {!q.data ? <Loading /> : (
+        <div className="flex flex-col gap-4 text-sm">
+          {q.data.items.length === 0 ? <p className="text-ink-soft">{t('noFiles')}</p> : (
+            <ul className="divide-y divide-line">
+              {q.data.items.map((f) => (
+                <li key={f.id} className="flex flex-wrap items-center justify-between gap-3 py-2">
+                  <span className="min-w-0 break-all">{f.name}{f.scan !== 'CLEAN' && <span role="status" className={`block ${f.scan === 'PENDING' ? 'text-ink-soft' : 'text-alarm'}`}>{t(`scan_${f.scan}`)}</span>}</span>
+                  {f.scan === 'CLEAN' && <Button variant="secondary" aria-label={t('downloadNamed', { name: f.name })} onClick={() => download.mutate(f.id)}>{t('download')}</Button>}
+                </li>
+              ))}
+            </ul>
+          )}
+          {canAdd && (
+            <Field label={t('addFile')} name="attachment" type="file" accept="application/pdf,image/jpeg,image/png,image/webp" disabled={add.isPending}
+              onChange={(e) => { const file = e.target.files?.[0]; if (file) add.mutate(file); e.target.value = ''; }} />
+          )}
+          {add.isPending && <p role="status">{t('uploading')}</p>}
+          <FormError error={add.error ?? download.error} />
+          <div className="flex justify-end"><Button variant="secondary" onClick={onClose}>{c('close')}</Button></div>
+        </div>
+      )}
+    </Dialog>
+  );
+}
+
 export function DocumentsPanel({ path, decisionPath, kinds, classification, canManage }: {
   /** List and create endpoint of the owning record. */
   path: string;

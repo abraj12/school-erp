@@ -1,5 +1,5 @@
 import { Body, Controller, Get, HttpCode, Inject, Module, Param, ParseUUIDPipe, Post, Put } from '@nestjs/common';
-import { announcementSchema, audiencePreviewSchema, type Audience, type AnnouncementView } from '@erp/contracts';
+import { announcementSchema, attachFileSchema, audiencePreviewSchema, type AttachedFileView, type Audience, type AnnouncementView } from '@erp/contracts';
 import type { z } from 'zod';
 import type { Db } from '../../common/db.js';
 import { errors } from '../../common/errors.js';
@@ -8,15 +8,52 @@ import { DB } from '../../common/tokens.js';
 import { Valid } from '../../common/zod.js';
 import type { AnnouncementStatus, Prisma } from '../../generated/prisma/client.js';
 import { audit } from '../audit/index.js';
+import { FilesService } from '../files/application/files.service.js';
+import { FilesModule } from '../files/files.module.js';
 import { RequirePermission } from '../iam/http/decorators.js';
 import { emit } from '../platform/events/outbox.js';
 import { resolveAudience } from './audience.js';
 
 type In<S extends z.ZodType> = z.output<S>;
+const FILE_OWNER = 'announcement';
 
 @Controller('announcements')
 export class AnnouncementsController {
-  constructor(@Inject(DB) private readonly db: Db) {}
+  constructor(
+    @Inject(DB) private readonly db: Db,
+    private readonly files: FilesService,
+  ) {}
+
+  onModuleInit() {
+    // Staff who manage announcements always; everyone else only while it is published and addressed to them.
+    this.files.registerOwner(FILE_OWNER, async (id, auth) => {
+      if (auth.permissions.has('announcements.manage')) return true;
+      const a = await this.db.announcement.findUnique({ where: { id }, select: { status: true, audience: true } });
+      if (a?.status !== 'PUBLISHED') return false;
+      return (await resolveAudience(this.db, a.audience as unknown as Audience)).includes(auth.personId);
+    });
+  }
+
+  @RequirePermission('announcements.manage')
+  @Get(':id/files')
+  async attached(@Param('id', ParseUUIDPipe) id: string) {
+    if (!(await this.db.announcement.count({ where: { id } }))) throw errors.notFound();
+    const rows = await this.db.file.findMany({ where: { ownerType: FILE_OWNER, ownerId: id }, orderBy: { linkedAt: 'asc' } });
+    return { items: rows.map((f): AttachedFileView => ({ id: f.id, name: f.originalName, scan: f.scanStatus })), nextCursor: null };
+  }
+
+  @RequirePermission('announcements.manage')
+  @Post(':id/files')
+  async attach(@Param('id', ParseUUIDPipe) id: string, @Body(new Valid(attachFileSchema)) b: In<typeof attachFileSchema>, @CurrentActor() actor: Actor) {
+    return this.db.$transaction(async (tx) => {
+      const a = await tx.announcement.findUnique({ where: { id }, select: { status: true } });
+      if (!a) throw errors.notFound();
+      if (a.status !== 'DRAFT') throw errors.rule('INVALID_TRANSITION', 'Files can be added only while the announcement is a draft.');
+      await this.files.attach(tx, b.fileId, { type: FILE_OWNER, id, classification: 'CONFIDENTIAL' }, actor);
+      await audit(tx, actor, { action: 'announcement.file_attached', entityType: 'announcement', entityId: id });
+      return { fileId: b.fileId };
+    });
+  }
 
   @RequirePermission('announcements.manage')
   @Get()
@@ -89,5 +126,5 @@ export class AnnouncementsController {
   }
 }
 
-@Module({ controllers: [AnnouncementsController] })
+@Module({ imports: [FilesModule], controllers: [AnnouncementsController] })
 export class AnnouncementsModule {}

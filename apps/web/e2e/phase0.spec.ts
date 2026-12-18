@@ -899,6 +899,23 @@ test('the teacher sets homework, a parent hands it in, and the marks come back',
   await expect(p.getByText('Teacher: Neat work')).toBeVisible();
 });
 
+test('a worksheet is attached to homework and the parent downloads it', async () => {
+  const t = teacher.tab;
+  await t.getByRole('button', { name: 'Back to homework' }).click();
+  await row(t, /Fractions worksheet/).getByRole('button', { name: 'Files' }).click();
+  await dialog(t).getByLabel('Add a file').setInputFiles({ name: 'worksheet.pdf', mimeType: 'application/pdf', buffer: pdf() });
+  await expect(dialog(t).getByRole('button', { name: 'Download worksheet.pdf' })).toBeVisible({ timeout: 45_000 });
+  await dialog(t).getByRole('button', { name: 'Close' }).click();
+  // The next test carries on from the class list.
+  await row(t, /Fractions worksheet/).getByRole('button', { name: 'Class list' }).click();
+
+  const p = parent.tab;
+  await p.reload();
+  const [file] = await Promise.all([p.waitForEvent('download'), p.getByRole('button', { name: 'Download worksheet.pdf' }).click()]);
+  expect(file.suggestedFilename()).toBe('worksheet.pdf');
+  await axe(p);
+});
+
 test('study material stays hidden until the teacher shows it to parents', async () => {
   const t = teacher.tab;
   await t.getByRole('button', { name: 'Back to homework' }).click();
@@ -1113,6 +1130,19 @@ test('a published school event appears on the parent\'s calendar', async () => {
   await p.reload();
   await expect(p.getByText('Annual sports day').first()).toBeVisible();
   await axe(p);
+});
+
+test('an event is edited for chosen classes', async () => {
+  await nav(page, 'Events');
+  await page.getByRole('button', { name: 'Edit Annual sports day' }).click();
+  await dialog(page).getByLabel('Event').fill('Annual sports day, senior classes');
+  await dialog(page).getByLabel('Who it is for').selectOption({ label: 'Parents of chosen classes' });
+  await save(page);
+  await expect(dialog(page).getByRole('alert')).toContainText('Choose at least one class.');
+  await dialog(page).getByLabel('VII', { exact: true }).check();
+  await save(page);
+  await expect(row(page, /Annual sports day, senior classes.*Parents of some classes/)).toBeVisible();
+  await axe(page);
 });
 
 test('the parent sees the week\'s timetable', async () => {
