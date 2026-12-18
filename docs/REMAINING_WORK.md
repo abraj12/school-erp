@@ -83,8 +83,8 @@ Everything still to be coded, from all phases, in the order it is being done. An
 - [x] Report library with Excel and PDF export (students, staff and fees outstanding; each offered only to people whose school-wide permission covers it; every run and print is in the audit log. More reports can be added to the same list)
 - [x] Performance trends and class comparison (average and pass count per class and subject for an exam; a class's average from exam to exam; only exams past marks entry; teachers see their own classes. Shown on the Insights page; covered by API tests, not by a browser test)
 - [x] Custom role editor (create and change custom roles from the permission list, each with its reach; built-in roles stay fixed; you can only give out what you hold yourself)
-- [ ] Integrations screen
-- [ ] Logo upload and set-up wizard
+- [x] Integrations screen (read-only: which outside services are connected, never a key; email, text messages, payments, storage, virus check, AI. Settings stay on the server. No text-message provider is built yet, so that line always reads Not connected)
+- [x] Logo upload and set-up wizard (logo goes through the upload and virus check, shown whole; the set-up guide ticks eight steps from what is in the system and links to each)
 - [x] Nightly audit-log verification (the worker checks the chain between 2 and 3 am; a break is reported once to whoever may read the log)
 - [x] Clean-up of uploads that were never attached (after two days; bytes removed, record kept; anything a photo, document or import points at is left)
 

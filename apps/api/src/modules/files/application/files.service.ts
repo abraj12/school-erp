@@ -86,14 +86,14 @@ export class FilesService {
    * A checked image, cropped to the given size, as a JPEG. The caller has already decided that `viewer` may see it;
    * the look is recorded here, like a download.
    */
-  async jpeg(id: string, width: number, height: number, viewer: Actor): Promise<Buffer> {
+  async jpeg(id: string, width: number, height: number, viewer: Actor, fit: 'cover' | 'contain' = 'cover'): Promise<Buffer> {
     const file = await this.db.file.findUnique({ where: { id } });
     if (!file || file.scanStatus !== 'CLEAN') throw errors.notFound();
     if (file.classification === 'CONFIDENTIAL' || file.classification === 'RESTRICTED') {
       await this.db.fileAccessLog.create({ data: { fileId: id, userId: viewer.userId!, action: 'VIEW', ip: viewer.ip ?? '0.0.0.0', createdAt: this.clock.now() } });
     }
     const bytes = await this.store.get(file.bucket, file.objectKey);
-    return sharp(bytes, { limitInputPixels: 40_000_000 }).resize(width, height, { fit: 'cover', position: 'top' }).flatten({ background: '#ffffff' }).jpeg({ quality: 82 }).toBuffer();
+    return sharp(bytes, { limitInputPixels: 40_000_000 }).resize(width, height, { fit, position: fit === 'cover' ? 'top' : 'centre', background: '#ffffff' }).flatten({ background: '#ffffff' }).jpeg({ quality: 82 }).toBuffer();
   }
 
   /**

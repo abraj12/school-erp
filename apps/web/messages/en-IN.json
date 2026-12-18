@@ -93,7 +93,9 @@
     "more": "Labs, reviews and reports",
     "insights": "Insights and devices",
     "dataImport": "Import data",
-    "reports": "Reports"
+    "reports": "Reports",
+    "setup": "Set-up guide",
+    "integrations": "Integrations"
   },
   "home": {
     "greeting": "Hello, {name}",
@@ -2931,5 +2933,52 @@
     "scope_HOSTEL": "Their hostel",
     "scope_TRIP": "Their trip",
     "scope_ALL": "Everyone"
+  },
+  "logo": {
+    "title": "School logo",
+    "alt": "The school logo",
+    "none": "No logo has been added yet.",
+    "add": "Add the logo",
+    "replace": "Replace the logo",
+    "remove": "Remove the logo",
+    "checking": "Being checked for viruses. The old logo stays until then.",
+    "rejected": "The last file was not safe or could not be read. Choose another.",
+    "profileFirst": "Fill in the school profile first, then add the logo.",
+    "wrongType": "Choose a JPEG, PNG or WebP picture.",
+    "uploadFailed": "The picture could not be uploaded. Try again.",
+    "uploading": "Uploading…"
+  },
+  "integrations": {
+    "title": "Integrations",
+    "help": "Which outside services are connected. Keys and passwords are set on the server by your technical contact and are never shown here.",
+    "CONNECTED": "Connected",
+    "NOT_CONNECTED": "Not connected"
+  },
+  "setup": {
+    "pageTitle": "Set-up guide",
+    "title": "Getting the school ready",
+    "help": "The steps a new school goes through, in a sensible order. Each is ticked when the system has what it needs.",
+    "progress": "{done} of {total} steps done.",
+    "allDone": "Everything is set up.",
+    "done": "Done",
+    "todo": "To do",
+    "open": "Open",
+    "go": "Open the step: {step}",
+    "PROFILE": "School profile",
+    "PROFILE_help": "The name, address and board of the school.",
+    "YEAR": "Academic year",
+    "YEAR_help": "The year that is running, with its start and end dates.",
+    "CLASSES": "Classes and sections",
+    "CLASSES_help": "Each class and the sections in it.",
+    "SUBJECTS": "Subjects",
+    "SUBJECTS_help": "What is taught.",
+    "GRADING": "Grading scheme",
+    "GRADING_help": "The grades that marks turn into, chosen for the year.",
+    "STAFF": "Staff",
+    "STAFF_help": "Teachers and other staff, with their roles.",
+    "STUDENTS": "Students",
+    "STUDENTS_help": "Children on the roll, added one by one or imported.",
+    "FEES": "Fees",
+    "FEES_help": "A fee structure that the Principal has approved."
   }
 }

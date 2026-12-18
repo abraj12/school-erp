@@ -59,6 +59,8 @@ const items = [
   { href: '/app/admin/users', key: 'users', permission: 'users.read' },
   { href: '/app/admin/roles', key: 'roles', permission: 'roles.read' },
   { href: '/app/admin/audit', key: 'audit', permission: 'audit.read' },
+  { href: '/app/admin/setup', key: 'setup', permission: 'school.manage' },
+  { href: '/app/admin/integrations', key: 'integrations', permission: 'integrations.read' },
   { href: '/app/admin/school', key: 'school', permission: 'school.manage' },
   { href: '/app/admin/settings', key: 'settings', permission: 'settings.read' },
   { href: '/app/account', key: 'account', permission: null },

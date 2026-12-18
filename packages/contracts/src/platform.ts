@@ -41,3 +41,18 @@ export const backupRunSchema = z.object({
   checksum: z.string().max(200).optional(),
   notes: z.string().max(2000).optional(),
 });
+
+export interface IntegrationView {
+  key: 'EMAIL' | 'TEXT_MESSAGES' | 'ONLINE_PAYMENTS' | 'FILE_STORAGE' | 'VIRUS_CHECK' | 'AI_SUMMARIES';
+  name: string;
+  /** What the school uses it for, in plain words. */
+  what: string;
+  state: 'CONNECTED' | 'NOT_CONNECTED';
+  /** What is missing, or what to do about it. Never a value. */
+  howTo: string;
+}
+
+export interface SetupStep {
+  key: 'PROFILE' | 'YEAR' | 'CLASSES' | 'SUBJECTS' | 'GRADING' | 'STAFF' | 'STUDENTS' | 'FEES';
+  done: boolean;
+}

@@ -84,6 +84,10 @@ test('the administrator records the school profile', async () => {
   await expect(page.getByRole('status')).toContainText('Saved');
   await page.reload();
   await expect(page.getByLabel('School name')).toHaveValue('Example Public School');
+  const png = await page.screenshot();
+  await page.getByLabel('Add the logo').setInputFiles({ name: 'logo.png', mimeType: 'image/png', buffer: png });
+  await expect(page.getByRole('img', { name: 'The school logo' })).toBeVisible({ timeout: 45_000 });
+  await axe(page);
 });
 
 test('both actions appear in the audit log', async () => {
@@ -2398,6 +2402,18 @@ test('a custom role is made from the list of permissions, and changed later', as
   await dialog(page).getByLabel('What it is for').fill('Helps at the front desk and the gate');
   await save(page);
   await expect(dialog(page)).toHaveCount(0);
+  await axe(page);
+});
+
+test('the set-up guide and the integrations list say where the school stands', async () => {
+  await nav(page, 'Set-up guide');
+  await expect(page.getByRole('status')).toContainText(/\d+ of 8 steps done|Everything is set up/);
+  await expect(page.getByText('School profile', { exact: true })).toBeVisible();
+  await axe(page);
+  await nav(page, 'Integrations');
+  const email = page.getByRole('listitem').filter({ hasText: 'Email (Resend)' });
+  await expect(email).toContainText('Not connected');
+  await expect(page.getByRole('listitem').filter({ hasText: 'Text messages' })).toContainText('Not connected');
   await axe(page);
 });
 

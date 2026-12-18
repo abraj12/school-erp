@@ -5,7 +5,9 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useTranslations } from 'next-intl';
 import { useForm } from 'react-hook-form';
 import { Button, Field, FormError, LoadError, Loading, PageTitle, Panel } from '@/components/ui';
+import { SchoolLogoPanel } from '@/components/school-logo';
 import { api } from '@/lib/api';
+import { useCan } from '@/lib/learning';
 
 type Stored = SchoolProfileInput & { updatedAt: string };
 
@@ -70,6 +72,7 @@ export default function SchoolProfilePage() {
     queryKey: ['school-profile'],
     queryFn: () => api<{ profile: Stored | null }>('/school-profile'),
   });
+  const can = useCan();
   if (q.error) return <LoadError error={q.error} retry={() => void q.refetch()} />;
   if (!q.data) return <Loading />;
   return (
@@ -78,6 +81,7 @@ export default function SchoolProfilePage() {
       <Panel>
         <ProfileForm profile={q.data.profile} />
       </Panel>
+      <div className="mt-6"><SchoolLogoPanel canManage={can('school.manage')} hasProfile={q.data.profile !== null} /></div>
     </>
   );
 }
