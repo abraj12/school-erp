@@ -98,14 +98,14 @@ describe('getting it back', () => {
   });
 
   test('on time costs nothing', async () => {
-    expect((await giveBack()).body).toEqual({ daysLate: 0, fine: 0 });
+    expect((await giveBack()).body).toEqual({ daysLate: 0, fine: 0, lostCharge: 0 });
     expect(await t.db.invoice.count()).toBe(0);
     expect((await t.db.bookCopy.findUniqueOrThrow({ where: { accessionNo: 'B001' } })).status).toBe('AVAILABLE');
   });
 
   test('seven days late is seven days of fine, raised as an invoice', async () => {
     await overdueBy(7);
-    expect((await giveBack()).body).toEqual({ daysLate: 7, fine: 1_400 });
+    expect((await giveBack()).body).toEqual({ daysLate: 7, fine: 1_400, lostCharge: 0 });
     expect(await t.db.invoice.findFirstOrThrow()).toMatchObject({ studentId: s.kiran, total: 1_400n, status: 'ISSUED' });
   });
 

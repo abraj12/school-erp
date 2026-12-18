@@ -927,7 +927,7 @@ test('a notice is scheduled, published, and confirmed by a parent, who also sets
 
   const p = parent.tab;
   await p.reload();
-  await expect(p.getByText('Please return the signed form by Monday.')).toBeVisible();
+  await expect(p.getByText('Please return the signed form by Monday.').first()).toBeVisible();
   await expect(notice.getByRole('button', { name: 'Who has read it' })).toBeVisible();
   await p.getByRole('button', { name: 'I have read: Sports day forms' }).click();
   await expect(p.getByText('You have confirmed this notice.')).toBeVisible();
@@ -1376,6 +1376,12 @@ test('a book is lent to a student, and the parent can see it is out', async ({ b
   await dialog(page).getByRole('button', { name: 'Lend' }).click();
   await expect(row(page, /LIB-001.*Malgudi Days.*Divya/)).toBeVisible();
   await axe(page);
+  // With the only copy out, others can queue for it; and what a lost copy would cost can be set.
+  await expect(row(page, /Malgudi Days.*0 of 1/).getByRole('button', { name: 'Reserve a book' })).toBeVisible();
+  await row(page, /Malgudi Days/).getByRole('button', { name: 'Set the replacement cost' }).click();
+  await dialog(page).getByLabel('Cost to replace (rupees)').fill('250');
+  await save(page);
+  await expect(row(page, /Malgudi Days.*Narayan/)).toContainText('250.00');
 
   family = await signedIn(browser, 'ramesh@example.test');
   await expect(family.tab.getByRole('heading', { name: 'Library books' })).toBeVisible();

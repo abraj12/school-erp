@@ -742,11 +742,14 @@ model WorkOrderEvent {
 
 model BookTitle {
   bookCopyTitle BookCopy[] @relation("BookCopy_title")
+  reservations  BookReservation[]
   id            String     @id @default(dbgenerated("uuidv7()")) @db.Uuid
   isbn          String?
   title         String
   authors       String
   category      String
+  /// What a student is charged if they lose a copy; none means no charge.
+  replacementCost BigInt?  @map("replacement_cost")
   archivedAt    DateTime?  @map("archived_at") @db.Timestamptz(3)
   createdAt     DateTime   @default(now()) @map("created_at") @db.Timestamptz(3)
   updatedAt     DateTime   @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(3)
@@ -1095,4 +1098,32 @@ model StatutoryRule {
   updatedBy   String?         @map("updated_by") @db.Uuid
 
   @@map("statutory_rules")
+}
+
+enum ReservationStatus {
+  ACTIVE
+  FULFILLED
+  CANCELLED
+  EXPIRED
+}
+
+/// A place in the queue for a title that has no copy on the shelf. A returned copy is held for the first in line for a few days.
+model BookReservation {
+  id         String            @id @default(dbgenerated("uuidv7()")) @db.Uuid
+  titleId    String            @map("title_id") @db.Uuid
+  title      BookTitle         @relation(fields: [titleId], references: [id], onDelete: Restrict)
+  personId   String            @map("person_id") @db.Uuid
+  person     Person            @relation(fields: [personId], references: [id], onDelete: Restrict)
+  memberKind LibraryMemberKind @map("member_kind")
+  status     ReservationStatus @default(ACTIVE)
+  /// Set when a copy is being held for this reservation.
+  readyAt    DateTime?         @map("ready_at") @db.Timestamptz(3)
+  createdAt  DateTime          @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt  DateTime          @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(3)
+  createdBy  String?           @map("created_by") @db.Uuid
+  updatedBy  String?           @map("updated_by") @db.Uuid
+
+  @@index([titleId, status])
+  @@index([personId])
+  @@map("book_reservations")
 }

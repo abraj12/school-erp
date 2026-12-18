@@ -1,5 +1,5 @@
 'use client';
-import type { BookTitleView, FeeHeadView, LibraryPolicyView, LoanView, Page } from '@erp/contracts';
+import type { BookTitleView, FeeHeadView, LibraryPolicyView, LoanFineView, LoanView, Page, ReservationView } from '@erp/contracts';
 import { api } from '@/lib/api';
 import { rupees } from '@/lib/money';
 import { useQuery } from '@tanstack/react-query';
@@ -16,9 +16,11 @@ function Desk({ f }: { f: Forms }) {
   const loans = useQuery({ queryKey: ['library-loans'], queryFn: list<LoanView>('/library/loans') });
   const titles = useQuery({ queryKey: ['library-titles'], queryFn: list<BookTitleView>('/library/titles') });
   const rules = useQuery({ queryKey: ['library-policies'], queryFn: list<LibraryPolicyView>('/library/policies') });
-  const error = loans.error ?? titles.error ?? rules.error;
+  const queue = useQuery({ queryKey: ['library-reservations'], queryFn: list<ReservationView>('/library/reservations') });
+  const fines = useQuery({ queryKey: ['library-fines'], queryFn: list<LoanFineView>('/library/fines') });
+  const error = loans.error ?? titles.error ?? rules.error ?? queue.error ?? fines.error;
   if (error) return <LoadError error={error} retry={() => window.location.reload()} />;
-  if (!loans.data || !titles.data || !rules.data) return <Loading />;
+  if (!loans.data || !titles.data || !rules.data || !queue.data || !fines.data) return <Loading />;
   return (
     <>
       <TablePanel
@@ -50,10 +52,30 @@ function Desk({ f }: { f: Forms }) {
           fields: [{ name: 'title', label: t('bookTitle') }, { name: 'authors', label: t('authors') }, { name: 'category', label: t('category') }],
           body: (v) => ({ title: v.title, authors: v.authors, category: v.category }),
         })}>{t('addTitle')}</Button>}
-        head={[t('bookTitle'), t('authors'), t('onShelf'), t('actions')]}
+        head={[t('bookTitle'), t('authors'), t('onShelf'), t('replacementCost'), t('actions')]}
         empty={t('noTitles')}
-        rows={titles.data.items.map((b) => ({ key: b.id, cells: [b.title, b.authors, t('availableOf', { available: b.available, copies: b.copies }),
-          <Button key="c" variant="secondary" onClick={() => f.show({ title: t('addCopyOf', { title: b.title }), path: `/library/titles/${b.id}/copies`, fields: [{ name: 'no', label: t('accessionNumber') }], body: (v) => ({ accessionNo: v.no }) })}>{t('addCopy')}</Button>,
+        rows={titles.data.items.map((b) => ({ key: b.id, cells: [b.title, b.authors, t('availableOf', { available: b.available, copies: b.copies }), b.replacementCost === null ? t('noCost') : rupees(b.replacementCost),
+          <span key="c" className="flex flex-wrap gap-2">
+            <Button variant="secondary" onClick={() => f.show({ title: t('addCopyOf', { title: b.title }), path: `/library/titles/${b.id}/copies`, fields: [{ name: 'no', label: t('accessionNumber') }], body: (v) => ({ accessionNo: v.no }) })}>{t('addCopy')}</Button>
+            <Button variant="secondary" onClick={() => f.show({ title: t('replacementOf', { title: b.title }), path: `/library/titles/${b.id}`, method: 'PATCH', fields: [{ name: 'cost', label: t('replacementCost'), type: 'number', value: b.replacementCost === null ? '' : String(b.replacementCost / 100) }], body: (v) => ({ replacementCost: !v.cost ? null : paiseOf(v.cost) }) })}>{t('setCost')}</Button>
+            {b.available === 0 && <Button variant="secondary" onClick={() => f.show({ title: t('reserveFor', { title: b.title }), path: '/library/reservations', fields: [{ name: 'student', label: t('admissionNumber'), optional: true }, { name: 'staff', label: t('staffCode'), optional: true }], body: (v) => ({ titleId: b.id, ...(v.student ? { admissionNo: v.student } : {}), ...(v.staff ? { employeeCode: v.staff } : {}) }) })}>{t('reserveBook')}</Button>}
+          </span>,
+        ] }))}
+      />
+      <TablePanel
+        title={t('reservations')}
+        head={[t('bookTitle'), t('borrower'), t('waiting'), t('actions')]}
+        empty={t('noReservations')}
+        rows={queue.data.items.map((r) => ({ key: r.id, cells: [r.title, r.member, r.ready ? t('readyToCollect') : t('waiting'),
+          <Button key="x" variant="secondary" aria-label={t('cancelReservation', { title: r.title, member: r.member })} onClick={() => f.act(`/library/reservations/${r.id}/cancel`)}>{t('cancel')}</Button>,
+        ] }))}
+      />
+      <TablePanel
+        title={t('lostFines')}
+        head={[t('bookTitle'), t('borrower'), t('returned'), t('amount'), t('fineStatus'), t('actions')]}
+        empty={t('noFinesRecorded')}
+        rows={fines.data.items.map((x) => ({ key: x.id, cells: [x.title, x.member, x.returnedOn, rupees(x.amount), x.invoiceStatus,
+          x.invoiceStatus !== 'CANCELLED' && <Button key="w" variant="secondary" aria-label={t('waiveFor', { title: x.title, member: x.member })} onClick={() => f.show({ title: t('waiveFor', { title: x.title, member: x.member }), path: `/library/loans/${x.id}/waive-fine`, fields: [{ name: 'reason', label: t('waiveReason') }], body: (v) => ({ reason: v.reason }) })}>{t('waiveFine')}</Button>,
         ] }))}
       />
       <TablePanel

@@ -58,7 +58,7 @@ Everything still to be coded, from all phases, in the order it is being done. An
 - [x] Staff see their own documents; document expiry reminders
 - [x] Staff photos on ID cards
 - [ ] Resume uploads and interview scoring screen
-- [ ] Library reservations, lost-book charge, fine waiver
+- [x] Library reservations, lost-book charge, fine waiver
 - [x] Automatic escalation of overdue complaints
 - [ ] Purchase orders with several lines; stock count; asset disposal
 - [ ] QR scanning at the gate; material passes

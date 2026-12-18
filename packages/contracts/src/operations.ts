@@ -330,6 +330,27 @@ export interface BookTitleView {
   category: string;
   copies: number;
   available: number;
+  replacementCost: number | null;
+}
+export const reservationSchema = z
+  .object({ titleId: z.uuid(), admissionNo: z.string().trim().min(1).optional(), employeeCode: z.string().trim().min(1).optional() })
+  .refine((v) => (v.admissionNo === undefined) !== (v.employeeCode === undefined), 'Enter an admission number or a staff code, one of the two.');
+export const titleCostSchema = z.object({ replacementCost: paise.nullable() });
+export const waiveFineSchema = z.object({ reason: text });
+export interface LoanFineView {
+  id: string;
+  title: string;
+  member: string;
+  returnedOn: string;
+  amount: number;
+  invoiceStatus: string;
+}
+export interface ReservationView {
+  id: string;
+  title: string;
+  member: string;
+  ready: boolean;
+  since: string;
 }
 export const issueBookSchema = z
   .object({ accessionNo: z.string().trim().min(1), admissionNo: z.string().trim().min(1).optional(), employeeCode: z.string().trim().min(1).optional(), overrideReason: text.optional() })
