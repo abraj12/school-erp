@@ -2704,5 +2704,19 @@
     "codeFor": "Code for {name}",
     "codeAlt": "QR code for {name}",
     "close": "Close"
+  },
+  "fleet": {
+    "title": "Buses on the road",
+    "none": "No bus is running right now.",
+    "plot": "Positions of {count} buses relative to each other",
+    "run": "{route} {direction}",
+    "PICKUP": "pickup",
+    "DROP": "drop",
+    "riders": "{count} riders",
+    "heard": "Heard {minutes} min ago",
+    "quietFor": "Quiet for {minutes} min",
+    "noPosition": "Started; no position yet",
+    "open": "Street map",
+    "openNamed": "Open the street map for {name}"
   }
 }

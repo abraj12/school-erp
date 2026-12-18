@@ -145,3 +145,17 @@ export interface ChildMenuItem {
   venue: string;
   items: string;
 }
+
+export interface FleetBus {
+  tripId: string;
+  route: string;
+  direction: 'PICKUP' | 'DROP';
+  vehicle: string;
+  driver: string;
+  riders: number;
+  lat: number | null;
+  lng: number | null;
+  lastHeardAt: string | null;
+  /** Running, but nothing has been heard from the bus for several minutes. */
+  quiet: boolean;
+}

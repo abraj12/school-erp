@@ -1,7 +1,7 @@
 import { Body, Controller, Get, HttpCode, Inject, Injectable, Param, ParseUUIDPipe, Post } from '@nestjs/common';
 import {
   boardingSchema, createTripSchema, endSeatSchema, endTripSchema, locationSchema, routeSchema, transportAllocationSchema, tripTemplateSchema, vehicleSchema,
-  type ChildBus, type RiderView, type RouteView, type TransportOptions, type TripTemplateView, type TripView, type VehicleView,
+  type ChildBus, type FleetBus, type RiderView, type RouteView, type TransportOptions, type TripTemplateView, type TripView, type VehicleView,
 } from '@erp/contracts';
 import type { z } from 'zod';
 import { CLOCK, type Clock } from '../../common/clock.js';
@@ -229,6 +229,23 @@ export class Transport {
     return { ok: true };
   }
 
+  /** Every bus on the road now, for the transport manager. Positions are live only: they are cleared when a trip ends. */
+  async fleet(): Promise<FleetBus[]> {
+    const now = this.clock.now().getTime();
+    const trips = await this.db.trip.findMany({
+      where: { status: 'LIVE' }, orderBy: { startedAt: 'asc' },
+      include: { vehicle: true, driver: { include: { person: true } }, tripTemplate: { include: { route: true, _count: { select: { transportAllocationTripTemplate: true } } } } },
+    });
+    return trips.map((x) => {
+      const heard = x.locatedAt ?? x.startedAt;
+      return {
+        tripId: x.id, route: x.tripTemplate.route.name, direction: x.tripTemplate.direction, vehicle: x.vehicle.registrationNo, driver: fullName(x.driver.person),
+        riders: x.tripTemplate._count.transportAllocationTripTemplate, lat: x.lat, lng: x.lng, lastHeardAt: x.locatedAt?.toISOString() ?? null,
+        quiet: !!heard && now - heard.getTime() > 5 * 60_000,
+      };
+    });
+  }
+
   async busFor(personId: string, studentId: string): Promise<ChildBus> {
     if (!(await this.db.studentGuardian.count({ where: { studentId, portalAccess: true, guardian: { personId } } }))) throw errors.notFound();
     const date = new Date(this.today());
@@ -304,6 +321,12 @@ export class TransportController {
   @HttpCode(200)
   endSeat(@Param('id', ParseUUIDPipe) id: string, @Body(new Valid(endSeatSchema)) b: In<typeof endSeatSchema>, @CurrentActor() actor: Actor) {
     return this.transport.endSeat(id, b.lastDay, actor);
+  }
+
+  @RequirePermission('transport.manage')
+  @Get('transport/fleet')
+  async fleet() {
+    return list(await this.transport.fleet());
   }
 
   @RequirePermission('transport.manage')

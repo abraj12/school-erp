@@ -3,6 +3,7 @@ import type { RiderView, RouteView, TransportOptions, TripTemplateView, TripView
 import { useQuery } from '@tanstack/react-query';
 import { useTranslations } from 'next-intl';
 import { useState } from 'react';
+import { FleetMap } from '@/components/fleet-map';
 import { opts, useForms } from '@/components/ops';
 import { TablePanel } from '@/components/table';
 import { Button, LoadError, Loading, PageTitle } from '@/components/ui';
@@ -49,6 +50,7 @@ export default function TransportPage() {
     <>
       <PageTitle>{t('transport')}</PageTitle>
       <div className="flex flex-col gap-6">
+        <FleetMap />
         <TablePanel
           title={t('runs')}
           action={routes.data.items.length > 0 && fit.length > 0 && options.data.staff.length > 0 && <Button onClick={() => f.show({

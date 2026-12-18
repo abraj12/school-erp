@@ -64,9 +64,9 @@ Everything still to be coded, from all phases, in the order it is being done. An
 - [x] QR scanning at the gate; material passes (the guard types or scans a pass number and gets the pass; goods passes are asked for, approved by someone else and recorded at the gate; QR codes drawn for printing. A phone-camera scanner is not built: USB scanners type the number like a keyboard)
 
 ## Batch 7: transport and hostel
-- [ ] Trips scheduled automatically each day
-- [ ] Late-start and lost-signal alerts
-- [ ] Fleet map for the transport manager
+- [x] Trips scheduled automatically each day (school days only; a bus that is not fit is left out and the manager told; the worker repeats it every ten minutes)
+- [x] Late-start and lost-signal alerts (late after ten minutes, quiet after five; once each, to the manager and the crew; the worker watches every minute)
+- [x] Fleet map for the transport manager (relative plot with no map provider, plus a link per bus to a street map on request)
 - [ ] Hostel room transfers
 - [ ] Hostel outing and leave passes
 - [ ] Hostel deposits

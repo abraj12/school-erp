@@ -25,3 +25,15 @@ export async function nextNumber(tx: Tx, prefix: string, date: string): Promise<
 }
 
 export const isUniqueViolation = (e: unknown) => e instanceof Prisma.PrismaClientKnownRequestError && e.code === 'P2002';
+
+/** The people who hold any of these permissions through a current role. */
+export async function peopleWith(db: Db | Tx, today: Date, keys: string[]): Promise<string[]> {
+  const users = await db.user.findMany({
+    where: {
+      status: 'ACTIVE',
+      roles: { some: { status: 'ACTIVE', validFrom: { lte: today }, OR: [{ validUntil: null }, { validUntil: { gte: today } }], role: { permissions: { some: { permission: { key: { in: keys } } } } } } },
+    },
+    select: { personId: true },
+  });
+  return [...new Set(users.map((u) => u.personId))];
+}
