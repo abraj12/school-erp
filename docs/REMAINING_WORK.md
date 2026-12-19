@@ -89,7 +89,12 @@ Everything still to be coded, from all phases, in the order it is being done. An
 - [x] Clean-up of uploads that were never attached (after two days; bytes removed, record kept; anything a photo, document or import points at is left)
 
 ## Batch 9: mobile app
-- [ ] The Android and iOS app (M043). The server side exists; the app has not been started. This is the largest single item.
+- [x] The Android and iOS app (M043), first version. Built and checked here by type-checking and by building the Android bundle; **not yet run on a phone or emulator**.
+  - Server: `GET /mobile/bootstrap` and `POST /sync/operations` (attendance, hostel roll call, bus boarding, meals, gate passes), tested. Replaces the older attendance-only sync route.
+  - Sync engine (queue, ordered sends, retry with backoff, wipe on sign-out, forced upgrade check): `packages/mobile-sync`, 30 tests.
+  - App (`apps/mobile`): sign-in with authenticator code, upgrade screen, optional biometric lock, encrypted offline store (refuses to store data if encryption is missing), the five offline jobs, a Sync tab with refused items, sign-out that wipes the phone.
+  - Not built: parent, student and principal screens; camera scanning of passes (the guard types the number); opening a notification to the right screen; driver location while a trip is live; cached timetable and study files; the school's own app id and store listing; Maestro flows on a device.
+  - Needs a real device or emulator and a development build to confirm: encryption, push notifications, background behaviour.
 
 ## Not coding: waiting for something from outside
 

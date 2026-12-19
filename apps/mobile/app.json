@@ -1,0 +1,20 @@
+{
+  "expo": {
+    "name": "School ERP",
+    "slug": "school-erp",
+    "scheme": "schoolerp",
+    "version": "1.0.0",
+    "orientation": "portrait",
+    "userInterfaceStyle": "light",
+    "android": { "package": "com.example.schoolerp", "allowBackup": false },
+    "ios": { "bundleIdentifier": "com.example.schoolerp", "supportsTablet": true },
+    "plugins": [
+      "expo-router",
+      ["expo-sqlite", { "useSQLCipher": true }],
+      "expo-secure-store",
+      "expo-local-authentication",
+      "expo-notifications",
+      "expo-status-bar"
+    ]
+  }
+}

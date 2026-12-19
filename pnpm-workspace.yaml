@@ -1,6 +1,8 @@
 packages:
   - apps/*
   - packages/*
+  # The phone app installs on its own with npm: React Native does not mix with the web and API install.
+  - '!apps/mobile'
 # pnpm downloads and uses this Node for scripts, so a system Node 22 is fine.
 useNodeVersion: 24.24.0
 onlyBuiltDependencies:

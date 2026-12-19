@@ -26,6 +26,12 @@ export default tseslint.config(
       globals: { process: 'readonly', console: 'readonly', Buffer: 'readonly', fetch: 'readonly', setTimeout: 'readonly', URL: 'readonly' },
     },
   },
+  // Metro reads its settings as a CommonJS file.
+  {
+    files: ['apps/mobile/metro.config.js'],
+    languageOptions: { sourceType: 'commonjs', globals: { require: 'readonly', module: 'writable', __dirname: 'readonly' } },
+    rules: { '@typescript-eslint/no-require-imports': 'off' },
+  },
   {
     files: ['apps/api/jest.config.js', 'apps/api/test/support/*.js'],
     rules: { '@typescript-eslint/no-require-imports': 'off' },

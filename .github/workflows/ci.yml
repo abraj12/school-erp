@@ -71,6 +71,31 @@ jobs:
           path: apps/web/test-results
           retention-days: 7
 
+  # The phone app installs on its own with npm. This proves it type-checks and bundles for Android; it does not run on a phone.
+  mobile:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@b906affcce14559ad1aafd4ab0e942779e9f58b1 # v4
+      - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5
+        with:
+          node-version: 24.24.0
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm --filter @erp/contracts build
+      - name: Install the app's own packages
+        run: npm ci --no-audit --no-fund
+        working-directory: apps/mobile
+      - name: Type check the app
+        run: npx tsc --noEmit
+        working-directory: apps/mobile
+      - name: Bundle for Android
+        run: npx expo export --platform android --output-dir .expo-check
+        working-directory: apps/mobile
+
   audit:
     runs-on: ubuntu-latest
     timeout-minutes: 10
