@@ -4,12 +4,13 @@ Living record of what is actually built and verified. Update after every milesto
 
 ## Resume here
 
-- **Current phase:** All phases (0 to 8) have been built through once. Each has a working, tested first version and **none is complete against its full spec**. **The mobile app (M043) has not been written.** Next is gap-filling: see Known gaps by phase, and [LAUNCH_STATUS.md](LAUNCH_STATUS.md) for what stands between this and real use.
-- **Last full run (17 Dec 2026, on the final code of all phases):** lint clean, typecheck clean, build clean, unit 1/1, integration 1,098/1,098 (37 suites), e2e 66/66, `pnpm audit --prod --audit-level high` clean. The integration suite takes about 45 minutes on the development laptop; run single files while working.
+- **Where it stands (19 Dec 2026):** every phase, 0 to 7, has been built and tested, and the code is on GitHub with CI green on the latest commit. **No phase is complete against its full launch scope.** The per-module audit is in [MODULE_AUDIT.md](MODULE_AUDIT.md): of 100 modules, 68 are Done, 31 are Partial and 1 is Not built (SMS, which needs a provider). Seven of the eight module phases (0 to 6) each have at least one Partial module. Done means built and tested against test adapters, not verified against real money, email, devices or a phone.
+- **The phone app (M043)** exists as a first version in `apps/mobile` with a tested sync engine in `packages/mobile-sync` and `GET /mobile/bootstrap` and `POST /sync/operations` on the server. It type-checks and bundles for Android; **it has never been run on a phone or emulator**. See `apps/mobile/README.md`.
+- **Last checks:** CI on GitHub passed on commit 910fdcf (lint, type check, unit tests, the sync engine tests, all API integration tests in four parts, 93 browser tests, the phone-app type check and Android bundle, dependency audit). The count of API integration tests was not recounted for this update.
 - **Next tasks, in order:**
-  1. Gap-filling. Before real student data: data import and student/guardian edit screens. Before real money: Razorpay test keys and the accountant's review.
-  2. Before real student data is loaded: move student search off the query string (see Security issues), build data import (M001), and add student and guardian edit screens.
-  3. Before real money is taken: the school accountant's review (doc 17, section 10) and a run against Razorpay test keys.
+  1. Close the Partial modules in [MODULE_AUDIT.md](MODULE_AUDIT.md), starting with those that block daily use: M004 clone, M005 streams, M006 electives, M013 timetable editing, M019 manual grading, M051 lifecycle events, M100 health page.
+  2. Run the phone app on a real phone or emulator with a development build; build the parent, student and principal screens.
+  3. Things that need the school or an outside party: see "Needs something from outside the code" in [MODULE_AUDIT.md](MODULE_AUDIT.md), [REMAINING_WORK.md](REMAINING_WORK.md) and [LAUNCH_STATUS.md](LAUNCH_STATUS.md).
 - **How work is done here:** integration tests first in `apps/api/test/integration`, watch them fail, then schema + migration `phaseN_*`, contracts, module, screens, e2e in `apps/web/e2e`. Rebuild `@erp/contracts` after changing it. New tables with `created_by` end their migration with `SELECT add_actor_foreign_keys();`.
 - **Rules for new endpoints:** `@RequirePermission(key)` admits only grants at scope `ALL`. Listing `ASSIGNED` in `scopes` makes the handler responsible for restricting to that scope, with tests (see `attendance.service.ts`). `/me/*` endpoints for parents re-check the guardian link on every request (see `portal.module.ts`). A new unauthenticated route must be added to the allow-list in `rbac.test.ts`.
 - **Rules for anything that touches money:** amounts are integer paise. Take the student row lock first (`lockStudent`). Post to the ledger through `finance/ledger.ts` in the same transaction as the business change. Approvals go through `finance/approvals.ts`; do not build another approval flow. `finance-billing.test.ts` has a randomised test that the books equal the invoices after every step; keep it passing.
@@ -83,122 +84,27 @@ Notes:
 
 ## Phases
 
-| Phase | Status |
-|---|---|
-| 0 Foundation | Built and tested locally; staging sign-in and restore drill await AWS |
-| 1 Core records | First slice of every module built and tested; gaps listed under Modules |
-| 2 Money and approvals | First slice of every module built and tested; gaps listed under Modules |
-| 3 Academics and mobile | First slice built and tested, including the server side for mobile; the app itself is not written. Gaps listed under Modules |
-| 4 Campus and staff operations | First slice built and tested; gaps under Known gaps by phase |
-| 5 Transport and residential | First slice built and tested (47 integration tests, 3 end-to-end); gaps under Known gaps by phase |
-| 6 Learning and engagement | First slice built and tested (49 integration tests, 3 end-to-end); gaps under Known gaps by phase |
-| 7 Devices and AI | First slice built and tested against simulated devices (22 integration tests, 1 end-to-end). No real hardware, no AI provider |
-| 8 Hardening | Done locally: backup-and-restore drill, secret scan, student search moved out of URLs. The rest of the checklist needs the school, hosting or an outside firm: see [LAUNCH_STATUS.md](LAUNCH_STATUS.md) |
+Counts are modules by the phase in which doc 03 first ships them. Detail for every module is in [MODULE_AUDIT.md](MODULE_AUDIT.md).
 
-## Modules
-
-"Done" needs the whole launch scope of the module in doc 03: backend, screens and tests. No module is Done yet. "Partial" rows say what works and what is missing.
-
-| Module | Works (backend + screens, tested) | Still missing |
-|---|---|---|
-| M001 Student Management | Register, search, allocate, section change, status lifecycle, profile with class history and attendance | House, category, roll numbers, export, merge, edit screen, exit-clearance checks |
-| M002 Admission Management | Cycles, seats with concurrency-safe offers, applications, review and approval split by role, required-document checklist, registration with consent | Public application form and tracking link, document uploads, admission-fee payment (Phase 2), offer letters, assessment screen (API exists), funnel report |
-| M003 Parent Management | Guardians on the student profile, siblings, portal invitation by email | Guardian list and edit |
-| M004 Academic Year Management | Create, lifecycle, single active year, closed years read-only, promotion lists with Principal approval and retryable execution, year changeover | Clone, close checklist |
-| M005 Class & Section Management | Classes, sections, capacity with override | Streams, class teacher, home room, allocation assistant, class lists, edit/delete screens |
-| M006 Subject Management | Create and list subjects, subjects examined per class | Electives, edit/archive |
-| M007 Attendance Management | Daily registers, teacher scope, lock window, corrections, office board, per-student percentage, leave requests, absence alerts, idempotent sync endpoint for registers taken offline | A client that uses the sync endpoint (needs the mobile app), session and period modes, monthly register, low-attendance report |
-| M008 Teacher & Staff Management | Teaching assignments with validity dates | End-assignment screen, workload, directory, handover |
-| M009 Department Management | Create and list | Heads and HOD scope, archive, summary |
-| M010 Role & Permission | System roles, scoped grants, grant/approve/revoke | Custom-role editor screen |
-| M041 Parent & Student Portal | Parent sign-in by email invitation, child switcher, attendance, fees, homework with hand-in, published report cards, timetable, study material, certificates, calendar, notifications | Student login, parent OTP screen, leave requests by parents, data-rights pages |
-| M042 Teacher Portal | Today's classes, own timetable, cover requests, homework, marks entry, report-card remarks, notifications | To-do, self-service (later phases) |
-| M044 SMS Management | Delivery records, suppression list, masked delivery log | **No SMS provider.** Provider adapter, DLT templates, delivery receipts, budget (needs OD-04) |
-| M046 Email (Resend) | Resend adapter with idempotency keys, production guard, allow-list outside production, bounce/complaint suppression | **Never run against the live Resend service** (no key). React Email templates, editable templates, preferences |
-| M047 Notifications | Notification engine over outbox + queue, inbox, read state; device registration and push sending behind the messenger adapter, with no message content in the push text | **Push has only run against the test adapter.** FCM adapter, preferences, quiet hours, live updates |
-| M048 Announcements | Draft, audience preview, publish, withdraw, fan-out to staff and guardians | Scheduling, acknowledgements, per-class/section picker on screen (API supports it), teacher announcements, circular attachments |
-| M051 Employee records | Create, list, link to sign-in account, exit with access revocation | Profile edit, lifecycle events, bank details, onboarding, exit checklist, org chart |
-| M070 Online Enquiry | Public form (rate limited, honeypot), walk-ins, de-duplication, follow-up API, conversion | Officer assignment, follow-up screen, reports, retention job, acknowledgement message |
-| M072 Holiday Management | Holidays by stage, extra school days, single working-day calculation, voiding of attendance | Emergency-closure broadcast |
-| M089 Buildings & Facilities | Buildings, rooms, bookings with database-enforced no-overlap | Room calendar, edit/archive, condition from work orders |
-| M021 Fees | Invoice runs with preview, one-off invoices, concessions, late fees (flat, percent, per day), advances, cancellation with approval, defaulters with CSV export | Invoice runs execute in the request (not yet a background job), family statement, ageing report, screen for late-fee rules (API exists) |
-| M022 Payments | Counter payments, cheques with bounce, receipts with PDF, reversal, refunds with approval, cash closing, Razorpay checkout + webhook + 10-minute sweep for missed webhooks, settlements, bank-credit matching | **Never run against Razorpay itself.** Paying for siblings in one checkout, application fees, refunds through the Razorpay API, bounce charges, QR verification on receipts |
-| M023 Accounts | Double-entry ledger enforced by the database, journal vouchers with approval, trial balance, income and expenditure, balance sheet, month-end checks that gate period locks | Unlocking a period, receipts-and-payments statement, ledger drill-down, Tally export |
-| M024 Expenses | Claims, approval by amount and budget, payment recording, category budgets | Bill attachments, department budgets, reversal of a paid expense |
-| M026 Scholarships & Concessions | Schemes, awards with approval and revocation, applied automatically when billing | Scheme budgets, renewal review, utilisation report |
-| M087 Reminders | Fee due-soon and overdue reminders, once per occurrence, skipped if paid before sending | Reminder rules for other modules, dispatch history screen. SMS needs a provider |
-| M088 Administration | One approval inbox for all money processes, maker is never checker, date-limited delegation | Editable approval chains (limits are in code), multi-step chains, committees, admin tasks |
-| M090 Fee Configuration | Heads, structures with simulation and approval, per-student fees with approval | Streams, residency, editing a draft structure on screen |
-| M091 Admin Dashboard | Attendance, collections, outstanding fees, admissions, pending approvals, each shown only with its permission | Staff attendance and other widgets whose modules come later, saved layout |
-| M099 Dashboards & Reporting | Defaulters (with CSV), trial balance, statements, budget utilisation | Report library, XLSX and PDF exports, background exports |
-| M092 School Configuration | Profile, numbering | Numbering screen, logo upload, set-up wizard |
-| M093 Academic Session Configuration | School week, leave treatment, terms, grading schemes, bell times | Editing a grading scheme or bell schedule in use |
-| M011 Examination | Exams with weights, date sheet with clash check, marks entry scoped to the teacher's subject and section, completion tracker, moderation API | Moderation screen (API exists), seating, admit cards, invigilation |
-| M012 Results & Report Cards | Weighted calculation, grades, remarks, Principal approval, publish, revoke with new version, PDF with QR verification | School's own report-card format (OD-01), co-scholastic areas, rank lists |
-| M013 Timetable | Bell times, class timetables with teacher and room clash detection, Principal approval, teacher and parent views, absence cover with suggestions and accept/decline | Editing a saved draft on screen, room picker on screen, assisted auto-fill |
-| M014 Homework | Create, publish, parent hand-in as text, late rule, mark, send back, notebook tick-off, class list | **File attachments**, student login for self-submission |
-| M017 Study Material | Links and videos per class or section, publish and hide | **File uploads**, offline download |
-| M020 Performance Analytics | Students-who-need-attention list (attendance below minimum, two or more failed subjects), scoped to the teacher's sections | Trends, section distributions, class comparison |
-| M043 Mobile App | Server side only: offline attendance sync, device registration, minimum-version check | **The app itself** |
-| M071 Events & Calendar | Events with audience, publish and cancel, personal calendar including holidays and exams, revocable iCal link (API) | Per-class audience picker and iCal button on screen, registration, editing an event |
-| M076 Certificates | Five kinds, Principal approval, frozen text at issue, serial numbers, PDF with QR, revoke, transfer certificate blocked while fees are owed | Editable templates, Principal override of the fee block (OD-12), bulk issue |
-| M077 Documents & Circulars | Numbered text documents, versions, Principal approval, staff reading | Attachments, publishing to parents, archive screen, search |
-| M084 QR Codes | Public verification of report cards and certificates, showing initials only | Other purposes come with their modules |
-| M094 Audit Log | Hash-chained log, explorer, integrity check | Nightly verification job, S3 anchor |
-| M095 Authentication & Security | Passwords, MFA, sessions, invitations, reset, OTP API | OTP sign-in screen, HIBP adapter |
-| M096 API & Integrations | Integration records, signed Resend webhooks | Integrations screen |
-| M097 Backup & Recovery | Reporting API | Real backups and the restore drill (need AWS) |
-| M098 Document Storage | Uploads, scanning pipeline, access rules (integration tested) | Real clamd run, orphan clean-up, first screens that upload |
-| M100 System Settings | Typed settings with screen | Further settings as modules need them |
-
-## Known gaps by phase
-
-Phases 0-3 are listed per module in the table above. From Phase 4 on, gaps are listed here.
-
-**Phase 4 (M025, M027-M030, M033, M035-M039, M050, M052-M054, M056-M058)**
-
-- Payroll computes from components the school enters. **No PF, ESI, professional tax or TDS rules**; the school's rates (OD-02) were never provided. No payslip PDF. Never run in parallel with a real payroll.
-- Recruitment: no interview scoring screen, no public vacancy page, no resume uploads.
-- Staff leave: no carry-forward or accrual runs, no cancelling approved leave, no link from approved leave to teacher substitution.
-- Staff documents: by reference or with an uploaded file; expiry is a list on screen, not a reminder, and the upload form does not yet ask for an expiry date.
-- Purchasing: one line per order on screen (API takes many), no asset disposal, no stock count.
-- Library: no reservations, no lost-book replacement charge, no fine waiver, late days count holidays.
-- Gate passes: no QR scanning or photo at the gate; the guard picks the pass from a list. No material passes.
-- Complaints: overdue tickets are flagged on screen; no automatic escalation job.
-- Medical: teachers' emergency summary has an API and no screen.
-- ID cards: fixed layout; student cards carry the photo, staff cards have none.
-
-**Phase 5 (M031, M032, M034, M059-M068, M085)**
-
-- Bus location comes from the driver's browser while the trip page is open. No native app, no GPS device feed, no fleet map (parents get a map link), no late-start or lost-signal alerts, trips are scheduled by hand each day.
-- Hostel: no room transfers, leave/outing gate passes for residents, roll-call deadline alerts, offline roll call, or deposits. Hostels are not split by gender.
-- Mess: no rebates, no QR serving, no prepaid wallet. Meal plans are not linked to fees.
-- Hostel complaints are not routed to wardens or converted to work orders. No hostel inspections.
-- Bus and hostel fees: see "Automatic bus and hostel fees" below.
-
-**Phase 6 (M015, M016, M018, M019, M040, M045, M049, M055, M069, M073-M075, M086)**
-
-- Messaging: no attachments, no parent-teacher meeting slots, no reply hours or quiet hours, and no screen for the Principal's review (API exists).
-- Online tests are multiple choice and are taken in the parent portal, because students have no logins yet. No manual grading.
-- Lessons are text only. Achievements are recorded through the API; there is no form for it yet.
-- WhatsApp: a person can opt in through the API. **No provider, no templates, nothing is sent.**
-- Website: plain-text pages at /site/<address>. No menu, images, or news and admissions feeds.
-- Gallery: photos (JPEG, PNG or WebP; HEIC is not supported) are shrunk in the browser to under 650 KB, stored in the database, and shared with all parents (no per-class albums).
-- Labs: bookings only (no lab incident log). Alumni: a list only.
-- Scheduled reports: two reports, delivered as in-app notifications.
-
-**Phase 7 (M078-M083)**
-
-- Card and fingerprint readers: a signed ingestion API, tested with simulated messages only. **Never tested with a real device**; a vendor's reader will need a small bridge that signs its events (OD-08).
-- Readers mark staff present and log gate taps. No check-out times, late detection, or student attendance from taps.
-- AI: the gateway, review queue and monthly cap exist. **No provider is connected and the feature is off** (OD-07). No screen for drafts yet.
-- Attendance patterns are fixed rules (5 days in a row, 3+ absences on one weekday). Fee forecast is the median of past months.
+| Phase | Modules | Done | Partial | Not built | Notes |
+|---|---|---|---|---|---|
+| 0 Foundation | 8 | 6 | 2 | 0 | Staging sign-in, real backups and restore drills need AWS |
+| 1 Core records and daily basics | 20 | 14 | 5 | 1 | SMS provider missing; clone year, streams, electives not built |
+| 2 Money | 10 | 8 | 2 | 0 | Never run against Razorpay; accountant's review pending |
+| 3 Academics and mobile | 11 | 7 | 4 | 0 | Phone app is a first version, never run on a phone |
+| 4 Staff and campus operations | 18 | 14 | 4 | 0 | Payroll needs the school's statutory figures |
+| 5 Residential and transport | 14 | 9 | 5 | 0 | No GPS-unit feed; today board and bed map not built |
+| 6 Engagement and learning | 13 | 4 | 9 | 0 | Most gaps are here: units, manual grading, website builder, alumni, WhatsApp provider |
+| 7 Hardware and intelligence | 6 | 6 | 0 | 0 | Built against simulated devices; no real device and no AI provider |
+| 8 Hardening | n/a | | | | Local restore drill, secret scan and accessibility checks done; the rest needs the school, hosting or an outside firm: [LAUNCH_STATUS.md](LAUNCH_STATUS.md) |
 
 ## Data import
 
 Students (with up to two guardians each) and staff can be imported from .xlsx at `/app/admin/import` (`data.import`, School Administrator only). The file is checked first and goes in as one transaction or not at all; admission numbers and staff codes are the keys, so a re-upload skips existing people. No messages are sent and no logins, portal access or pickup permission are created. Not covered: fee balances, attendance history, marks, roll numbers, .xls or .csv files. Tested by `data-import.test.ts` and two end-to-end tests; **not yet tried with a file from the school's real records**.
 
 ## Database migrations
+
+> Written as of 17 December 2026 and **not updated** for the work since. The code is the source of truth: `prisma/migrations`, the controllers under `apps/api/src/modules`, and `apps/web/src/app`.
 
 | Migration | Contents |
 |---|---|
@@ -220,6 +126,8 @@ Students (with up to two guardians each) and staff can be imported from .xlsx at
 | `20261216240000_phase7_devices_insights` | Attendance devices (encrypted secrets), device events, AI drafts |
 
 ## APIs implemented
+
+> Written as of 17 December 2026 and **not updated** for the work since. The code is the source of truth: `prisma/migrations`, the controllers under `apps/api/src/modules`, and `apps/web/src/app`.
 
 All under `/api/v1` except health.
 
@@ -268,6 +176,8 @@ All under `/api/v1` except health.
 
 ## Frontend pages implemented
 
+> Written as of 17 December 2026 and **not updated** for the work since. The code is the source of truth: `prisma/migrations`, the controllers under `apps/api/src/modules`, and `apps/web/src/app`.
+
 `apps/web` (Next.js 16): `/login` (password + MFA challenge), `/setup-mfa`, `/accept-invite`, `/forgot-password`, `/reset-password`, `/app`, `/app/account`, `/app/admin/users`, `/app/admin/roles`, `/app/admin/audit`, `/app/admin/school`, `/app/admin/settings`, `/app/academics`, `/app/students`, `/app/students/[id]`, `/app/staff`, `/app/attendance`, `/app/calendar`, `/app/admissions`, `/app/admissions/[id]`, `/app/announcements`, `/app/facilities`, `/app/notifications`, `/portal` (parents, including fees and receipts), `/enquire` (public), `/app/approvals`, `/app/fees`, `/app/invoices`, `/app/payments`, `/app/payments/[id]` (receipt), `/app/expenses`, `/app/accounts`, `/app/accounts/bank`, `/app/timetable`, `/app/homework`, `/app/exams`, `/app/report-cards`, `/app/promotion`, `/app/events`, `/app/certificates`, `/app/circulars`, `/verify/[token]` (public). The portal also shows homework, report cards, timetable, study material, certificates and the calendar.
 
 ## Tests
@@ -275,8 +185,9 @@ All under `/api/v1` except health.
 | Suite | Passing | Failing | Last run |
 |---|---|---|---|
 | API unit | 1 | 0 | 16 Dec 2026 |
-| API integration (PostgreSQL 18 + Valkey 8 + S3) | 1,098 | 0 | 17 Dec 2026 |
-| End-to-end (Playwright, real API + web + PostgreSQL; axe on the main screens of all phases) | 66 | 0 | 17 Dec 2026 |
+| Phone sync engine (`packages/mobile-sync`) | 30 | 0 | 19 Dec 2026 |
+| API integration (PostgreSQL 18 + Valkey 8 + S3), run in four parts in CI | all passing in CI (not recounted) | 0 | 19 Dec 2026, CI on 910fdcf |
+| End-to-end (Playwright, real API + web + PostgreSQL; axe on the main screens of all phases) | 93 | 0 | 19 Dec 2026 |
 
 Run: `pnpm --filter @erp/api test`, `pnpm --filter @erp/api test:integration`, then `pnpm build` and `pnpm --filter @erp/web test:e2e`. Integration and e2e need Docker. Locally e2e uses the installed Microsoft Edge; CI uses Chromium.
 
@@ -288,7 +199,7 @@ Run: `pnpm --filter @erp/api test`, `pnpm --filter @erp/api test:integration`, t
 | Redis-compatible queue (BullMQ) with worker | Built; integration test runs a real worker against Valkey |
 | Auth, sessions, RBAC, audit log, document storage | Built; covered by integration tests |
 | A route without a permission fails CI | Enforced by the route-enumeration test in `rbac.test.ts`, which CI runs |
-| GitHub Actions CI | Written (`.github/workflows/ci.yml`). **Never executed on GitHub**: this folder is not a git repository yet |
+| GitHub Actions CI | Runs on every push (`.github/workflows/ci.yml`) and is green on the latest commit |
 | AWS staging architecture | Specified in `infra/aws/staging.md`; both images build locally. **Not provisioned or deployed** |
 | An admin signs in with MFA on staging | **Not met** (no staging). Passes end to end locally |
 | A restore drill has passed once | **Not met** (needs AWS) |
