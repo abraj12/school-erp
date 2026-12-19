@@ -12,7 +12,7 @@
     "seed": "node --env-file-if-exists=../../.env dist/seed-roles.js",
     "typecheck": "tsc -p tsconfig.json --noEmit",
     "test": "node --experimental-vm-modules node_modules/jest/bin/jest.js --selectProjects unit",
-    "test:integration": "node --experimental-vm-modules node_modules/jest/bin/jest.js --selectProjects integration --runInBand",
+    "test:integration": "node --max-old-space-size=6144 --experimental-vm-modules node_modules/jest/bin/jest.js --selectProjects integration --runInBand",
     "db:migrate": "node --env-file-if-exists=../../.env node_modules/prisma/build/index.js migrate deploy"
   },
   "dependencies": {
