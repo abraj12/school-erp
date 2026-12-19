@@ -13,6 +13,8 @@ import { EncryptionUnavailable, SqliteOutbox } from './sqlite-outbox';
 
 const TOKEN = 'session-token';
 const LOCK = 'biometric-lock';
+/** Away from the app longer than this and the lock asks again. */
+const RELOCK_AFTER_MS = 30_000;
 
 export type Phase = 'starting' | 'upgrade' | 'unsafe' | 'signedOut' | 'locked' | 'ready';
 
@@ -132,9 +134,20 @@ export function AppProvider({ children }: { children: ReactNode }) {
     // Starts once.
   }, []);
 
+  // The lock applies every time the app comes back after being away, not only when it starts.
+  const lockOn = useRef(false);
+  const leftAt = useRef<number | null>(null);
+  lockOn.current = biometricLock;
   useEffect(() => {
     const sub = AppState.addEventListener('change', (s) => {
-      if (s === 'active') void syncNow();
+      if (s !== 'active') {
+        leftAt.current ??= Date.now();
+        return;
+      }
+      const away = leftAt.current === null ? 0 : Date.now() - leftAt.current;
+      leftAt.current = null;
+      if (lockOn.current && away > RELOCK_AFTER_MS) setPhase((p) => (p === 'ready' ? 'locked' : p));
+      void syncNow();
     });
     return () => sub.remove();
   }, [syncNow]);
