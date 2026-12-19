@@ -42,7 +42,20 @@ jobs:
             done
           done
       - name: Integration tests (PostgreSQL, Valkey and S3 in containers)
-        run: pnpm --filter @erp/api test:integration
+        # Four separate processes keep memory per run small. A failure is also written as an annotation,
+        # because job logs need a sign-in to read.
+        run: |
+          status=0
+          for shard in 1 2 3 4; do
+            pnpm --filter @erp/api test:integration -- --shard=$shard/4 2>&1 | tee "shard-$shard.log"
+            code=${PIPESTATUS[0]}
+            if [ "$code" != 0 ]; then
+              status=1
+              echo "::error title=Integration shard $shard/4 exited with $code::$(grep -E '^(FAIL| *●)|Tests:|Test Suites:|heap|Killed|Abort' "shard-$shard.log" | head -40 | tr '\n' '|')"
+              echo "::error title=Integration shard $shard/4 last lines::$(tail -25 "shard-$shard.log" | tr '\n' '|')"
+            fi
+          done
+          exit $status
       - name: Build
         run: pnpm build
       - name: Install browser
