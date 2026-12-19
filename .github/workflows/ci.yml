@@ -31,6 +31,8 @@ jobs:
         run: pnpm typecheck
       - name: Unit tests
         run: pnpm --filter @erp/api test
+      - name: Phone sync engine tests
+        run: pnpm --filter @erp/mobile-sync test
       # Docker Hub sometimes refuses a pull for a moment. Without this the tests fail before the first one runs.
       - name: Pull test images
         run: |
