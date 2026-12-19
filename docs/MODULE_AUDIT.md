@@ -144,7 +144,7 @@ Phases with at least one module that is not Done: **7 of 8** (0, 1, 2, 3, 4, 5, 
 | M015 LMS | Partial | Units (lessons sit directly under a course); scheduled lesson release; links from lessons to materials, homework and assessments; per-section progress view; course clone. |
 | M016 Online Classes | Partial | Join log; recurring sessions; recording link; cancel and reschedule with notices. |
 | M018 Question Bank | Partial | Versioning and retirement of questions; bulk import and the blueprint paper builder (later). |
-| M019 Digital Assessment | Partial | Manual grading of written answers (only multiple choice is graded); item analysis (later); autosave and resume after a dropped connection is not confirmed. |
+| M019 Digital Assessment | Partial | Written answers and manual marking added 20 Dec (results are held back until every written answer is marked). Still missing: item analysis (later); autosave and resume after a dropped connection is not confirmed. |
 | M040 Laboratory | Partial | Lab incident and breakage log; experiment log per booking. |
 | M045 WhatsApp | Partial | Only opt-in capture exists. No provider, templates or delivery status; nothing is sent. |
 | M049 Parent-Teacher Communication | Done | Teacher availability hours with auto-reply. |

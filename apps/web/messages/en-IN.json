@@ -2214,6 +2214,16 @@
     "newBed": "New bed"
   },
   "engage": {
+    "kind": "Kind of question",
+    "kindChoice": "Choose the right answer",
+    "kindWritten": "Written answer",
+    "marksField": "Marks for a written answer",
+    "writtenWorth": "Written, {n} marks",
+    "worth": "{n} marks",
+    "markAnswers": "Mark written answers ({n})",
+    "markingFor": "Marking for {name}",
+    "markingLabel": "{question} Answer: {answer} (out of {max})",
+    "noAnswer": "No answer",
     "messages": "Messages",
     "messagesHelp": "Messages from the parents of children you teach. They start a conversation from the parent portal.",
     "noMessages": "No messages yet.",

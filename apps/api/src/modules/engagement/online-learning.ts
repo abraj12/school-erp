@@ -1,6 +1,6 @@
 import { Body, Controller, Get, HttpCode, Inject, Injectable, Param, ParseUUIDPipe, Post } from '@nestjs/common';
 import {
-  achievementSchema, assessmentSchema, courseSchema, lessonSchema, onlineClassSchema, publishedSchema, questionSchema, submitAttemptSchema,
+  achievementSchema, assessmentSchema, courseSchema, gradeAttemptSchema, lessonSchema, onlineClassSchema, publishedSchema, questionSchema, submitAttemptSchema, type AttemptForMarking,
   type AchievementView, type AssessmentView, type AttemptView, type ChildAchievement, type ChildAssessment, type ChildCourse, type CourseView, type OnlineClassView, type QuestionView,
 } from '@erp/contracts';
 import type { z } from 'zod';
@@ -129,13 +129,16 @@ export class OnlineLearning {
       where = { subjectId: { in: subjects } };
     }
     const rows = await this.db.question.findMany({ where, orderBy: { id: 'desc' }, take: 500, include: { subject: true } });
-    return rows.map((q) => ({ id: q.id, subject: q.subject.name, text: q.text, options: q.options, correct: q.correct, approved: q.approvedBy !== null }));
+    return rows.map((q) => ({ id: q.id, subject: q.subject.name, kind: q.kind, maxMarks: q.maxMarks, text: q.text, options: q.options, correct: q.correct, approved: q.approvedBy !== null }));
   }
 
   async addQuestion(input: In<typeof questionSchema>, auth: AuthContext) {
     if (!(await this.db.subject.count({ where: { id: input.subjectId } }))) throw errors.notFound();
     await this.assertTeaches(auth, { subjectId: input.subjectId });
-    return this.db.question.create({ data: { ...input, createdBy: auth.userId }, select: { id: true } });
+    const data = input.kind === 'WRITTEN'
+      ? { subjectId: input.subjectId, text: input.text, kind: 'WRITTEN' as const, maxMarks: input.maxMarks, options: [], correct: 0 }
+      : { subjectId: input.subjectId, text: input.text, options: input.options, correct: input.correct };
+    return this.db.question.create({ data: { ...data, createdBy: auth.userId }, select: { id: true } });
   }
 
   async approveQuestion(id: string, actor: Actor) {
@@ -157,7 +160,9 @@ export class OnlineLearning {
       where = { OR: mine };
     }
     const rows = await this.db.assessment.findMany({ where, orderBy: { id: 'desc' }, include: { subject: true, section: { include: { class: true } }, _count: { select: { assessmentAttemptAssessment: { where: { submittedAt: { not: null } } } } } } });
-    return rows.map((a) => ({ id: a.id, title: a.title, class: `${a.section.class.name} ${a.section.name}`, subject: a.subject.name, status: a.status, questions: a.questionIds.length, submitted: a._count.assessmentAttemptAssessment }));
+    const unmarked = await this.db.assessmentAttempt.groupBy({ by: ['assessmentId'], where: { assessmentId: { in: rows.map((a) => a.id) }, submittedAt: { not: null }, gradedAt: null }, _count: { _all: true } });
+    const toMark = new Map(unmarked.map((u) => [u.assessmentId, u._count._all]));
+    return rows.map((a) => ({ id: a.id, title: a.title, class: `${a.section.class.name} ${a.section.name}`, subject: a.subject.name, status: a.status, questions: a.questionIds.length, submitted: a._count.assessmentAttemptAssessment, toMark: toMark.get(a.id) ?? 0 }));
   }
 
   async createAssessment(input: In<typeof assessmentSchema>, auth: AuthContext) {
@@ -172,6 +177,9 @@ export class OnlineLearning {
     const a = await this.db.assessment.findUnique({ where: { id } });
     if (!a) throw errors.notFound();
     await this.assertTeaches(auth, { sectionId: a.sectionId, subjectId: a.subjectId });
+    if (to === 'RELEASED' && a.status === 'OPEN' && (await this.db.assessmentAttempt.count({ where: { assessmentId: id, submittedAt: { not: null }, gradedAt: null } }))) {
+      throw errors.conflict('UNGRADED_ANSWERS', 'Some written answers have not been marked yet. Mark them before releasing the results.');
+    }
     const r = await this.db.assessment.updateMany({ where: { id, status: to === 'OPEN' ? 'DRAFT' : 'OPEN' }, data: { status: to, updatedBy: auth.userId } });
     if (r.count === 0) throw errors.rule('INVALID_TRANSITION', `A test that is ${a.status} cannot become ${to}.`);
     return { id, status: to };
@@ -184,9 +192,11 @@ export class OnlineLearning {
       where: { sectionId: e.sectionId, status: { in: ['OPEN', 'RELEASED'] } }, orderBy: { id: 'desc' },
       include: { subject: true, assessmentAttemptAssessment: { where: { studentId } } },
     });
+    const marks = new Map((await this.db.question.findMany({ where: { id: { in: rows.flatMap((a) => a.questionIds) } }, select: { id: true, maxMarks: true } })).map((q) => [q.id, q.maxMarks]));
     return rows.map((a) => {
       const x = a.assessmentAttemptAssessment[0];
-      return { id: a.id, title: a.title, subject: a.subject.name, durationMin: a.durationMin, questions: a.questionIds.length, state: !x ? 'NOT_STARTED' as const : x.submittedAt ? 'SUBMITTED' as const : 'IN_PROGRESS' as const, score: a.status === 'RELEASED' ? (x?.score ?? null) : null, outOf: a.questionIds.length };
+      const released = a.status === 'RELEASED' && x?.gradedAt != null;
+      return { id: a.id, title: a.title, subject: a.subject.name, durationMin: a.durationMin, questions: a.questionIds.length, state: !x ? 'NOT_STARTED' as const : x.submittedAt ? 'SUBMITTED' as const : 'IN_PROGRESS' as const, score: released ? (x?.score ?? null) : null, outOf: a.questionIds.reduce((n, id) => n + (marks.get(id) ?? 1), 0) };
     });
   }
 
@@ -200,23 +210,72 @@ export class OnlineLearning {
       update: {},
     });
     if (attempt.submittedAt) throw errors.rule('ALREADY_SUBMITTED', 'This test has already been handed in.');
-    const questions = await this.db.question.findMany({ where: { id: { in: a.questionIds } }, select: { id: true, text: true, options: true } });
+    const questions = await this.db.question.findMany({ where: { id: { in: a.questionIds } }, select: { id: true, kind: true, maxMarks: true, text: true, options: true } });
     const byId = new Map(questions.map((q) => [q.id, q]));
     return { id: attempt.id, endsAt: new Date(attempt.startedAt.getTime() + a.durationMin * 60_000).toISOString(), questions: a.questionIds.map((id) => byId.get(id)!) };
   }
 
-  async submit(attemptId: string, answers: number[], auth: AuthContext) {
+  async submit(attemptId: string, answers: number[], written: Record<string, string>, auth: AuthContext) {
     const x = await this.db.assessmentAttempt.findFirst({ where: { id: attemptId, student: { guardians: { some: { portalAccess: true, guardian: { personId: auth.personId } } } } }, include: { assessment: true } });
     if (!x) throw errors.notFound();
     if (x.submittedAt) throw errors.rule('ALREADY_SUBMITTED', 'This test has already been handed in.');
     const now = this.clock.now();
     if (now.getTime() > x.startedAt.getTime() + x.assessment.durationMin * 60_000 + GRACE_MS) throw errors.rule('TIME_UP', 'The time for this test has run out. Speak to the teacher if something went wrong.');
-    const questions = await this.db.question.findMany({ where: { id: { in: x.assessment.questionIds } }, select: { id: true, correct: true } });
-    const correct = new Map(questions.map((q) => [q.id, q.correct]));
-    const score = x.assessment.questionIds.filter((id, i) => answers[i] === correct.get(id)).length;
-    const r = await this.db.assessmentAttempt.updateMany({ where: { id: attemptId, submittedAt: null }, data: { submittedAt: now, answers, score, updatedBy: auth.userId } });
+    const questions = await this.db.question.findMany({ where: { id: { in: x.assessment.questionIds } }, select: { id: true, correct: true, kind: true, maxMarks: true } });
+    const byId = new Map(questions.map((q) => [q.id, q]));
+    const score = autoScore(x.assessment.questionIds, answers, byId);
+    const writtenIds = new Set(questions.filter((q) => q.kind === 'WRITTEN').map((q) => q.id));
+    const kept = Object.fromEntries(Object.entries(written).filter(([id, text]) => writtenIds.has(id) && text.trim() !== ''));
+    const r = await this.db.assessmentAttempt.updateMany({
+      where: { id: attemptId, submittedAt: null },
+      data: { submittedAt: now, answers, score, writtenAnswers: kept, gradedAt: writtenIds.size === 0 ? now : null, updatedBy: auth.userId },
+    });
     if (r.count === 0) throw errors.rule('ALREADY_SUBMITTED', 'This test has already been handed in.');
     return { submitted: true };
+  }
+
+  /** What the teacher needs to mark: each handed-in test with the written answers beside the questions. */
+  async attemptsToMark(assessmentId: string, auth: AuthContext): Promise<AttemptForMarking[]> {
+    const a = await this.db.assessment.findUnique({ where: { id: assessmentId } });
+    if (!a) throw errors.notFound();
+    await this.assertTeaches(auth, { sectionId: a.sectionId, subjectId: a.subjectId });
+    const [questions, attempts] = await Promise.all([
+      this.db.question.findMany({ where: { id: { in: a.questionIds }, kind: 'WRITTEN' }, select: { id: true, text: true, maxMarks: true } }),
+      this.db.assessmentAttempt.findMany({ where: { assessmentId, submittedAt: { not: null } }, orderBy: { submittedAt: 'asc' }, include: { student: { include: { person: true } } } }),
+    ]);
+    const order = new Map(a.questionIds.map((id, i) => [id, i]));
+    questions.sort((p, q) => order.get(p.id)! - order.get(q.id)!);
+    return attempts.map((x) => {
+      const answers = x.writtenAnswers as Record<string, string>;
+      const marks = x.manualMarks as Record<string, number>;
+      return {
+        id: x.id, student: fullName(x.student.person), submittedAt: x.submittedAt!.toISOString(), graded: x.gradedAt !== null,
+        written: questions.map((q) => ({ questionId: q.id, text: q.text, maxMarks: q.maxMarks, answer: answers[q.id] ?? '', marks: marks[q.id] ?? null })),
+      };
+    });
+  }
+
+  async grade(attemptId: string, marks: Record<string, number>, auth: AuthContext, actor: Actor) {
+    const x = await this.db.assessmentAttempt.findUnique({ where: { id: attemptId }, include: { assessment: true } });
+    if (!x) throw errors.notFound();
+    await this.assertTeaches(auth, { sectionId: x.assessment.sectionId, subjectId: x.assessment.subjectId });
+    if (!x.submittedAt) throw errors.rule('NOT_SUBMITTED', 'This test has not been handed in yet.');
+    const questions = await this.db.question.findMany({ where: { id: { in: x.assessment.questionIds } }, select: { id: true, correct: true, kind: true, maxMarks: true } });
+    const byId = new Map(questions.map((q) => [q.id, q]));
+    for (const [id, m] of Object.entries(marks)) {
+      const q = byId.get(id);
+      if (!q || q.kind !== 'WRITTEN') throw errors.rule('NOT_A_WRITTEN_QUESTION', 'Marks can only be given to written questions in this test.');
+      if (m > q.maxMarks) throw errors.rule('MARKS_TOO_HIGH', `That question is worth ${q.maxMarks} marks.`);
+    }
+    const written = questions.filter((q) => q.kind === 'WRITTEN');
+    const all = { ...(x.manualMarks as Record<string, number>), ...marks };
+    const done = written.every((q) => all[q.id] !== undefined);
+    const score = autoScore(x.assessment.questionIds, x.answers, byId) + written.reduce((n, q) => n + (all[q.id] ?? 0), 0);
+    return this.db.$transaction(async (tx) => {
+      await tx.assessmentAttempt.update({ where: { id: attemptId }, data: { manualMarks: all, score, gradedAt: done ? this.clock.now() : null, updatedBy: auth.userId } });
+      await audit(tx, actor, { action: 'assessment_attempt.graded', entityType: 'assessment_attempt', entityId: attemptId, after: { marks, complete: done } });
+      return { id: attemptId, graded: done, score };
+    });
   }
 
   // ---- achievements
@@ -251,6 +310,14 @@ export class OnlineLearning {
     await linkedChild(this.db, personId, studentId);
     return this.db.achievement.findMany({ where: { studentId, approvedBy: { not: null } }, orderBy: { id: 'desc' }, select: { id: true, title: true } });
   }
+}
+
+/** Marks for the choice questions: each right answer earns the question's marks. Written questions are marked by a teacher. */
+function autoScore(questionIds: string[], answers: number[], byId: Map<string, { correct: number; kind: string; maxMarks: number }>) {
+  return questionIds.reduce((n, id, i) => {
+    const q = byId.get(id);
+    return q && q.kind === 'CHOICE' && answers[i] === q.correct ? n + q.maxMarks : n;
+  }, 0);
 }
 
 @Controller()
@@ -334,6 +401,19 @@ export class OnlineLearningController {
   }
 
   @RequirePermission('lms.manage', { scopes })
+  @Get('assessments/:id/attempts')
+  async attempts(@Param('id', ParseUUIDPipe) id: string, @Auth() ctx: AuthContext) {
+    return list(await this.learning.attemptsToMark(id, ctx));
+  }
+
+  @RequirePermission('lms.manage', { scopes })
+  @Post('assessment-attempts/:id/grade')
+  @HttpCode(200)
+  grade(@Param('id', ParseUUIDPipe) id: string, @Body(new Valid(gradeAttemptSchema)) b: In<typeof gradeAttemptSchema>, @Auth() ctx: AuthContext, @CurrentActor() actor: Actor) {
+    return this.learning.grade(id, b.marks, ctx, actor);
+  }
+
+  @RequirePermission('lms.manage', { scopes })
   @Post('assessments/:id/release')
   @HttpCode(200)
   release(@Param('id', ParseUUIDPipe) id: string, @Auth() ctx: AuthContext) {
@@ -402,7 +482,7 @@ export class OnlineLearningController {
   @Post('me/assessment-attempts/:id/submit')
   @HttpCode(200)
   submit(@Param('id', ParseUUIDPipe) id: string, @Body(new Valid(submitAttemptSchema)) b: In<typeof submitAttemptSchema>, @Auth() ctx: AuthContext) {
-    return this.learning.submit(id, b.answers, ctx);
+    return this.learning.submit(id, b.answers, b.written, ctx);
   }
 
   @Authenticated()

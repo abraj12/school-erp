@@ -97,6 +97,11 @@ model OnlineClass {
   @@map("online_classes")
 }
 
+enum QuestionKind {
+  CHOICE
+  WRITTEN
+}
+
 model Question {
   id         String   @id @default(dbgenerated("uuidv7()")) @db.Uuid
   subjectId  String   @map("subject_id") @db.Uuid
@@ -104,6 +109,8 @@ model Question {
   text       String
   options    String[]
   correct    Int
+  kind       QuestionKind @default(CHOICE)
+  maxMarks   Int          @default(1) @map("max_marks")
   approvedBy String?  @map("approved_by") @db.Uuid
   createdAt  DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
   updatedAt  DateTime @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(3)
@@ -148,6 +155,9 @@ model AssessmentAttempt {
   submittedAt  DateTime?  @map("submitted_at") @db.Timestamptz(3)
   answers      Int[]
   score        Int?
+  writtenAnswers Json     @default("{}") @map("written_answers")
+  manualMarks    Json     @default("{}") @map("manual_marks")
+  gradedAt       DateTime? @map("graded_at") @db.Timestamptz(3)
   createdAt    DateTime   @default(now()) @map("created_at") @db.Timestamptz(3)
   updatedAt    DateTime   @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(3)
   createdBy    String?    @map("created_by") @db.Uuid

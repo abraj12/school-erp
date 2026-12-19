@@ -12,16 +12,20 @@ import { dateTime, list, useSend } from '@/lib/learning';
 function TakeTest({ studentId, test, close }: { studentId: string; test: ChildAssessment; close: () => void }) {
   const t = useTranslations('engage');
   const [answers, setAnswers] = useState<number[]>([]);
+  const [written, setWritten] = useState<Record<string, string>>({});
   const send = useSend(close);
   const q = useQuery({ queryKey: ['attempt', studentId, test.id], staleTime: Infinity, retry: false, queryFn: () => api<AttemptView>(`/me/children/${studentId}/assessments/${test.id}/start`, { method: 'POST', body: {} }) });
   if (q.error) return <FormError error={q.error} />;
   if (!q.data) return null;
   return (
-    <form className="mt-3 flex flex-col gap-5" onSubmit={(e) => { e.preventDefault(); send.mutate({ path: `/me/assessment-attempts/${q.data!.id}/submit`, body: { answers: q.data!.questions.map((_, i) => answers[i] ?? -1) } }); }}>
+    <form className="mt-3 flex flex-col gap-5" onSubmit={(e) => { e.preventDefault(); send.mutate({ path: `/me/assessment-attempts/${q.data!.id}/submit`, body: { answers: q.data!.questions.map((_, i) => answers[i] ?? -1), written } }); }}>
       <p className="text-sm text-ink-soft">{t('finishBy', { when: dateTime.format(new Date(q.data.endsAt)) })}</p>
       {q.data.questions.map((question, i) => (
         <fieldset key={question.id}>
-          <legend className="text-sm font-semibold">{i + 1}. {question.text}</legend>
+          <legend className="text-sm font-semibold">{i + 1}. {question.text}{question.kind === 'WRITTEN' ? ` (${t('worth', { n: question.maxMarks })})` : ''}</legend>
+          {question.kind === 'WRITTEN' && (
+            <textarea aria-label={question.text} className="mt-1 min-h-28 w-full rounded border border-line p-2 text-sm" maxLength={4000} value={written[question.id] ?? ''} onChange={(e) => setWritten({ ...written, [question.id]: e.target.value })} />
+          )}
           {question.options.map((option, j) => (
             <label key={j} className="flex min-h-10 items-center gap-2 text-sm">
               <input type="radio" name={question.id} className="size-5 accent-board" checked={answers[i] === j} onChange={() => { const next = [...answers]; next[i] = j; setAnswers(next); }} />

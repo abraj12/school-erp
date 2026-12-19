@@ -70,19 +70,36 @@ export interface OnlineClassView {
   link: string;
 }
 
+export const questionKinds = ['CHOICE', 'WRITTEN'] as const;
 export const questionSchema = z
-  .object({ subjectId: z.uuid(), text, options: z.array(name).min(2).max(8), correct: z.int().min(0) })
-  .refine((v) => v.correct < v.options.length, { path: ['correct'], message: 'The right answer has to be one of the options.' });
+  .discriminatedUnion('kind', [
+    z.object({ kind: z.literal('CHOICE').default('CHOICE'), subjectId: z.uuid(), text, options: z.array(name).min(2).max(8), correct: z.int().min(0) }),
+    z.object({ kind: z.literal('WRITTEN'), subjectId: z.uuid(), text, maxMarks: z.int().min(1).max(100) }),
+  ])
+  .refine((v) => v.kind === 'WRITTEN' || v.correct < v.options.length, { path: ['correct'], message: 'The right answer has to be one of the options.' });
 export interface QuestionView {
   id: string;
   subject: string;
+  kind: (typeof questionKinds)[number];
+  maxMarks: number;
   text: string;
   options: string[];
   correct: number;
   approved: boolean;
 }
 export const assessmentSchema = z.object({ sectionId: z.uuid(), subjectId: z.uuid(), title: name, durationMin: z.int().min(1).max(300), questionIds: z.array(z.uuid()).min(1).max(200) });
-export const submitAttemptSchema = z.object({ answers: z.array(z.int().min(-1).max(20)).max(200) });
+export const submitAttemptSchema = z.object({
+  answers: z.array(z.int().min(-1).max(20)).max(200),
+  written: z.record(z.uuid(), z.string().max(4000)).default({}),
+});
+export const gradeAttemptSchema = z.object({ marks: z.record(z.uuid(), z.int().min(0).max(100)) });
+export interface AttemptForMarking {
+  id: string;
+  student: string;
+  submittedAt: string;
+  graded: boolean;
+  written: { questionId: string; text: string; maxMarks: number; answer: string; marks: number | null }[];
+}
 export interface AssessmentView {
   id: string;
   title: string;
@@ -91,6 +108,7 @@ export interface AssessmentView {
   status: 'DRAFT' | 'OPEN' | 'RELEASED';
   questions: number;
   submitted: number;
+  toMark: number;
 }
 export interface ChildAssessment {
   id: string;
@@ -105,7 +123,7 @@ export interface ChildAssessment {
 export interface AttemptView {
   id: string;
   endsAt: string;
-  questions: { id: string; text: string; options: string[] }[];
+  questions: { id: string; kind: (typeof questionKinds)[number]; maxMarks: number; text: string; options: string[] }[];
 }
 
 export const labSchema = z.object({ name });
