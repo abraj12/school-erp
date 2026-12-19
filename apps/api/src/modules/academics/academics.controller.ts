@@ -1,6 +1,6 @@
 import { Body, Controller, Delete, Get, HttpCode, Param, ParseUUIDPipe, Patch, Post, Query } from '@nestjs/common';
 import {
-  academicYearTransitionSchema, createAcademicYearSchema, createClassSchema, createSectionSchema,
+  academicYearTransitionSchema, cloneYearSchema, createAcademicYearSchema, createClassSchema, createSectionSchema,
   sectionQuerySchema, updateClassSchema, updateSectionSchema,
 } from '@erp/contracts';
 import type { z } from 'zod';
@@ -32,6 +32,19 @@ export class AcademicsController {
   @HttpCode(200)
   transition(@Param('id', ParseUUIDPipe) id: string, @Body(new Valid(academicYearTransitionSchema)) b: In<typeof academicYearTransitionSchema>, @CurrentActor() actor: Actor) {
     return this.academics.transitionYear(id, b.to, actor);
+  }
+
+  @RequirePermission('academic_years.manage')
+  @Post('academic-years/:id/clone')
+  @HttpCode(200)
+  cloneYear(@Param('id', ParseUUIDPipe) id: string, @Body(new Valid(cloneYearSchema)) b: In<typeof cloneYearSchema>, @CurrentActor() actor: Actor) {
+    return this.academics.cloneYear(id, b.fromYearId, actor);
+  }
+
+  @RequirePermission('academic_years.manage')
+  @Get('academic-years/:id/close-checklist')
+  closeChecklist(@Param('id', ParseUUIDPipe) id: string) {
+    return this.academics.closeChecklist(id);
   }
 
   @RequirePermission('sections.read')

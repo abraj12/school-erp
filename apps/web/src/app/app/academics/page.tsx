@@ -80,6 +80,17 @@ export default function AcademicsPage() {
     ],
     body: (v) => ({ name: v.name, capacity: Number(v.capacity), ...(staff.data ? { classTeacherId: v.teacher || null } : {}) }),
   });
+  const copyInto = (target: AcademicYearView) => forms.show({
+    title: t('copyTitle', { name: target.name }), path: `/academic-years/${target.id}/clone`, method: 'POST',
+    fields: [{ name: 'fromYearId', label: t('copyFrom'), value: '', options: (years.data?.items ?? []).filter((y) => y.id !== target.id).map((y) => ({ value: y.id, label: y.name })) }],
+    body: (v) => ({ fromYearId: v.fromYearId }),
+  });
+  const closing = open?.kind === 'transition' && open.to === 'CLOSED' ? open.year.id : undefined;
+  const checklist = useQuery({
+    queryKey: ['close-checklist', closing],
+    enabled: closing !== undefined,
+    queryFn: () => api<{ items: { key: string; label: string; open: number }[]; ready: boolean }>(`/academic-years/${closing}/close-checklist`),
+  });
   const save = useMutation({
     mutationFn: (v: { path: string; body: unknown }) => api(v.path, { method: 'POST', body: v.body }),
     onSuccess: async () => {
@@ -135,9 +146,14 @@ export default function AcademicsPage() {
                 <td className="px-2 py-2">{y.endsOn}</td>
                 <td className="px-2 py-2">{t(y.status)}</td>
                 <td className="px-2 py-2">
-                  {to && can('academic_years.manage') && (
-                    <Button variant="secondary" onClick={() => show({ kind: 'transition', year: y, to })}>{t(`to_${to}`)}</Button>
-                  )}
+                  <div className="flex flex-wrap gap-2">
+                    {to && can('academic_years.manage') && (
+                      <Button variant="secondary" onClick={() => show({ kind: 'transition', year: y, to })}>{t(`to_${to}`)}</Button>
+                    )}
+                    {y.status !== 'CLOSED' && can('academic_years.manage') && (
+                      <Button variant="secondary" onClick={() => copyInto(y)}>{t('copyStructure')}</Button>
+                    )}
+                  </div>
                 </td>
               </tr>
             );
@@ -234,6 +250,13 @@ export default function AcademicsPage() {
             </>
           )}
           {open?.kind === 'transition' && <p className="text-sm">{t('confirmBody')}</p>}
+          {closing && checklist.data && (
+            <ul className="text-sm" aria-label={t('checklist')}>
+              {checklist.data.items.map((i) => (
+                <li key={i.key}>{i.open === 0 ? '✓' : '•'} {i.label}: {i.open}</li>
+              ))}
+            </ul>
+          )}
           <FormError error={save.error} />
           <div className="flex justify-end gap-2">
             <Button variant="secondary" onClick={() => setOpen(null)}>{c('cancel')}</Button>

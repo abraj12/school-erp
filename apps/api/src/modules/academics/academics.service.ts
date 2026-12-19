@@ -90,6 +90,51 @@ export class AcademicsService {
     }
   }
 
+  /**
+   * Copies the shape of one year into another: the sections (without teachers or students) and the subjects each
+   * class studies. Anything already in the target is left alone, so it is safe to run twice.
+   */
+  async cloneYear(targetId: string, fromId: string, actor: Actor) {
+    return this.db.$transaction(async (tx) => {
+      if (targetId === fromId) throw errors.rule('SAME_YEAR', 'Choose a different year to copy from.');
+      await this.assertOpen(tx, targetId);
+      if (!(await tx.academicYear.findUnique({ where: { id: fromId }, select: { id: true } }))) throw errors.notFound();
+      const [sections, subjects] = await Promise.all([
+        tx.section.findMany({ where: { academicYearId: fromId }, select: { classId: true, name: true, capacity: true } }),
+        tx.classSubject.findMany({ where: { academicYearId: fromId }, select: { classId: true, subjectId: true } }),
+      ]);
+      const made = await tx.section.createMany({
+        data: sections.map((x) => ({ ...x, academicYearId: targetId, createdBy: actor.userId })),
+        skipDuplicates: true,
+      });
+      const madeSubjects = await tx.classSubject.createMany({
+        data: subjects.map((x) => ({ ...x, academicYearId: targetId, createdBy: actor.userId })),
+        skipDuplicates: true,
+      });
+      const result = {
+        sectionsCopied: made.count,
+        subjectsCopied: madeSubjects.count,
+        skipped: sections.length - made.count + (subjects.length - madeSubjects.count),
+      };
+      await audit(tx, actor, { action: 'academic_year.cloned', entityType: 'academic_year', entityId: targetId, after: { fromId, ...result } });
+      return result;
+    });
+  }
+
+  /** What is still open before a year can sensibly be closed. It informs; it does not block. */
+  async closeChecklist(id: string) {
+    if (!(await this.db.academicYear.findUnique({ where: { id }, select: { id: true } }))) throw errors.notFound();
+    const [unpromoted, unpaidInvoices] = await Promise.all([
+      this.db.enrollment.count({ where: { academicYearId: id, status: 'ACTIVE' } }),
+      this.db.invoice.count({ where: { academicYearId: id, status: { in: ['ISSUED', 'PARTIALLY_PAID'] } } }),
+    ]);
+    const items = [
+      { key: 'unpromoted', label: 'Students still in this year who have not been promoted or left', open: unpromoted },
+      { key: 'unpaidInvoices', label: 'Invoices for this year that are not fully paid', open: unpaidInvoices },
+    ];
+    return { items, ready: items.every((i) => i.open === 0) };
+  }
+
   async listClasses(): Promise<ClassView[]> {
     return this.db.schoolClass.findMany({ where: { archivedAt: null }, orderBy: [{ level: 'asc' }, { name: 'asc' }], select: classSelect });
   }

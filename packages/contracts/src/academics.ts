@@ -10,6 +10,8 @@ export const createAcademicYearSchema = z
 export const academicYearStatuses = ['PLANNED', 'ACTIVE', 'CLOSING', 'CLOSED'] as const;
 export const academicYearTransitionSchema = z.object({ to: z.enum(academicYearStatuses) });
 
+export const cloneYearSchema = z.object({ fromYearId: z.uuid() });
+
 export const classStages = ['PRE_PRIMARY', 'PRIMARY', 'MIDDLE', 'SECONDARY', 'SENIOR'] as const;
 export const createClassSchema = z.object({ name, level: z.int().min(-5).max(20), stage: z.enum(classStages) });
 export const updateClassSchema = createClassSchema.partial();
