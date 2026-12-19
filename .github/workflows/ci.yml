@@ -47,7 +47,7 @@ jobs:
         run: |
           status=0
           for shard in 1 2 3 4; do
-            pnpm --filter @erp/api test:integration -- --shard=$shard/4 2>&1 | tee "shard-$shard.log"
+            pnpm --filter @erp/api test:integration --shard=$shard/4 2>&1 | tee "shard-$shard.log"
             code=${PIPESTATUS[0]}
             if [ "$code" != 0 ]; then
               status=1
