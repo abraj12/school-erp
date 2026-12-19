@@ -1,0 +1,29 @@
+{
+  "name": "@erp/mobile-sync",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "main": "dist/index.js",
+  "types": "dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    }
+  },
+  "scripts": {
+    "build": "tsc -p tsconfig.json",
+    "typecheck": "tsc -p tsconfig.json --noEmit && tsc -p tsconfig.test.json --noEmit",
+    "test": "node --experimental-vm-modules node_modules/jest/bin/jest.js"
+  },
+  "dependencies": {
+    "@erp/contracts": "workspace:*"
+  },
+  "devDependencies": {
+    "@swc/core": "^1.16.31",
+    "@swc/jest": "~0.2.39",
+    "@types/jest": "^30.0.0",
+    "jest": "~30.5.2",
+    "typescript": "6.0.3"
+  }
+}
