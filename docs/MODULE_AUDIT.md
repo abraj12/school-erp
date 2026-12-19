@@ -46,7 +46,7 @@ Phases with at least one module that is not Done: **7 of 8** (0, 1, 2, 3, 4, 5, 
 | M001 Student | Done | Merge tool and the 360-degree tabs for results, fees, transport, hostel and library are not built; the profile page shows enrolments, guardians, attendance, leave and siblings. |
 | M002 Admission | Done | Ranking view and funnel by officer (both marked later). |
 | M003 Parent | Done | No guardian list or edit screen of its own (guardians are managed from the student). Restricted custody notes and the portal change-request queue are not built. |
-| M004 Academic Year | Partial | Clone of a year's structure; a close checklist (the changeover only blocks on students not yet promoted). |
+| M004 Academic Year | Done | Copying sections and subjects into a new year, and a close checklist (unpromoted students, unpaid invoices), added 19 Dec. The checklist informs; it does not block closing. |
 | M005 Class & Section | Partial | Streams for senior classes. Allocation assistant, capacity dashboard and printable class lists are also not built. |
 | M006 Subject | Partial | Elective groups and per-student electives. Syllabus outline (later). |
 | M007 Attendance | Done | Only the daily mode exists (the morning/afternoon and per-period modes in the spec are not built). Device suggestions from student punches are not built (later). |
