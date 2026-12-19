@@ -1,6 +1,6 @@
 /** Batch 8: reports that can be run, printed and taken to Excel, each only by the people allowed to see its figures. */
 import { startApp, signIn, type Ctx, type Client } from '../support/app.js';
-import { buildSchool, day, ok, type School } from '../support/school.js';
+import { buildSchool, day, type School } from '../support/school.js';
 
 let t: Ctx;
 let s: School;
