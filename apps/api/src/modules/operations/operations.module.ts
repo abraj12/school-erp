@@ -22,6 +22,6 @@ import { Recruitment, RecruitmentController } from './recruitment.js';
   imports: [FilesModule, FinanceModule, IamModule, NotificationsModule, StaffModule],
   controllers: [StaffPhotosController, StaffTimeController, RecruitmentController, PayrollController, ProcurementController, MaintenanceController, LibraryController, CampusController, MaterialPassController, CareController, IdCardsController],
   providers: [ComplaintEscalation, StaffPhotos, StaffDocumentReminders, StaffTime, StaffLeave, Duties, Recruitment, Payroll, Procurement, Maintenance, Library, Visitors, GatePasses, MaterialPasses, Safety, Health, Complaints, IdCards],
-  exports: [StaffDocumentReminders, ComplaintEscalation],
+  exports: [StaffDocumentReminders, ComplaintEscalation, GatePasses],
 })
 export class OperationsModule {}

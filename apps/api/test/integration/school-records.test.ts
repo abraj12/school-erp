@@ -1,4 +1,3 @@
-import { randomUUID } from 'node:crypto';
 import { inflateSync } from 'node:zlib';
 import { startApp, type Ctx, type Client } from '../support/app.js';
 import { buildSchool, day, ok, today, type School } from '../support/school.js';
@@ -251,46 +250,5 @@ describe('school documents and circulars', () => {
 
   test('a teacher cannot write one', async () => {
     expect((await s.meera.post('/school-documents').send({ title: 'X', category: 'POLICY', body: 'x' })).status).toBe(403);
-  });
-});
-
-describe('attendance taken offline on a phone', () => {
-  const op = (over: object = {}) => ({
-    clientId: randomUUID(), type: 'attendance.register', sectionId: s.a, date: today,
-    records: [{ enrollmentId: s.enrollment[s.kiran], status: 'PRESENT' }, { enrollmentId: s.enrollment[s.divya], status: 'ABSENT' }],
-    ...over,
-  });
-  const sync = (operations: object[], c: Client = s.meera) => c.post('/sync/operations').send({ operations });
-
-  test('a queued register is saved and submitted when the phone reconnects', async () => {
-    const o = op();
-    expect((await sync([o])).body).toEqual({ results: [{ clientId: o.clientId, status: 'APPLIED' }] });
-    expect(await t.db.attendanceRegister.findFirstOrThrow()).toMatchObject({ status: 'SUBMITTED' });
-  });
-
-  test('sending the same operation again, because the reply was lost, changes nothing', async () => {
-    const o = op();
-    ok(await sync([o]));
-    expect((await sync([o])).body).toEqual({ results: [{ clientId: o.clientId, status: 'APPLIED' }] });
-    expect(await t.db.attendanceRecord.count()).toBe(2);
-    expect(await t.db.outboxEvent.count({ where: { type: 'attendance.changed' } })).toBe(1);
-  });
-
-  test('one bad operation is reported and does not hold up the others', async () => {
-    const bad = op({ sectionId: s.b, records: [{ enrollmentId: s.enrollment[s.zoya], status: 'PRESENT' }] });
-    const good = op();
-    expect((await sync([bad, good])).body.results).toEqual([
-      { clientId: bad.clientId, status: 'REJECTED', error: { code: 'NOT_FOUND', message: expect.any(String) } },
-      { clientId: good.clientId, status: 'APPLIED' },
-    ]);
-  });
-
-  test('the same rules apply as online: nobody can sync attendance for a class they do not teach', async () => {
-    expect((await sync([op()], s.arun)).body.results[0].status).toBe('REJECTED');
-    expect(await t.db.attendanceRecord.count()).toBe(0);
-  });
-
-  test('a parent cannot use it at all', async () => {
-    expect((await sync([op()], parent)).status).toBe(403);
   });
 });

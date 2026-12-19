@@ -411,22 +411,6 @@ const documentBody = z.string().trim().min(1).max(100_000);
 export const createDocumentSchema = z.object({ title: name, category: z.enum(documentCategories), body: documentBody });
 export const reviseDocumentSchema = z.object({ body: documentBody, changeNote: z.string().trim().min(3).max(500) });
 
-export const syncSchema = z.object({
-  operations: z
-    .array(z.object({
-      clientId: z.uuid(),
-      type: z.literal('attendance.register'),
-      sectionId: z.uuid(),
-      date,
-      records: z
-        .array(z.object({ enrollmentId: z.uuid(), status: z.enum(['PRESENT', 'ABSENT', 'LATE', 'HALF_DAY', 'ON_LEAVE', 'EXCUSED']) }))
-        .min(1)
-        .max(500),
-    }))
-    .min(1)
-    .max(100),
-});
-
 export interface EventView {
   id: string;
   title: string;

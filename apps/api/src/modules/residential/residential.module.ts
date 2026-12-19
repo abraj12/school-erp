@@ -12,6 +12,6 @@ import { TripAutomation } from './trip-automation.js';
   imports: [FinanceModule, IamModule, NotificationsModule],
   controllers: [TransportController, HostelController, MessController],
   providers: [Transport, TripAutomation, Hostels, HostelWatch, Mess],
-  exports: [TripAutomation, HostelWatch],
+  exports: [TripAutomation, HostelWatch, Transport, Hostels, Mess],
 })
 export class ResidentialModule {}

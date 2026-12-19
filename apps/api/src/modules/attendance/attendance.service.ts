@@ -65,6 +65,22 @@ export class AttendanceService {
     });
   }
 
+  /** Who is in each section the caller may mark, for a phone to keep so it can take the register with no signal. */
+  async rosters(date: string, auth: AuthContext) {
+    const at = new Date(date);
+    const rows = await this.db.section.findMany({
+      where: { ...this.sectionScope(auth, 'attendance.mark', at), academicYear: { startsOn: { lte: at }, endsOn: { gte: at } } },
+      orderBy: [{ class: { level: 'asc' } }, { name: 'asc' }],
+      include: { class: true },
+    });
+    return Promise.all(rows.map(async (s) => ({
+      id: s.id,
+      class: s.class.name,
+      section: s.name,
+      students: (await this.enrolledOn(this.db, s.id, at)).map((e) => ({ enrollmentId: e.id, name: [e.student.person.firstName, e.student.person.lastName].filter(Boolean).join(' '), rollNo: e.rollNo })),
+    })));
+  }
+
   async open(sectionId: string, date: string, auth: AuthContext, actor: Actor): Promise<RegisterView> {
     const at = new Date(date);
     const section = await this.db.section.findFirst({

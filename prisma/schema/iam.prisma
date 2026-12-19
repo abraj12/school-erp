@@ -72,6 +72,7 @@ model User {
   sessions        Session[]
   authTokens      AuthToken[]
   devices         Device[]         @relation("deviceOwner")
+  syncOperations  SyncOperation[]  @relation("syncOperationUser")
   roles           UserRole[]       @relation("roleHolder")
   approvedRoles   UserRole[]       @relation("roleApprover")
   loginEvents     LoginEvent[]
@@ -312,4 +313,28 @@ model LoginEvent {
   @@id([id, occurredAt])
   @@index([userId, occurredAt])
   @@map("login_events")
+}
+
+/** Work done on a phone with no signal. The client's own id makes sending it twice harmless. */
+model SyncOperation {
+  id          String   @id @default(dbgenerated("uuidv7()")) @db.Uuid
+  userId      String   @map("user_id") @db.Uuid
+  user        User     @relation("syncOperationUser", fields: [userId], references: [id], onDelete: Restrict)
+  clientUuid  String   @map("client_uuid") @db.Uuid
+  type        String
+  /** APPLIED or REJECTED. An operation that could not be tried (server trouble) is not stored, so the phone sends it again. */
+  status      String
+  code        String?
+  message     String?
+  /** The phone's own clock: for display only. */
+  occurredAt  DateTime @map("occurred_at") @db.Timestamptz(3)
+  /** The school's clock: the one used for any decision about security. */
+  receivedAt  DateTime @default(now()) @map("received_at") @db.Timestamptz(3)
+  createdAt   DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt   DateTime @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(3)
+  createdBy   String?  @map("created_by") @db.Uuid
+  updatedBy   String?  @map("updated_by") @db.Uuid
+
+  @@unique([userId, clientUuid])
+  @@map("sync_operations")
 }

@@ -21,6 +21,7 @@ import { AuditModule } from './modules/audit/audit.module.js';
 import { FilesModule } from './modules/files/files.module.js';
 import { IamModule } from './modules/iam/iam.module.js';
 import { PlatformModule } from './modules/platform/platform.module.js';
+import { MobileModule } from './modules/mobile/mobile.module.js';
 
-@Module({ imports: [CoreModule, IamModule, AuditModule, FilesModule, PlatformModule, AcademicsModule, StudentsModule, StaffModule, AttendanceModule, CalendarModule, NotificationsModule, AdmissionsModule, FacilitiesModule, AnnouncementsModule, PortalModule, FinanceModule, LearningModule, OperationsModule, ImportsModule, IntelligenceModule, EngagementModule, ResidentialModule] })
+@Module({ imports: [CoreModule, IamModule, AuditModule, FilesModule, PlatformModule, AcademicsModule, StudentsModule, StaffModule, AttendanceModule, CalendarModule, NotificationsModule, AdmissionsModule, FacilitiesModule, AnnouncementsModule, PortalModule, FinanceModule, LearningModule, OperationsModule, ImportsModule, IntelligenceModule, EngagementModule, ResidentialModule, MobileModule] })
 export class AppModule {}
