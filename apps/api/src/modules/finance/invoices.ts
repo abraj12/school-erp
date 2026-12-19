@@ -290,8 +290,8 @@ export class Invoices implements OnModuleInit {
   }
 
   private view(run: { id: string; periodKey: string; status: InvoiceRunView['status']; stats: unknown }): InvoiceRunView {
-    const s = run.stats as { invoices: number; total: number; students: number; unbilled?: InvoiceRunView['unbilled'] };
-    return { id: run.id, period: run.periodKey, status: run.status, invoices: s.invoices, total: s.total, students: s.students, unbilled: s.unbilled ?? [] };
+    const s = run.stats as { invoices: number; total: number; students: number; expected?: number; unbilled?: InvoiceRunView['unbilled'] };
+    return { id: run.id, period: run.periodKey, status: run.status, invoices: s.invoices, total: s.total, students: s.students, ...(s.expected === undefined ? {} : { expected: s.expected }), unbilled: s.unbilled ?? [] };
   }
 
   async preview(input: In<typeof invoiceRunSchema>, actor: Actor): Promise<InvoiceRunView> {
@@ -301,7 +301,7 @@ export class Invoices implements OnModuleInit {
       throw errors.rule('OUTSIDE_ACADEMIC_YEAR', `That month is outside ${year.name}.`);
     }
     const { planned, usage } = await this.plan(this.db, input);
-    const stats = { invoices: planned.length, students: planned.length, total: planned.reduce((s, p) => s + totalOf(p.lines), 0) };
+    const stats = { invoices: planned.length, students: planned.length, total: planned.reduce((s, p) => s + totalOf(p.lines), 0), expected: planned.length };
     const run = await this.db.invoiceRun.create({
       data: { academicYearId: input.academicYearId, periodKey: input.period, filter: input.classId ? { classId: input.classId } : {}, stats, createdBy: actor.userId },
     });
@@ -309,27 +309,78 @@ export class Invoices implements OnModuleInit {
     return { ...this.view(run), unbilled: await this.unbilled(input.period, planned, usage) };
   }
 
+  /** Approving only hands the run to the worker: a school's whole month of invoices is not made inside one request. */
   async approve(id: string, actor: Actor): Promise<InvoiceRunView> {
-    return this.db.$transaction(
-      async (tx) => {
-        // One billing run at a time: the plan is recomputed under this lock, so it sees what the last one did.
-        await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext('invoice_run'))`;
-        const run = await tx.invoiceRun.findUnique({ where: { id } });
-        if (!run) throw errors.notFound();
-        if (run.status !== 'PREVIEW') throw errors.rule('INVALID_TRANSITION', 'This invoice run has already been approved.');
-        const filter = run.filter as { classId?: string };
-        const { planned } = await this.plan(tx, { academicYearId: run.academicYearId, period: run.periodKey, ...(filter.classId ? { classId: filter.classId } : {}) });
-        let total = 0;
-        for (const p of planned) {
-          total += (await this.issue(tx, { ...p, academicYearId: run.academicYearId, periodKey: run.periodKey, runId: id }, actor)).total;
-        }
-        const stats = { invoices: planned.length, students: planned.length, total };
-        const done = await tx.invoiceRun.update({ where: { id }, data: { status: 'DONE', stats, updatedBy: actor.userId } });
-        await audit(tx, actor, { action: 'invoice_run.approved', entityType: 'invoice_run', entityId: id, after: { period: run.periodKey, ...stats } });
-        return this.view(done);
-      },
-      { timeout: 180_000, maxWait: 30_000 },
-    );
+    return this.db.$transaction(async (tx) => {
+      const r = await tx.invoiceRun.updateMany({ where: { id, status: 'PREVIEW' }, data: { status: 'APPROVED', updatedBy: actor.userId } });
+      if (r.count === 0) throw (await tx.invoiceRun.count({ where: { id } })) ? errors.rule('INVALID_TRANSITION', 'This invoice run has already been approved.') : errors.notFound();
+      const run = await tx.invoiceRun.findUniqueOrThrow({ where: { id } });
+      await emit(tx, { type: 'invoice_run.approved', aggregateType: 'invoice_run', aggregateId: id, payload: {} });
+      await audit(tx, actor, { action: 'invoice_run.approved', entityType: 'invoice_run', entityId: id, after: { period: run.periodKey } });
+      return this.view(run);
+    });
+  }
+
+  async getRun(id: string): Promise<InvoiceRunView> {
+    const run = await this.db.invoiceRun.findUnique({ where: { id } });
+    if (!run) throw errors.notFound();
+    return this.view(run);
+  }
+
+  /** A run that stopped part-way goes back to the worker. What it already invoiced stays, and is not invoiced again. */
+  async retry(id: string, actor: Actor): Promise<InvoiceRunView> {
+    return this.db.$transaction(async (tx) => {
+      const r = await tx.invoiceRun.updateMany({ where: { id, status: 'FAILED' }, data: { status: 'APPROVED', updatedBy: actor.userId } });
+      if (r.count === 0) throw (await tx.invoiceRun.count({ where: { id } })) ? errors.rule('INVALID_TRANSITION', 'Only a run that stopped part-way can be tried again.') : errors.notFound();
+      await emit(tx, { type: 'invoice_run.approved', aggregateType: 'invoice_run', aggregateId: id, payload: {} });
+      await audit(tx, actor, { action: 'invoice_run.retried', entityType: 'invoice_run', entityId: id });
+      return this.view(await tx.invoiceRun.findUniqueOrThrow({ where: { id } }));
+    });
+  }
+
+  /** What the run has invoiced so far, counted from the invoices themselves. */
+  private async progress(id: string) {
+    const done = await this.db.invoice.aggregate({ where: { generationRunId: id }, _count: true, _sum: { total: true } });
+    return { invoices: done._count, students: done._count, total: Number(done._sum.total ?? 0) };
+  }
+
+  /**
+   * The worker's side. Works through the students a batch at a time, each batch in its own transaction, so a
+   * crash or a restart loses at most one batch and picking the job up again carries on where it stopped.
+   * Safe to run twice: whatever is already invoiced is left out of the plan.
+   */
+  async execute(id: string, o: { batch?: number } = {}): Promise<void> {
+    const batch = o.batch ?? 100;
+    const claimed = await this.db.invoiceRun.updateMany({ where: { id, status: { in: ['APPROVED', 'RUNNING'] } }, data: { status: 'RUNNING' } });
+    if (claimed.count === 0) return;
+    const run = await this.db.invoiceRun.findUniqueOrThrow({ where: { id } });
+    const actor: Actor = { userId: run.updatedBy ?? run.createdBy, requestId: `invoice-run:${id}`, ip: null };
+    const expected = (run.stats as { expected?: number }).expected;
+    const keep = async (status: 'RUNNING' | 'DONE' | 'FAILED') =>
+      this.db.invoiceRun.update({ where: { id }, data: { status, stats: { ...(await this.progress(id)), ...(expected === undefined ? {} : { expected }) } } });
+    try {
+      const filter = run.filter as { classId?: string };
+      for (;;) {
+        const issued = await this.db.$transaction(
+          async (tx) => {
+            // One billing run at a time: the plan is recomputed under this lock, so it sees what the last batch did.
+            await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext('invoice_run'))`;
+            const { planned } = await this.plan(tx, { academicYearId: run.academicYearId, period: run.periodKey, ...(filter.classId ? { classId: filter.classId } : {}) });
+            const next = planned.slice(0, batch);
+            for (const p of next) await this.issue(tx, { ...p, academicYearId: run.academicYearId, periodKey: run.periodKey, runId: id }, actor);
+            return next.length;
+          },
+          { timeout: 180_000, maxWait: 30_000 },
+        );
+        if (issued === 0) break;
+        await keep('RUNNING');
+      }
+      const done = await keep('DONE');
+      await this.db.$transaction((tx) => audit(tx, actor, { action: 'invoice_run.completed', entityType: 'invoice_run', entityId: id, after: { period: run.periodKey, ...(done.stats as object) } }));
+    } catch (e) {
+      await keep('FAILED').catch(() => undefined);
+      throw e;
+    }
   }
 
   async createOneOff(input: In<typeof createInvoiceSchema>, key: string | undefined, auth: AuthContext, actor: Actor): Promise<{ id: string }> {
@@ -503,6 +554,19 @@ export class InvoicesController {
   @HttpCode(200)
   approve(@Param('id', ParseUUIDPipe) id: string, @CurrentActor() actor: Actor) {
     return this.invoices.approve(id, actor);
+  }
+
+  @RequirePermission('invoices.manage')
+  @Get('invoice-runs/:id')
+  run(@Param('id', ParseUUIDPipe) id: string) {
+    return this.invoices.getRun(id);
+  }
+
+  @RequirePermission('invoices.manage')
+  @Post('invoice-runs/:id/retry')
+  @HttpCode(200)
+  retry(@Param('id', ParseUUIDPipe) id: string, @CurrentActor() actor: Actor) {
+    return this.invoices.retry(id, actor);
   }
 
   @RequirePermission('invoices.read')

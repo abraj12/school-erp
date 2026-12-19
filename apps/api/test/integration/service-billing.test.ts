@@ -1,4 +1,5 @@
 import { randomUUID } from 'node:crypto';
+import { Invoices } from '../../src/modules/finance/invoices.js';
 import { startApp, signIn, type Ctx, type Client } from '../support/app.js';
 
 /** Transport and hostel fees: charged through the ordinary invoice run, only to the children who use the service. */
@@ -49,7 +50,12 @@ async function setFare(stopId: string, feeHeadId: string | null) {
 }
 const head = async (code: string, kind: string): Promise<string> => ok(await acct.post('/fee-heads').send({ code, name: code, kind })).id;
 const preview = (period: string) => acct.post('/invoice-runs').send({ academicYearId: yearId, period });
-const bill = async (period: string) => ok(await acct.post(`/invoice-runs/${ok(await preview(period)).id}/approve`));
+const bill = async (period: string) => {
+  const id = ok(await preview(period)).id as string;
+  ok(await acct.post(`/invoice-runs/${id}/approve`));
+  await t.app.get(Invoices).execute(id);
+  return ok(await acct.get(`/invoice-runs/${id}`));
+};
 async function charged(studentId: string, period = '2027-06'): Promise<Record<string, number>> {
   const lines = await t.db.invoiceLine.findMany({
     where: { voided: false, kind: 'CHARGE', invoice: { studentId, periodKey: period } },

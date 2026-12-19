@@ -29,7 +29,7 @@ Everything still to be coded, from all phases, in the order it is being done. An
 - [x] Unlock an accounting period, with approval
 - [x] Ledger drill-down
 - [x] Tally export
-- [ ] Invoice runs as a background job
+- [x] Invoice runs as a background job. Approving answers at once; the worker invoices the students in batches of 100, each batch in its own transaction, so a crash loses at most one batch and a restart carries on without invoicing anyone twice. The screen follows the progress; a run that stops part-way shows as failed and can be tried again.
 
 ## Batch 4: academics
 - [x] File attachments on homework

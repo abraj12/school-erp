@@ -2,7 +2,7 @@
 import type { AcademicYearView, DefaulterRow, FeeHeadView, InvoiceListItem, InvoiceRunView, Page, StudentListItem } from '@erp/contracts';
 import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useTranslations } from 'next-intl';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Ageing } from '@/components/finance-extra';
 import { TablePanel } from '@/components/table';
 import { Button, Dialog, Field, FormError, LoadError, Loading, PageTitle, Select } from '@/components/ui';
@@ -50,14 +50,30 @@ export default function InvoicesPage() {
     mutationFn: (f: FormData) => api<InvoiceRunView>('/invoice-runs', { method: 'POST', body: { academicYearId: f.get('academicYearId'), period: f.get('period') } }),
     onSuccess: setRun,
   });
+  // Approving hands the run to the worker. The dialog stays open and follows it until it is done.
   const issue = useMutation({
-    mutationFn: (id: string) => api(`/invoice-runs/${id}/approve`, { method: 'POST' }),
-    onSuccess: async () => {
+    mutationFn: (id: string) => api<InvoiceRunView>(`/invoice-runs/${id}/approve`, { method: 'POST' }),
+    onSuccess: setRun,
+  });
+  const retry = useMutation({
+    mutationFn: (id: string) => api<InvoiceRunView>(`/invoice-runs/${id}/retry`, { method: 'POST' }),
+    onSuccess: setRun,
+  });
+  const working = run !== null && (run.status === 'APPROVED' || run.status === 'RUNNING');
+  const progress = useQuery({
+    queryKey: ['invoice-run', run?.id],
+    enabled: working,
+    refetchInterval: 1500,
+    queryFn: () => api<InvoiceRunView>(`/invoice-runs/${run!.id}`),
+  });
+  const live = progress.data && progress.data.id === run?.id ? progress.data : run;
+  useEffect(() => {
+    if (live?.status === 'DONE') {
       setGenerating(false);
       setRun(null);
-      await qc.invalidateQueries();
-    },
-  });
+      void qc.invalidateQueries();
+    }
+  }, [live?.status, qc]);
   const cancel = useMutation({
     mutationFn: (v: { id: string; reason: string; release: boolean }) => api(`/invoices/${v.id}/cancel`, { method: 'POST', body: { reason: v.reason, releasePayments: v.release } }),
     onSuccess: () => setCancelling(null),
@@ -116,10 +132,15 @@ export default function InvoicesPage() {
                 <p className="mt-2">{t('unbilledHelp')}</p>
               </div>
             )}
-            <FormError error={issue.error} />
+            <FormError error={issue.error ?? retry.error} />
+            {live && (live.status === 'APPROVED' || live.status === 'RUNNING') && (
+              <p role="status" className="text-sm">{t('running', { done: live.status === 'RUNNING' ? live.invoices : 0, total: live.expected ?? live.invoices })}</p>
+            )}
+            {live?.status === 'FAILED' && <p role="alert" className="text-sm">{t('runFailed', { done: live.invoices })}</p>}
             <div className="flex justify-end gap-2">
-              <Button variant="secondary" onClick={close}>{c('cancel')}</Button>
-              {run.invoices > 0 && <Button disabled={issue.isPending} onClick={() => issue.mutate(run.id)}>{t('issue')}</Button>}
+              <Button variant="secondary" onClick={close}>{live?.status === 'APPROVED' || live?.status === 'RUNNING' ? t('closeWhileRunning') : c('cancel')}</Button>
+              {run.status === 'PREVIEW' && run.invoices > 0 && <Button disabled={issue.isPending} onClick={() => issue.mutate(run.id)}>{t('issue')}</Button>}
+              {live?.status === 'FAILED' && <Button disabled={retry.isPending} onClick={() => retry.mutate(run.id)}>{t('tryAgain')}</Button>}
             </div>
           </div>
         ) : !years.data ? (

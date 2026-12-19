@@ -12,6 +12,7 @@ import type { FilesService } from './modules/files/application/files.service.js'
 import type { AbsenceAlerts } from './modules/notifications/absence-alerts.js';
 import type { NotificationsService } from './modules/notifications/notifications.service.js';
 import type { OnlinePayments } from './modules/finance/online.js';
+import type { Invoices } from './modules/finance/invoices.js';
 import type { Reminders } from './modules/finance/reminders.js';
 import { OutboxRelay } from './modules/platform/events/outbox.js';
 
@@ -29,7 +30,7 @@ function connectionFrom(redisUrl: string) {
 }
 
 export async function startWorker(
-  deps: { db: Db; redisUrl: string; files: FilesService; notifications: NotificationsService; alerts: AbsenceAlerts; reminders?: Reminders; online?: OnlinePayments; reports?: ScheduledReports; scheduled?: ScheduledAnnouncements; documents?: StaffDocumentReminders; complaints?: ComplaintEscalation; trips?: TripAutomation; hostels?: HostelWatch; nightly?: NightlyChecks },
+  deps: { db: Db; redisUrl: string; files: FilesService; notifications: NotificationsService; alerts: AbsenceAlerts; reminders?: Reminders; invoices?: Invoices; online?: OnlinePayments; reports?: ScheduledReports; scheduled?: ScheduledAnnouncements; documents?: StaffDocumentReminders; complaints?: ComplaintEscalation; trips?: TripAutomation; hostels?: HostelWatch; nightly?: NightlyChecks },
   options: { pollMs: number } = { pollMs: 1000 },
 ) {
   const log = new Logger('Worker');
@@ -45,6 +46,7 @@ export async function startWorker(
     'notification.delivery.queued': (id) => deps.notifications.send(id),
     'announcement.published': (id) => deps.notifications.announcementPublished(id),
     'invoice.issued': (id) => deps.notifications.invoiceIssued(id),
+    'invoice_run.approved': async (id) => void (await deps.invoices?.execute(id)),
     'payment.captured': (id) => deps.notifications.paymentCaptured(id),
     'report_card.published': (id) => deps.notifications.reportCardPublished(id),
     'event.changed': (id) => deps.notifications.eventChanged(id),

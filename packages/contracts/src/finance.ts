@@ -222,6 +222,8 @@ export interface InvoiceRunView {
   invoices: number;
   total: number;
   students: number;
+  /** How many invoices the preview planned, so a run in progress can show how far along it is. */
+  expected?: number;
   /** Children who use the bus or the hostel in that month but would not be charged for it. */
   unbilled: { service: 'TRANSPORT' | 'HOSTEL' | 'MESS'; student: string }[];
 }

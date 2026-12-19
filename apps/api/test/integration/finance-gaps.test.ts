@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { inflateSync } from 'node:zlib';
+import { Invoices } from '../../src/modules/finance/invoices.js';
 import { startApp, signIn, PASSWORD, ORIGIN, type Ctx, type Client } from '../support/app.js';
 
 let t: Ctx;
@@ -286,7 +287,12 @@ describe('per-student fees agreed with a family', () => {
     await approveAll();
   });
   const ask = (amount: number) => acct.post('/fee-overrides').send({ studentId: kiran, academicYearId: yearId, feeHeadId: head, amount, reason: 'Agreed by the management committee' });
-  const bill = async (period: string) => ok(await acct.post(`/invoice-runs/${ok(await acct.post('/invoice-runs').send({ academicYearId: yearId, period })).id}/approve`));
+  const bill = async (period: string) => {
+    const id = ok(await acct.post('/invoice-runs').send({ academicYearId: yearId, period })).id as string;
+    ok(await acct.post(`/invoice-runs/${id}/approve`));
+    await t.app.get(Invoices).execute(id);
+    return ok(await acct.get(`/invoice-runs/${id}`));
+  };
   const totals = async () => Object.fromEntries((await t.db.invoice.findMany()).map((i) => [i.studentId, Number(i.total)]));
 
   test('change nothing until the Principal approves', async () => {

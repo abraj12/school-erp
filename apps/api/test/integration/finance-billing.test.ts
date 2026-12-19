@@ -1,4 +1,5 @@
 import { randomUUID } from 'node:crypto';
+import { Invoices } from '../../src/modules/finance/invoices.js';
 import { startApp, signIn, type Ctx, type Client } from '../support/app.js';
 
 let t: Ctx;
@@ -40,8 +41,15 @@ async function award(studentId: string, calc: 'FLAT' | 'PERCENT', value: number)
 }
 const preview = (period: string) => acct.post('/invoice-runs').send({ academicYearId: yearId, period });
 const approveRun = (id: string) => acct.post(`/invoice-runs/${id}/approve`);
+/** Approving hands the run to the worker; the tests play the worker's part. */
+const finish = async (id: string) => {
+  await t.app.get(Invoices).execute(id);
+  return ok(await acct.get(`/invoice-runs/${id}`));
+};
 async function bill(period: string) {
-  return ok(await approveRun(ok(await preview(period)).id));
+  const id = ok(await preview(period)).id as string;
+  ok(await approveRun(id));
+  return finish(id);
 }
 const invoicesOf = async (studentId: string) =>
   (await acct.get(`/invoices?studentId=${studentId}`)).body.items as { id: string; total: number; paid: number; status: string; period: string; dueDate: string }[];
@@ -129,6 +137,7 @@ describe('invoice runs', () => {
     const [a, b] = [ok(await preview('2027-04')).id, ok(await preview('2027-04')).id];
     const res = await Promise.all([approveRun(a), approveRun(b)]);
     expect(res.map((r) => r.status)).toEqual([200, 200]);
+    await Promise.all([finish(a), finish(b)]);
     expect(await t.db.invoice.count()).toBe(2);
   });
 

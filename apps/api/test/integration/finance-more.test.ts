@@ -1,6 +1,7 @@
 /** Batch 3 of the remaining work: late-fee rules, family statement, ageing, expense bills, mess fees, period unlock, ledger detail, Tally export. */
 import { randomUUID } from 'node:crypto';
 import { FilesService } from '../../src/modules/files/application/files.service.js';
+import { Invoices } from '../../src/modules/finance/invoices.js';
 import { startApp, signIn, type Ctx, type Client } from '../support/app.js';
 import { day, ok, today } from '../support/school.js';
 
@@ -47,7 +48,12 @@ async function structure(items: { feeHeadId: string; amount: number; prorate?: b
   await approveAll();
 }
 const preview = (period: string) => acct.post('/invoice-runs').send({ academicYearId: yearId, period });
-const bill = async (period: string) => ok(await acct.post(`/invoice-runs/${ok(await preview(period)).id}/approve`));
+const bill = async (period: string) => {
+  const id = ok(await preview(period)).id as string;
+  ok(await acct.post(`/invoice-runs/${id}/approve`));
+  await t.app.get(Invoices).execute(id);
+  return ok(await acct.get(`/invoice-runs/${id}`));
+};
 async function invoice(studentId: string, amount: number, dueDate: string) {
   return ok(await acct.post('/invoices').set('Idempotency-Key', randomUUID()).send({ studentId, academicYearId: yearId, dueDate, lines: [{ feeHeadId: tuition, amount, description: 'Fee' }] })).id as string;
 }
