@@ -93,6 +93,7 @@
     "more": "Labs, reviews and reports",
     "insights": "Insights and devices",
     "dataImport": "Import data",
+    "systemHealth": "System health",
     "reports": "Reports",
     "setup": "Set-up guide",
     "integrations": "Integrations"
@@ -225,6 +226,25 @@
     "loadMore": "Load more",
     "actions": "Actions",
     "close": "Close"
+  },
+  "systemHealth": {
+    "title": "System health",
+    "healthy": "Everything is running normally.",
+    "attention": "Something needs attention: background work is failing or has been waiting too long.",
+    "queue": "Background work",
+    "waiting": "Waiting",
+    "oldest": "Longest wait",
+    "minutes": "{n} min",
+    "failing": "Failing repeatedly",
+    "messages": "Messages",
+    "queued": "Waiting to send",
+    "failedDay": "Failed in the last day",
+    "integrations": "Connected services",
+    "noIntegrations": "No services have been set up yet.",
+    "on": "On",
+    "off": "Off",
+    "backup": "Latest backup",
+    "noBackup": "No backup has been reported yet."
   },
   "academics": {
     "title": "Academics",

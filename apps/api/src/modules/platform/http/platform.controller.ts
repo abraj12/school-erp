@@ -156,6 +156,30 @@ export class PlatformController {
     return { items: rows.map((r) => ({ ...r, sizeBytes: r.sizeBytes === null ? null : Number(r.sizeBytes) })), nextCursor: null };
   }
 
+  /** A plain view of whether background work and messages are flowing. It reads counts only. */
+  @RequirePermission('system.health.read')
+  @Get('system/health')
+  async health() {
+    const now = Date.now();
+    const [waiting, oldest, failing, queued, failedLastDay, integrations, backup] = await Promise.all([
+      this.db.outboxEvent.count({ where: { publishedAt: null } }),
+      this.db.outboxEvent.findFirst({ where: { publishedAt: null }, orderBy: { createdAt: 'asc' }, select: { createdAt: true } }),
+      this.db.outboxEvent.count({ where: { publishedAt: null, attempts: { gte: 5 } } }),
+      this.db.notificationDelivery.count({ where: { status: { in: ['QUEUED', 'HELD'] } } }),
+      this.db.notificationDelivery.count({ where: { status: 'FAILED', createdAt: { gte: new Date(now - 86_400_000) } } }),
+      this.db.integration.findMany({ select: { provider: true, enabled: true }, orderBy: { provider: 'asc' } }),
+      this.db.backupRun.findFirst({ orderBy: { startedAt: 'desc' }, select: { kind: true, status: true, startedAt: true } }),
+    ]);
+    const oldestWaitingMinutes = oldest ? Math.max(0, Math.floor((now - oldest.createdAt.getTime()) / 60_000)) : 0;
+    return {
+      queue: { waiting, oldestWaitingMinutes, failing },
+      messages: { queued, failedLastDay },
+      integrations,
+      lastBackup: backup,
+      healthy: failing === 0 && oldestWaitingMinutes < 15,
+    };
+  }
+
   /** Called by infrastructure jobs. Authenticated by a scoped API key instead of a user session. */
   @Public()
   @Post('ingest/backup-runs')

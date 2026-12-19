@@ -37,7 +37,7 @@ Phases with at least one module that is not Done: **7 of 8** (0, 1, 2, 3, 4, 5, 
 | M096 API & Integrations | Done | Webhook replay screen (later); scoped API keys have no screen; OpenAPI documentation is not published. |
 | M097 Backup & Recovery | Partial | Real backups, alerts and scheduled restore drills need AWS. A local restore drill has passed; reporting API and runbooks exist. |
 | M098 Document Storage | Done | Real virus-scanner run; retention classes with scheduled deletion; usage reporting (later). |
-| M100 System Settings | Partial | System health page (queue depth, failed jobs, integration health); maintenance-mode banner (later). |
+| M100 System Settings | Done | System health page added 19 Dec (waiting and failing background work, message failures, connected services, latest backup). The maintenance-mode banner is later. |
 
 ## Phase 1: Core records and daily basics
 

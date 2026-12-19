@@ -63,6 +63,7 @@ const items = [
   { href: '/app/admin/integrations', key: 'integrations', permission: 'integrations.read' },
   { href: '/app/admin/school', key: 'school', permission: 'school.manage' },
   { href: '/app/admin/settings', key: 'settings', permission: 'settings.read' },
+  { href: '/app/admin/system', key: 'systemHealth', permission: 'system.health.read' },
   { href: '/app/account', key: 'account', permission: null },
 ] as const;
 
